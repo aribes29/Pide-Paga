@@ -1,6 +1,6 @@
 const routes = new Set([
   '/', '/auth/google', '/auth/google/callback', '/auth/google/salir',
-  '/mis-tiendas', '/comprar', '/cliente/salir', '/api/session', '/api/login', '/api/logout', '/api/activity', '/api/forget',
+  '/mis-tiendas', '/mis-tiendas/nueva', '/mis-tiendas/pide-paga', '/comprar', '/cliente/salir', '/api/session', '/api/login', '/api/logout', '/api/activity', '/api/forget',
 ]);
 const assets = new Set([
   '/demo.css', '/demo.js', '/carta-cliente.css', '/panel-tienda.css', '/puntos-entrega.css', '/puntos-entrega.js', '/carta-cliente.js', '/pedidos-en-directo.js', '/comercio-productos.css', '/comercio-productos.js',

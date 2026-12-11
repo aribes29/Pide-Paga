@@ -23,6 +23,7 @@ async function checkBackLink(link,href) {
 
 test('conserva los datos tras rechazar una foto y guarda una foto grande reducida en móvil', {timeout:30000}, async()=>{
   const {request,raw,env}=setup();
+  env.STORE_CREATOR_EMAIL=owner;
   const start=await request('/auth/google');
   const state=new URL(start.headers.get('Location')).searchParams.get('state');
   const flowCookie=start.headers.getSetCookie()[0].split(';')[0];
@@ -71,6 +72,19 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     const page=await context.newPage();
     page.setDefaultTimeout(7500);
     await page.goto(localOrigin+'/mis-tiendas');
+    const createStore=page.getByRole('link',{name:'Crear tienda',exact:true});
+    const heading=await page.getByRole('heading',{name:'Mis tiendas',exact:true}).boundingBox();
+    const createBox=await createStore.boundingBox();
+    assert.ok(heading&&createBox&&createBox.x>heading.x&&createBox.height>=44);
+    await createStore.click();
+    await page.getByRole('textbox',{name:'Nombre de la tienda'}).fill('Café de prueba');
+    await page.getByRole('button',{name:'Guardar tienda'}).click();
+    await page.waitForURL(localOrigin+'/tiendas/cafe-de-prueba');
+    assert.equal(await page.getByRole('heading',{name:'Café de prueba',exact:true}).count(),1);
+    await page.getByRole('link',{name:'Volver a Mis tiendas'}).click();
+    await page.getByRole('link',{name:'Pide-Paga · Administración',exact:true}).click();
+    await page.getByRole('heading',{name:'Café de prueba',exact:true}).waitFor();
+    await page.getByRole('link',{name:'Volver a Mis tiendas'}).click();
     await page.getByRole('link',{name:'NOCTIVA',exact:true}).click();
     const newProduct=page.getByRole('link',{name:'Añadir producto',exact:true});
     const shopBack=page.getByRole('link',{name:'Volver a Mis tiendas',exact:true});

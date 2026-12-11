@@ -7,7 +7,7 @@ export const owner='owner@gmail.com';
 export const photo=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf5sAAAAASUVORK5CYII=','base64');
 export function setup(configured=true) {
   const raw=new DatabaseSync(':memory:');raw.exec('PRAGMA foreign_keys=ON;');
-  for(const name of ['0001_noctiva_auth','0002_merchant_account_sessions','0003_store_products','0004_optional_product_fields','0005_store_products_trash','0006_store_product_stock','0007_store_product_sale_units','0008_customer_carts','0009_customer_orders','0010_cart_product_names','0011_catalog_categories','0013_customer_variants','0016_delivery_points'])
+  for(const name of ['0001_noctiva_auth','0002_merchant_account_sessions','0003_store_products','0004_optional_product_fields','0005_store_products_trash','0006_store_product_stock','0007_store_product_sale_units','0008_customer_carts','0009_customer_orders','0010_cart_product_names','0011_catalog_categories','0013_customer_variants','0016_delivery_points','0017_store_creation'])
     raw.exec(readFileSync(new URL('../drizzle/'+name+'.sql',import.meta.url),'utf8'));
   const prepare=sql=>({bind(...values){
     const args=values.map(value=>value instanceof ArrayBuffer ? new Uint8Array(value) : value);

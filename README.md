@@ -28,3 +28,14 @@ Para las pruebas móviles de navegador, instala Chromium con `npx playwright-cor
 
 - `develop`: desarrollo; `staging`: versión candidata para pruebas; `main`: versión estable.
 - [Pruebas](PRUEBAS.md), [catálogo](docs/catalogo.md) y [decisión de acceso a tiendas](docs/0001-acceso-tiendas.md).
+
+### Administración de la plataforma
+`STORE_CREATOR_EMAIL` es un valor privado y opcional. En un entorno nuevo, usa
+solo el correo de Google verificado del titular. Su primer acceso en modo tienda
+registra su identidad estable de Google en `store_creators`; no se publica ningún
+correo en el código ni en la migración. No cambies la cuenta configurada para
+transferir la administración sin revisar antes la autorización persistida.
+El panel Pide-Paga no es una tienda de catálogo: muestra contadores de productos y
+pedidos y permite otorgar o retirar acceso de personal a una tienda concreta.
+El permiso se aplica al iniciar sesión con el correo verificado y no concede
+acceso de administrador ni de propietario. No se envían invitaciones por correo.

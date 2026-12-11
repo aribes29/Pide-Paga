@@ -14,13 +14,15 @@ import type { Database } from './d1.js';
 import { openMerchantSession } from './application/open-merchant-session.js';
 import type { VerifiedIdentity } from './application/open-merchant-session.js';
 import { d1MerchantSessions } from './adapters/d1-merchant-sessions.js';
-import { storeList, storePlaceholder } from './store-list.js';
+import { platformAdminPage, createStoreForm, storeList, storePlaceholder } from './store-list.js';
+import { d1StoreCreators } from './adapters/d1-store-creators.js';
+import { newStore } from './application/create-store.js';
 import { catalogForShop, productPath, productRoute } from './product-http.js';
 import { productScript, orderScript, customerScript } from './browser-asset.js';
 import { catalogCss, productCss, shopActions } from './product-view.js';
 
 type Credentials = { id: string; secret: string; owner?: string; returnUri: string };
-export type StoreEnv = { DB: Database; APP_ORIGIN?: string; GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string; NOCTIVA_OWNER_EMAIL?: string };
+export type StoreEnv = { DB: Database; APP_ORIGIN?: string; GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string; NOCTIVA_OWNER_EMAIL?: string; STORE_CREATOR_EMAIL?: string };
 type Flow = { state: string; nonce: string; verifier: string };
 type AccessMode='store'|'customer'|'remembered_customer';
 export type Exchange = (code:string, flow:Flow, credentials:Credentials) => Promise<VerifiedIdentity>;
@@ -115,8 +117,10 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
   if(path==='/carta-cliente.js' && req.method==='GET')return respond(customerScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
   if(path==='/panel-tienda.css' && req.method==='GET')return respond(customerCss+merchantCss,200,{'Content-Type':'text/css; charset=utf-8'});
   if(path==='/carta-cliente.css' && req.method==='GET')return respond(customerCss,200,{'Content-Type':'text/css; charset=utf-8'});
+  const createStorePath=path==='/mis-tiendas/nueva';
+  const adminPath=path==='/mis-tiendas/pide-paga';
   const customerPath=path==='/comprar'||path.startsWith('/comprar/')||path==='/cliente/salir';
-  if(!customerPath&&!path.startsWith('/auth/google')&&!path.startsWith('/tiendas/')&&path!=='/mis-tiendas')return null;
+  if(!customerPath&&!path.startsWith('/auth/google')&&!path.startsWith('/tiendas/')&&path!=='/mis-tiendas'&&!createStorePath&&!adminPath)return null;
   const sessions=d1MerchantSessions(db);
   const origin=configuredOrigin(env.APP_ORIGIN);
   if(!origin)return message('Este entorno aún no tiene un origen HTTPS configurado.',503);
@@ -152,7 +156,7 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
     return redirect('/',[cook(sessionCookie,'',0)]);
   }
   const catalog=productPath.exec(path),orderPage=merchantOrderPath.exec(path),orderCheck=merchantOrderStatusPath.exec(path),points=deliveryPath.exec(path);
-  if(req.method!=='GET'&&!catalog&&!points)return respond(null,405,{Allow:'GET'});
+  if(req.method!=='GET'&&!catalog&&!points&&!createStorePath&&!adminPath)return respond(null,405,{Allow:'GET'});
   const cfg=credentials(env,origin+'/auth/google/callback');
   if(path==='/auth/google'||path==='/auth/google/callback'){
     if(!cfg)return message('El inicio de sesión con Google todavía no está activado.',503,[clearFlow]);
@@ -189,7 +193,7 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
     }
     const previous=fromCookie(req,sessionCookie);
     const result = await openMerchantSession(
-      { identity: visitor, ownerEmail: cfg.owner, pilotStoreSlug: 'noctiva', now },
+      { identity: visitor, ownerEmail: cfg.owner, creatorEmail: env.STORE_CREATOR_EMAIL?.trim().toLowerCase(), pilotStoreSlug: 'noctiva', now },
       { sessions, tokens: {
         async issue() { const value = random(); return { value, hash: await hash(value) }; },
         async hashPrevious() { return previous ? hash(previous) : undefined; },
@@ -203,18 +207,68 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
     '/tiendas/noctiva/dia.webp':'day','/tiendas/noctiva/noche.webp':'night'
   } as Record<string,string>)[path];
   const storeSlug=/^\/tiendas\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(path)?.[1];
-  if(!asset&&!storeSlug&&!catalog&&!orderPage&&!orderCheck&&!points&&path!=='/mis-tiendas')return respond(null,404);
+  if(!asset&&!storeSlug&&!catalog&&!orderPage&&!orderCheck&&!points&&path!=='/mis-tiendas'&&!createStorePath&&!adminPath)return respond(null,404);
   if(!cfg)return message('El inicio de sesión con Google todavía no está activado.',503);
   const t=fromCookie(req,sessionCookie);
   const tokenHash=t ? await hash(t) : undefined;
   const stores=tokenHash ? await sessions.listBySession(tokenHash,now) : null;
   if(!stores) {
-    if(orderCheck)return respond(null,401);
+    if(orderCheck||((createStorePath||adminPath)&&req.method!=='GET'))return respond(null,401);
     if(asset||catalog?.[4]==='foto'||points?.[3]==='qr'||points?.[3]==='qr-png') return respond(null,401);
     if((catalog||points)&&req.method!=='GET') return message('Tu sesión de tienda ha caducado. Vuelve a entrar para guardar el producto.',401);
     return redirect('/auth/google',t?[cook(sessionCookie,'',0)]:[]);
   }
-  if(path==='/mis-tiendas')return respond(storeList(stores),200,{'Content-Type':'text/html; charset=utf-8'});
+  if(path==='/mis-tiendas'||createStorePath||adminPath){
+    if(!tokenHash)return respond(null,401);
+    const creators=d1StoreCreators(db);
+    const canCreate=await creators.canCreate(tokenHash,now);
+    const html={'Content-Type':'text/html; charset=utf-8'};
+    const isAdmin=canCreate&&await creators.isAdmin(tokenHash,now);
+    if(!createStorePath&&!adminPath)return respond(storeList(stores,canCreate,isAdmin),200,html);
+    if(adminPath&&!isAdmin)return respond(null,403);
+    if(adminPath&&req.method==='GET'){
+      const [overview,access]=await Promise.all([creators.overview(),creators.accessList()]);
+      return respond(platformAdminPage(overview,access),200,html);
+    }
+    if(!canCreate)return respond(null,403);
+    if(req.method==='GET')return respond(createStoreForm(),200,html);
+    if(req.method!=='POST')return respond(null,405,{Allow:'GET, POST'});
+    const site=req.headers.get('Sec-Fetch-Site');
+    if(req.headers.get('Origin')!==origin||(site!==null&&site!=='same-origin'))return respond(null,403);
+    if(req.headers.get('Content-Type')?.split(';')[0]?.toLowerCase()!=='application/x-www-form-urlencoded')return respond(null,415);
+    const reader=req.body?.getReader();
+    if(!reader)return respond(null,400);
+    let bytes=0,text='';
+    const decoder=new TextDecoder('utf-8',{fatal:true});
+    try{
+      while(true){
+        const {value,done}=await reader.read();
+        if(done)break;
+        bytes+=value.length;
+        if(bytes>2048){void reader.cancel();return respond(null,413);}
+        text+=decoder.decode(value,{stream:true});
+      }
+      text+=decoder.decode();
+    }catch{return respond(null,400);}finally{reader.releaseLock();}
+    const form=new URLSearchParams(text);
+    if(adminPath){
+      const slug=form.get('store')??'',email=(form.get('email')??'').trim().toLowerCase(), action=form.get('action');
+      if(['store','email','action'].some(key=>form.getAll(key).length!==1)
+        ||!/^[-a-z0-9]{1,60}$/.test(slug)||email.length>254||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)
+        ||(action!=='grant'&&action!=='revoke'))return respond(null,422);
+      if(action==='grant')await creators.grant(slug,email,tokenHash,now);
+      else await creators.revoke(slug,email,tokenHash,now);
+      return redirect('/mis-tiendas/pide-paga');
+    }
+    const names=form.getAll('name');
+    const candidate=names.length===1?newStore(names[0]):null;
+    if(!candidate||candidate.slug==='pide-paga')return respond(createStoreForm(names[0]?.slice(0,80),'Escribe un nombre válido para la tienda.'),422,html);
+    if(!await creators.create(candidate,tokenHash,now)){
+      if(!await creators.canCreate(tokenHash,now))return respond(null,403);
+      return respond(createStoreForm(candidate.name,'Ya existe una tienda con esa dirección. Prueba otro nombre.'),409,html);
+    }
+    return redirect('/tiendas/'+encodeURIComponent(candidate.slug));
+  }
   const selected=stores.find(store=>store.slug===(asset?'noctiva':catalog?.[1]??orderPage?.[1]??orderCheck?.[1]??points?.[1]??storeSlug));
   if(!selected||!tokenHash)return respond(null,404);
   if(orderCheck) {

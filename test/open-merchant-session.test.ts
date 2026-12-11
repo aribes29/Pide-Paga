@@ -27,7 +27,7 @@ test('la sesión autorizada tiene plazos explícitos y no persiste el token en c
     tokens,
   });
   assert.deepEqual(result, { status: 'opened', token: 'public-session-token' });
-  assert.deepEqual(records, [{ invitedStore: 'noctiva', subject: 'verified-subject', tokenHash: 'stored-hash',
+  assert.deepEqual(records, [{ invitedStore: 'noctiva', subject: 'verified-subject', verifiedEmail: 'owner@example.test', tokenHash: 'stored-hash',
     previousTokenHash: 'obsolete-hash', now: 1_000, idleExpiresAt: 1_801_000, absoluteExpiresAt: 28_801_000 }]);
 });
 

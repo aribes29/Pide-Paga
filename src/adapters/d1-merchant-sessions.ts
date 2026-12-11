@@ -9,8 +9,18 @@ export function d1MerchantSessions(db: Database): MerchantSessions {
         statements.push(db.prepare("INSERT INTO store_memberships(store_slug,google_subject,access_role) SELECT slug,?,'owner' FROM stores WHERE slug=? ON CONFLICT DO NOTHING")
           .bind(record.subject, record.invitedStore));
       }
-      statements.push(db.prepare('INSERT INTO merchant_account_sessions(token_hash,google_subject,idle,absolute) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM store_memberships WHERE google_subject=?)')
-        .bind(record.tokenHash, record.subject, record.idleExpiresAt, record.absoluteExpiresAt, record.subject));
+      if (record.bootstrapCreator) statements.push(db.prepare('INSERT INTO store_creators(google_subject,platform_admin) VALUES (?,1) ON CONFLICT DO NOTHING').bind(record.subject));
+      if (record.verifiedEmail) {
+        statements.push(db.prepare(`UPDATE managed_store_access SET google_subject=?
+          WHERE email=? AND google_subject IS NULL AND NOT EXISTS(
+            SELECT 1 FROM store_memberships m WHERE m.store_slug=managed_store_access.store_slug AND m.google_subject=?
+          )`).bind(record.subject,record.verifiedEmail,record.subject));
+        statements.push(db.prepare(`INSERT INTO store_memberships(store_slug,google_subject,access_role)
+          SELECT store_slug,?,'staff' FROM managed_store_access
+          WHERE email=? AND google_subject=? ON CONFLICT DO NOTHING`).bind(record.subject,record.verifiedEmail,record.subject));
+      }
+      statements.push(db.prepare('INSERT INTO merchant_account_sessions(token_hash,google_subject,idle,absolute) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM store_memberships WHERE google_subject=?) OR EXISTS(SELECT 1 FROM store_creators WHERE google_subject=? AND enabled=1)')
+        .bind(record.tokenHash, record.subject, record.idleExpiresAt, record.absoluteExpiresAt, record.subject, record.subject));
       if (record.previousTokenHash) {
         statements.push(db.prepare('DELETE FROM merchant_account_sessions WHERE token_hash=? AND EXISTS(SELECT 1 FROM merchant_account_sessions WHERE token_hash=?)')
           .bind(record.previousTokenHash, record.tokenHash));
