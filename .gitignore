@@ -1,0 +1,13 @@
+/dist/
+/node_modules/
+/src/browser-asset.ts
+/src/showcase-assets.ts
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+.wrangler/
+test-results/
+playwright-report/
+*.sqlite*

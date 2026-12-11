@@ -1,0 +1,41 @@
+export type VerifiedIdentity = Readonly<{ subject: string; email: string }>;
+export type AuthorizedStore = Readonly<{ slug: string; name: string; accessRole?: 'owner' | 'staff' }>;
+export type MerchantSessionWrite = Readonly<{
+  invitedStore?: string;
+  subject: string;
+  tokenHash: string;
+  previousTokenHash?: string;
+  now: number;
+  idleExpiresAt: number;
+  absoluteExpiresAt: number;
+}>;
+
+export interface MerchantSessions {
+  openForMember(record: MerchantSessionWrite): Promise<boolean>;
+  listBySession(tokenHash: string, now: number): Promise<readonly AuthorizedStore[] | null>;
+  revoke(tokenHash: string): Promise<void>;
+}
+
+export type SessionTokenIssuer = Readonly<{
+  issue(): Promise<Readonly<{ value: string; hash: string }>>;
+  hashPrevious(): Promise<string | undefined>;
+}>;
+
+const minute = 60_000;
+
+export async function openMerchantSession(
+  input: Readonly<{ identity: VerifiedIdentity; ownerEmail?: string; pilotStoreSlug: string; now: number }>,
+  deps: Readonly<{ sessions: Pick<MerchantSessions, 'openForMember'>; tokens: SessionTokenIssuer }>,
+): Promise<Readonly<{ status: 'denied' }> | Readonly<{ status: 'opened'; token: string }>> {
+  const token = await deps.tokens.issue();
+  const allowed = await deps.sessions.openForMember({
+    invitedStore: input.identity.email === input.ownerEmail ? input.pilotStoreSlug : undefined,
+    subject: input.identity.subject,
+    tokenHash: token.hash,
+    previousTokenHash: await deps.tokens.hashPrevious(),
+    now: input.now,
+    idleExpiresAt: input.now + 30 * minute,
+    absoluteExpiresAt: input.now + 8 * 60 * minute,
+  });
+  return allowed ? { status: 'opened', token: token.value } : { status: 'denied' };
+}
