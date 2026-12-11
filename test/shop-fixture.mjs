@@ -1,0 +1,28 @@
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import { merchantRoute } from '../dist/server/index.js';
+
+export const origin='https://pide-paga.example';
+export const owner='owner@gmail.com';
+export const photo=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf5sAAAAASUVORK5CYII=','base64');
+export function setup(configured=true) {
+  const raw=new DatabaseSync(':memory:');raw.exec('PRAGMA foreign_keys=ON;');
+  for(const name of ['0001_noctiva_auth','0002_merchant_account_sessions','0003_store_products','0004_optional_product_fields','0005_store_products_trash','0006_store_product_stock','0007_store_product_sale_units','0008_customer_carts','0009_customer_orders','0010_cart_product_names','0011_catalog_categories','0013_customer_variants','0016_delivery_points'])
+    raw.exec(readFileSync(new URL('../drizzle/'+name+'.sql',import.meta.url),'utf8'));
+  const prepare=sql=>({bind(...values){
+    const args=values.map(value=>value instanceof ArrayBuffer ? new Uint8Array(value) : value);
+    const s=raw.prepare(sql);
+    return {first:async()=>s.get(...args)??null,all:async()=>({results:s.all(...args)}),run:()=>s.run(...args)};
+  }});
+  const DB={prepare,batch:async stmts=>{raw.exec('BEGIN');try{for(const s of stmts)s.run();raw.exec('COMMIT');}catch(e){raw.exec('ROLLBACK');throw e;}}};
+  const env={DB,APP_ORIGIN:origin,...(configured?{GOOGLE_CLIENT_ID:'test-client',GOOGLE_CLIENT_SECRET:'fixture',NOCTIVA_OWNER_EMAIL:owner}:{})};
+  const request=(path,options={},now=1_000_000,exchange)=>merchantRoute(new Request(origin+path,options),env,now,exchange);
+  return {request,raw,env};
+}
+export function productForm(overrides={}) {
+  const form=new FormData();
+  const values={name:'Fermentado de prueba',description:'Descripción de prueba',ingredients:'Leche',quantity:'250',unit:'g',price:'3,50',
+    photo:new File([photo],'test.png',{type:'image/png'}),...overrides};
+  for (const [k,v] of Object.entries(values)) form.set(k,v);
+  return form;
+}

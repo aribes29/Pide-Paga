@@ -1,0 +1,83 @@
+import type { Database } from '../d1.js';
+import { brasaSlug } from '../brasa.js';
+
+export type CustomerStore = {slug:string; name:string};
+export type CustomerProduct = {id:string;name:string;description:string;price_cents:number;sale_units:number;has_photo:number;has_extras:number};
+export type CustomerDetail = CustomerProduct & {ingredients:string|null;quantity_milli:number|null;unit:string|null};
+export type CustomerExtra = {id:string;name:string;price_cents:number};
+type CartItem = {id:string;name:string|null;price_cents:number;sale_units:number;units:number;variant:string;extras_label:string;available:boolean};
+const available='deleted_at IS NULL AND catalog_visible=1';
+const extraId=/^[a-z0-9][a-z0-9_-]{0,31}$/;
+function variantKey(extras:readonly string[]) {
+  if(extras.length>8 || extras.some(id=>!extraId.test(id)) || new Set(extras).size!==extras.length)return null;
+  return JSON.stringify([...extras].sort());
+}
+
+export const customerCatalog=(db:Database)=>({
+  async stores() {
+    return (await db.prepare('SELECT slug,name FROM stores ORDER BY name COLLATE NOCASE,slug').bind().all<CustomerStore>()).results;
+  },
+  store(slug:string) {
+    return db.prepare('SELECT slug,name FROM stores WHERE slug=?').bind(slug).first<CustomerStore>();
+  },
+  async categories(slug:string) {
+    const {results}=await db.prepare(`SELECT DISTINCT catalog_category AS name FROM store_products
+      WHERE store_slug=? AND ${available} AND catalog_category IS NOT NULL AND catalog_category<>'' ORDER BY name`)
+      .bind(slug).all<{name:string}>();
+    const names=results.map(r=>r.name);
+    if(slug!==brasaSlug)return names;
+    const order=['Principales','Para compartir','Bebidas','Postres'];
+    return [...order.filter(name=>names.includes(name)),...names.filter(name=>!order.includes(name))];
+  },
+  async list(slug:string,page:number,category:string|null) {
+    const {results}=await db.prepare(`SELECT id,name,description,price_cents,sale_units,(photo_type IS NOT NULL) AS has_photo,
+        EXISTS(SELECT 1 FROM store_product_extras e WHERE e.product_id=store_products.id) AS has_extras
+      FROM store_products WHERE store_slug=? AND ${available} AND (? IS NULL OR catalog_category=?) ORDER BY created_at DESC,id DESC LIMIT 25 OFFSET ?`)
+      .bind(slug,category,category,(page-1)*24).all<CustomerProduct>();
+    return {products:results.slice(0,24),next:results.length>24};
+  },
+  detail(slug:string,id:string) {
+    return db.prepare(`SELECT id,name,description,ingredients,quantity_milli,unit,price_cents,sale_units,(photo_type IS NOT NULL) AS has_photo,
+      EXISTS(SELECT 1 FROM store_product_extras e WHERE e.product_id=store_products.id) AS has_extras
+      FROM store_products WHERE store_slug=? AND id=? AND ${available}`).bind(slug,id).first<CustomerDetail>();
+  },
+  photo(slug:string,id:string) {
+    return db.prepare(`SELECT photo,photo_type FROM store_products
+      WHERE store_slug=? AND id=? AND ${available} AND photo_type IS NOT NULL`).bind(slug,id)
+      .first<{photo:Uint8Array|number[]|ArrayBuffer;photo_type:'image/png'|'image/jpeg'|'image/webp'}>();
+  },
+  async extras(slug:string,id:string) {
+    const {results}=await db.prepare(`SELECT e.id,e.name,e.price_cents FROM store_product_extras e
+      JOIN store_products p ON p.id=e.product_id WHERE p.store_slug=? AND p.id=?
+      AND p.deleted_at IS NULL AND p.catalog_visible=1 ORDER BY e.id`).bind(slug,id).all<CustomerExtra>();
+    return results;
+  },
+  async cart(session:string,slug:string):Promise<CartItem[]> {
+    const {results}=await db.prepare(`SELECT product_id AS id,name,price_cents,sale_units,units,variant,extras_label,available
+      FROM customer_cart_priced WHERE session_hash=? AND store_slug=? ORDER BY name COLLATE NOCASE,product_id,variant`)
+      .bind(session,slug).all<Omit<CartItem,'available'>&{available:number}>();
+    return results.map(row=>({...row,available:row.available===1}));
+  },
+  remove(session:string,slug:string,id:string,now:number,variant='[]') {
+    return db.prepare(`DELETE FROM customer_cart_items WHERE session_hash=? AND store_slug=? AND product_id=? AND variant=?
+      AND EXISTS (SELECT 1 FROM customer_sessions WHERE token_hash=? AND idle>? AND absolute>?) RETURNING product_id`)
+      .bind(session,slug,id,variant,session,now,now).first<{product_id:string}>();
+  },
+  add(session:string,slug:string,id:string,units:number,now:number,extras:readonly string[]=[]) {
+    const variant=variantKey(extras);
+    if(variant===null||!Number.isSafeInteger(units)||units<=0||units>999999)return Promise.resolve(null);
+    // INSERT and the combined-unit stock test are one statement. The same product
+    // cannot exceed stock by distributing quantities across different variants.
+    return db.prepare(`INSERT INTO customer_cart_items(session_hash,store_slug,product_id,units,name_at_add,variant)
+      SELECT ?1,p.store_slug,p.id,?2,p.name,?3 FROM store_products p
+      WHERE p.store_slug=?4 AND p.id=?5 AND p.deleted_at IS NULL AND p.catalog_visible=1
+      AND min(p.sale_units,p.stock_units)>=?2+coalesce((SELECT sum(c.units) FROM customer_cart_items c
+        WHERE c.session_hash=?1 AND c.store_slug=?4 AND c.product_id=?5),0)
+      AND json_array_length(?3)=(SELECT count(*) FROM json_each(?3) j JOIN store_product_extras e ON e.product_id=p.id AND e.id=j.value)
+      AND EXISTS (SELECT 1 FROM customer_sessions WHERE token_hash=?1 AND idle>?6 AND absolute>?6)
+      AND (EXISTS (SELECT 1 FROM customer_cart_items WHERE session_hash=?1 AND store_slug=?4 AND product_id=?5 AND variant=?3) OR
+           (SELECT count(*) FROM customer_cart_items WHERE session_hash=?1 AND store_slug=?4)<50)
+      ON CONFLICT(session_hash,store_slug,product_id,variant) DO UPDATE SET units=customer_cart_items.units+excluded.units,name_at_add=excluded.name_at_add
+      RETURNING units`).bind(session,units,variant,slug,id,now).first<{units:number}>();
+  },
+});

@@ -1,0 +1,71 @@
+import type { NewProduct } from '../application/product.js';
+import { maxStockUnits } from '../application/inventory.js';
+import type { Database } from '../d1.js';
+
+type Scope = Readonly<{slug:string;tokenHash:string;now:number}>;
+export type ProductSummary = {id:string;name:string;has_photo:number;price_cents:number;stock_units:number};
+export type ProductDetail = ProductSummary & {description:string;ingredients:string|null;sale_units:number;quantity_milli:number|null;unit:string|null};
+const membership=(write:boolean)=>`EXISTS (
+  SELECT 1 FROM merchant_account_sessions a JOIN store_memberships m ON m.google_subject=a.google_subject
+  WHERE m.store_slug=? ${write?"AND m.access_role='owner'":""} AND a.token_hash=? AND a.idle>? AND a.absolute>?
+)`;
+const auth = (scope:Scope)=>[scope.slug,scope.tokenHash,scope.now,scope.now] as const;
+export const pageSize=24;
+
+export const d1Products=(db:Database)=>({
+  async create(scope:Scope, id:string, p:NewProduct) {
+    const row=await db.prepare(`INSERT INTO store_products
+      (id,store_slug,name,description,ingredients,quantity_milli,unit,price_cents,photo,photo_type,created_at)
+      SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE ${membership(true)} RETURNING id`)
+      .bind(id,scope.slug,p.name,p.description,p.ingredients,p.quantityMilli,p.unit,p.priceCents,p.photo,p.photoType,scope.now,...auth(scope))
+      .first<{id:string}>();
+    return row!==null;
+  },
+  async update(scope:Scope,id:string,p:NewProduct,replacePhoto:boolean) {
+    return await db.prepare(`UPDATE store_products SET name=?,description=?,ingredients=?,quantity_milli=?,unit=?,price_cents=?,
+      photo=CASE WHEN ?=1 THEN ? ELSE photo END,photo_type=CASE WHEN ?=1 THEN ? ELSE photo_type END
+      WHERE store_slug=? AND id=? AND deleted_at IS NULL AND ${membership(true)} RETURNING id`)
+      .bind(p.name,p.description,p.ingredients,p.quantityMilli,p.unit,p.priceCents,Number(replacePhoto),p.photo,Number(replacePhoto),p.photoType,scope.slug,id,...auth(scope))
+      .first<{id:string}>() !== null;
+  },
+  async adjustStock(scope:Scope,id:string,units:number,direction:'add'|'remove') {
+    const delta=direction==='remove'?-units:units;
+    return await db.prepare(`UPDATE store_products SET stock_units=stock_units+?
+      WHERE store_slug=? AND id=? AND deleted_at IS NULL AND stock_units+? BETWEEN sale_units AND ? AND ${membership(true)} RETURNING stock_units`)
+      .bind(delta,scope.slug,id,delta,maxStockUnits,...auth(scope)).first<{stock_units:number}>();
+  },
+  async adjustSale(scope:Scope,id:string,units:number,direction:'add'|'remove') {
+    const delta=direction==='remove'?-units:units;
+    return await db.prepare(`UPDATE store_products SET sale_units=sale_units+?
+      WHERE store_slug=? AND id=? AND deleted_at IS NULL AND sale_units+? BETWEEN 0 AND stock_units
+        AND ${membership(true)} RETURNING sale_units`)
+      .bind(delta,scope.slug,id,delta,...auth(scope)).first<{sale_units:number}>();
+  },
+  async setTrashed(scope:Scope,id:string,trashed:boolean) {
+    const condition=trashed?'deleted_at IS NULL':'deleted_at IS NOT NULL';
+    return await db.prepare(`UPDATE store_products SET deleted_at=? WHERE store_slug=? AND id=? AND ${condition} AND ${membership(true)} RETURNING id`)
+      .bind(trashed?scope.now:null,scope.slug,id,...auth(scope)).first<{id:string}>() !== null;
+  },
+  async trash(scope:Scope,page:number) {
+    const {results}=await db.prepare(`SELECT id,name,price_cents FROM store_products
+      WHERE store_slug=? AND deleted_at IS NOT NULL AND ${membership(true)}
+      ORDER BY deleted_at DESC,id DESC LIMIT ? OFFSET ?`)
+      .bind(scope.slug,...auth(scope),pageSize+1,(page-1)*pageSize).all<Pick<ProductSummary,'id'|'name'|'price_cents'>>();
+    return {items:results.slice(0,pageSize),hasNext:results.length>pageSize};
+  },
+  async list(scope:Scope, page:number) {
+    const {results}=await db.prepare(`SELECT id,name,price_cents,stock_units,(photo_type IS NOT NULL) AS has_photo FROM store_products
+       WHERE store_slug=? AND deleted_at IS NULL AND ${membership(false)} ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?`)
+       .bind(scope.slug,...auth(scope),pageSize+1,(page-1)*pageSize).all<ProductSummary>();
+    return {products:results.slice(0,pageSize),hasNext:results.length>pageSize};
+  },
+  async detail(scope:Scope,id:string) {
+    return await db.prepare(`SELECT id,name,description,ingredients,quantity_milli,unit,price_cents,stock_units,sale_units,(photo_type IS NOT NULL) AS has_photo
+      FROM store_products WHERE store_slug=? AND id=? AND deleted_at IS NULL AND ${membership(false)}`)
+      .bind(scope.slug,id,...auth(scope)).first<ProductDetail>();
+  },
+  async photo(scope:Scope,id:string) {
+    return await db.prepare(`SELECT photo,photo_type FROM store_products WHERE store_slug=? AND id=? AND deleted_at IS NULL AND photo_type IS NOT NULL AND ${membership(false)}`)
+      .bind(scope.slug,id,...auth(scope)).first<{photo: number[]|Uint8Array|ArrayBuffer;photo_type:NonNullable<NewProduct['photoType']>}>();
+  },
+});
