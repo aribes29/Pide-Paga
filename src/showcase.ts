@@ -95,5 +95,11 @@ html.noctiva-day:has(.merchant-ui){color-scheme:only light}
  min-height:44px;background:var(--soft);color:var(--ink)!important;border:1px solid var(--line);box-shadow:none;border-radius:12px
 }
 .merchant-ui main.has-shop-actions{padding-bottom:calc(6rem + env(safe-area-inset-bottom))!important}
+/* Keep desktop merchant actions grouped instead of spreading them across the dashboard. */
+@media(min-width: 760px){
+  .merchant-ui .merchant-shortcuts{width:fit-content;max-width:100%}
+  .merchant-ui .merchant-shortcut-row{grid-template-columns:5.25rem repeat(2, 11rem)}
+  .merchant-ui .merchant-shortcut{padding-inline:.85rem}
+}
 @media(max-width:375px){.merchant-ui .stock-grid{grid-template-columns:4.7rem minmax(2.6rem,1fr) max-content max-content}}
 `;

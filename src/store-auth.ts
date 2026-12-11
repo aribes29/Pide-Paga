@@ -222,7 +222,8 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
     if(!tokenHash)return respond(null,401);
     const creators=d1StoreCreators(db);
     const canCreate=await creators.canCreate(tokenHash,now);
-    const html={'Content-Type':'text/html; charset=utf-8'};
+    // Same-origin form posts keep their Origin header in Chromium.
+    const html={'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin'};
     const isAdmin=canCreate&&await creators.isAdmin(tokenHash,now);
     if(!createStorePath&&!adminPath)return respond(storeList(stores,canCreate,isAdmin),200,html);
     if(adminPath&&!isAdmin)return respond(null,403);
