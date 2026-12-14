@@ -161,7 +161,14 @@ body.commerce-ui:has(.client-cart:modal){overflow:hidden}
 .commerce-ui.brasa-ui .commerce-masthead .client-hero-art::after{background:linear-gradient(90deg,#19362a 0%,transparent 55%)}
 .commerce-ui .commerce-masthead .client-hero.compact-hero{min-height:152px}
 @media(min-width:992px){
-  .commerce-ui .commerce-masthead .client-hero-art .hero{object-position:72% 39%}
+  /* The two illustrations frame the face at different heights. Keep the
+     artwork from stretching too wide, so the narrow header doesn't crop it. */
+  .commerce-ui.noctiva-ui .commerce-masthead .client-hero-art{inset-inline:auto clamp(72px,8.5vw,160px);width:min(68%,880px)}
+  .commerce-ui.noctiva-ui .commerce-masthead .compact-hero .client-hero-art{width:min(68%,760px)}
+  .commerce-ui.noctiva-ui .commerce-masthead .client-hero-art .night{object-position:72% 53%}
+  .commerce-ui.noctiva-ui .commerce-masthead .client-hero-art .day{object-position:72% 38%}
+  .commerce-ui.noctiva-ui .commerce-masthead .client-hero-art::after{background:linear-gradient(90deg,#3a2543 0%,#3a2543d9 35%,transparent 73%,transparent 85%,#3a2543 100%)}
+  .commerce-ui.noctiva-ui.light .commerce-masthead .client-hero-art::after{background:linear-gradient(90deg,#fff3e4 0%,#fff3e4ee 35%,transparent 73%,transparent 85%,#fff3e4 100%)}
   .commerce-ui .commerce-masthead .client-top-inner{inset:0;align-items:center}
   .commerce-ui .commerce-masthead .client-hero{min-height:118px;padding:12px clamp(172px,14vw,196px);justify-content:center;text-align:center}
   .commerce-ui .commerce-masthead .client-hero.compact-hero{min-height:100px;padding-block:10px}
