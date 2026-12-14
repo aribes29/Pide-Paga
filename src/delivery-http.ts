@@ -61,7 +61,7 @@ function pointForm(shop:Merchant,draft:Draft,fragment:boolean,error?:string,crea
   const title=fixed==='table'?'Añadir mesa':fixed==='pickup'?'Añadir punto de recogida':'Añadir punto de entrega';
   const notice=error?`<p class="notice error" role="alert">${esc(error)}</p>`:created
     ?`<p class="point-toast" role="status" data-point-toast>Punto guardado.</p>`:'';
-  return pointScreen(shop,title,`<p class="point-intro">${fixed==='table'?'Registra el código de cada mesa y coloca su QR impreso en la mesa correspondiente.':fixed==='pickup'?'Registra solo comercios con los que ya hayas acordado la recogida. Cada uno tendrá su propio QR.':'Registra una mesa o un punto de recogida. Cada punto tendrá su propio QR.'}</p>${notice}
+  return pointScreen(shop,title,`${fixed==='pickup'?'':`<p class="point-intro">${fixed==='table'?'Registra el código de cada mesa y coloca su QR impreso en la mesa correspondiente.':'Registra una mesa o un punto de recogida. Cada punto tendrá su propio QR.'}</p>`}${notice}
   <form class="point-fields" data-point-async action="${merchantNewPointUrl(shop.slug)}" method="post">
     ${fixed?`<input type="hidden" name="kind" value="${fixed}">`:`<label for="point-kind">Tipo de punto</label><select name="kind" id="point-kind"><option value="table"${draft.kind==='table'?' selected':''}>Mesa</option><option value="pickup"${draft.kind==='pickup'?' selected':''}>Recogida</option></select>`}
     <label for="point-code">${fixed==='table'?'Número o código de mesa':'Código del punto'}</label><input id="point-code" name="code" maxlength="32" required value="${esc(draft.code)}" placeholder="${fixed==='table'?'07':'CENTRO'}"><small>Letras, números, guion o guion bajo.</small>
@@ -103,7 +103,7 @@ function pointScreen(shop:Merchant,title:string,content:string,fragment:boolean,
   const panel=`<div class="point-panel" data-point-panel tabindex="-1">${content}</div>`;
   if(fragment)return panel;
   return merchantPage(shop.name,title,panel,{
-    nav:{slug:shop.slug,active:creating?'new-point':'points',canManage:true},
+    quietHeading:shop.slug==='noctiva',nav:{slug:shop.slug,active:creating?'new-point':'points',canManage:true},
   });
 }
 
