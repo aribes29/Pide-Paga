@@ -796,6 +796,9 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await board.getByLabel('Número o código de mesa').fill('07');
     await board.getByRole('button',{name:'Guardar y generar QR'}).click();
     await board.getByRole('alert').getByText(/Ese código ya está registrado/).waitFor();
+    const errorToast=board.locator('.platform-toast[data-platform-toast-tone="error"]').filter({hasText:'Ese código ya está registrado'});
+    await errorToast.waitFor();
+    assert.equal(await errorToast.getAttribute('aria-hidden'),'true','el lector de pantalla ya anuncia el error junto al formulario');
     assert.equal(await board.getByLabel('Número o código de mesa').inputValue(),'07');
     assert.equal(await board.getByLabel('Número o código de mesa').evaluate(el=>el===document.activeElement),true);
     assert.equal(await board.locator('.merchant-nav').getAttribute('data-e2e-same-document'),'true');
@@ -900,7 +903,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       const toast=board.getByRole('status').filter({hasText:'Pedido enviado a la papelera.'});
       await toast.waitFor();
       const effect=await toast.evaluate(el=>({position:getComputedStyle(el).position,animation:getComputedStyle(el).animationName,transition:getComputedStyle(el).transitionProperty}));
-      assert.deepEqual(effect,{position:'fixed',animation:'order-trash-toast-in',transition:'opacity, transform'});
+      assert.deepEqual(effect,{position:'fixed',animation:'platform-toast-in',transition:'opacity, transform'});
       assert.equal(await list.getByRole('link',{name:'Pedido '+ref,exact:true}).count(),0);
       await toast.waitFor({state:'detached',timeout:4500});
       assert.equal(new URL(board.url()).searchParams.has('pedido'),false);
@@ -908,7 +911,11 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       await board.getByRole('link',{name:'Papelera',exact:true}).click();
       const bin=board.getByRole('region',{name:'Pedidos borrados'});
       await bin.getByRole('button',{name:'Recuperar pedido '+ref,exact:true}).click();
-      await bin.getByRole('status').getByText('Pedido recuperado.').waitFor();
+      const restored=bin.getByRole('status').filter({hasText:'Pedido recuperado.'});
+      await restored.waitFor();
+      assert.equal(await restored.evaluate(el=>getComputedStyle(el).position),'fixed');
+      assert.equal(await restored.evaluate(el=>getComputedStyle(el).animationName),'none','respeta el movimiento reducido');
+      await restored.waitFor({state:'detached',timeout:4500});
       assert.equal(await bin.getByText('Pedido '+ref,{exact:true}).count(),0);
       await board.getByRole('link',{name:'Pedidos',exact:true}).click();
       await list.getByRole('link',{name:'Pedido '+ref,exact:true}).waitFor();

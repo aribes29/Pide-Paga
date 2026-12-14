@@ -40,7 +40,7 @@ export function orderTrashSection(slug:string,orders:readonly Order[],status:str
   const trash=merchantTrashUrl(slug),base='/tiendas/'+encodeURIComponent(slug);
   const links=(p:number)=>trash+'?pagina-pedidos='+p;
   return `<section class="inventory" aria-labelledby="order-trash-title"><h2 id="order-trash-title">Pedidos borrados</h2>
-    ${status==='recuperado'?'<p class="notice success" role="status">Pedido recuperado.</p>':''}
+    ${status==='recuperado'?'<p class="notice success" role="status" data-notice-query="pedido">Pedido recuperado.</p>':''}
     ${orders.length?`<ul class="trash-list">${orders.map(o=>`<li><div><strong>Pedido ${orderRef(o.id)}</strong><br>${meta(o)} · ${money(o.total_cents)}</div>
       <form class="compact-form" action="${base}/pedidos/${o.id}/recuperar" method="post"><button type="submit">Recuperar<span class="sr-only"> pedido ${orderRef(o.id)}</span></button></form></li>`).join('')}</ul>`:'<p>No hay pedidos borrados en esta página.</p>'}
     ${page>1||next?`<nav class="catalog-pages" aria-label="Páginas de pedidos borrados">${page>1?`<a href="${links(page-1)}">Anteriores</a>`:''}${next?`<a href="${links(page+1)}">Siguientes</a>`:''}</nav>`:''}
@@ -66,7 +66,7 @@ export async function merchantOrderPage(req:Request,db:Database,scope:Scope,name
   const {orders,next}=await repo.list(scope,page);
   return merchantPage(name,'Pedidos de '+name,`${liveOrderTools(base,count?.count??0,{refreshList:page===1,lifetime:count?.lifetime,revision:count?.revision})}
     <section class="inventory" aria-label="Lista de pedidos">
-    ${new URL(req.url).searchParams.get('pedido')==='borrado'?'<p class="point-toast order-trash-toast" role="status" data-order-trash-toast>Pedido enviado a la papelera.</p>':''}
+    ${new URL(req.url).searchParams.get('pedido')==='borrado'?'<p class="point-toast order-trash-toast" role="status" data-order-trash-toast data-notice-query="pedido">Pedido enviado a la papelera.</p>':''}
     <template data-order-trash-icon>${trashIcon}</template>
     <ul class="inventory-list"${page===1?' data-live-order-list':''}${orders.length?'':' hidden'}>${orders.map(o=>`<li data-order-id="${o.id}"><span>
     <a href="${base}/pedidos/${o.id}">Pedido ${orderRef(o.id)}</a><br>${meta(o)}${deliveryLabel(o)?`<br><small>${escape(deliveryLabel(o)!)}</small>`:''}</span><div class="order-row-actions"><strong>${money(o.total_cents)}</strong>${moveOrder(base+'/pedidos/'+o.id,orderRef(o.id))}</div></li>`).join('')}</ul>

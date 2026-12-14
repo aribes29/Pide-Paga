@@ -58,3 +58,12 @@ Tras confirmar, la fila desaparece sin añadir un mensaje de éxito. Si se borra
 un producto archivado, su ficha, foto y opciones se eliminan; los pedidos ya
 realizados conservan sus líneas históricas. La pestaña Productos sigue accesible
 desde la barra de opciones de la papelera.
+
+## Avisos de respuesta
+
+Un único componente presenta los mensajes de respuesta de tienda y cliente en
+el lateral, sin mover el contenido. Los éxitos duran dos segundos y los avisos
+de error, cinco. Si el error requiere corregir un campo o si el mensaje
+contiene un recibo, se conserva también la información en su lugar original.
+Se respeta la preferencia del dispositivo de reducir el movimiento. Sin
+JavaScript se conserva la respuesta visible en la propia página.

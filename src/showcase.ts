@@ -1,3 +1,4 @@
+import { noticeAssets } from './platform-notices.js';
 import { shopActions } from './merchant-footer.js';
 import { faviconLink } from './brand.js';
 import { brasaSlug } from './brasa.js';
@@ -18,7 +19,7 @@ function merchantBrandedPage(brasa:boolean,title:string,body:string,{dashboard=f
   const scope='/tiendas/'+encodeURIComponent(nav.slug);
   const cover=brasa?commerceCover(name,'RESTAURANTE DE PRUEBA',lead,undefined,lead?'Gestiona la carta y los pedidos.':undefined,'brasa')
     :commerceCover(name,'GESTIÓN · REUS',lead,base,lead?'Yocool · Fermentos lácteos artesanos':undefined);
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>${faviconLink}
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>${faviconLink}${noticeAssets}
   <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="${themeCss}">${themeScript}${merchantAssets}</head>
   <body class="commerce-ui ${brasa?'brasa-ui':'noctiva-ui'} merchant-ui${lead?' merchant-home':''}${nav?' merchant-workspace':''}"><a class="client-skip" href="#merchant-main">Saltar al contenido</a>
   ${commerceHeader('tienda','/mis-tiendas',!brasa,cover)}<main class="client-shell has-shop-actions" id="merchant-main" data-workspace="${scope}" tabindex="-1">
@@ -28,7 +29,7 @@ export function merchantPage(name:string,title:string,body:string,options:Option
   const {slug}=options.nav;
   if(slug==='noctiva'||slug===brasaSlug)return merchantBrandedPage(slug===brasaSlug,title,body,options);
   const scope='/tiendas/'+encodeURIComponent(slug);
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · Pide-Paga</title>${faviconLink}<link rel="stylesheet" href="/comercio-productos.css">${merchantAssets}</head>
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · Pide-Paga</title>${faviconLink}${noticeAssets}<link rel="stylesheet" href="/comercio-productos.css">${merchantAssets}</head>
   <body class="merchant-workspace"><main class="has-shop-actions" data-workspace="${scope}" tabindex="-1"><header><h1>${escape(name)}</h1></header>
   ${merchantNav(options.nav)}${options.dashboard?'':`<h2${options.quietHeading?' class="sr-only"':''}>${escape(title)}</h2>`}${body}</main>${shopActions()}</body></html>`;
 }
