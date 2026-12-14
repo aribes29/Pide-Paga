@@ -21,8 +21,9 @@ async function checkBackLink(link,href) {
   assert.equal(await link.evaluate(a=>getComputedStyle(a).borderTopLeftRadius),'12px');
 }
 
-test('conserva los datos tras rechazar una foto y guarda una foto grande reducida en móvil', {timeout:30000}, async()=>{
+test('conserva los datos tras rechazar una foto y guarda una foto grande reducida en móvil', {timeout:60000}, async t=>{
   const {request,raw,env}=setup();
+  env.STORE_CREATOR_EMAIL=owner;
   const start=await request('/auth/google');
   const state=new URL(start.headers.get('Location')).searchParams.get('state');
   const flowCookie=start.headers.getSetCookie()[0].split(';')[0];
@@ -71,6 +72,19 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     const page=await context.newPage();
     page.setDefaultTimeout(7500);
     await page.goto(localOrigin+'/mis-tiendas');
+    const createStore=page.getByRole('link',{name:'Crear tienda',exact:true});
+    const heading=await page.getByRole('heading',{name:'Mis tiendas',exact:true}).boundingBox();
+    const createBox=await createStore.boundingBox();
+    assert.ok(heading&&createBox&&createBox.x>heading.x&&createBox.height>=44);
+    await createStore.click();
+    await page.getByRole('textbox',{name:'Nombre de la tienda'}).fill('Café de prueba');
+    await page.getByRole('button',{name:'Guardar tienda'}).click();
+    await page.waitForURL(localOrigin+'/tiendas/cafe-de-prueba');
+    assert.equal(await page.getByRole('heading',{name:'Café de prueba',exact:true}).count(),1);
+    await page.getByRole('link',{name:'Volver a Mis tiendas'}).click();
+    await page.getByRole('link',{name:'Pide-Paga · Administración',exact:true}).click();
+    await page.getByRole('heading',{name:'Café de prueba',exact:true}).waitFor();
+    await page.getByRole('link',{name:'Volver a Mis tiendas'}).click();
     await page.getByRole('link',{name:'NOCTIVA',exact:true}).click();
     const newProduct=page.getByRole('link',{name:'Añadir producto',exact:true});
     const shopBack=page.getByRole('link',{name:'Volver a Mis tiendas',exact:true});
@@ -407,17 +421,43 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     const nightImage=page.locator('img.hero.night'),dayImage=page.locator('img.hero.day');
     await nightImage.evaluate(img=>img.decode());
     await dayImage.evaluate(img=>img.decode());
+    await page.emulateMedia({colorScheme:'dark'});
     await page.getByRole('button',{name:'Modo claro'}).click();
     assert.equal(await page.getByRole('button',{name:'Modo oscuro'}).getAttribute('aria-pressed'),'true');
+    const checkCustomerDay=async()=>{
+      assert.match(await page.locator('html').evaluate(el=>getComputedStyle(el).colorScheme),/only.*light|light.*only/);
+      assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 253, 249)');
+      assert.equal(await page.locator('.client-hero').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 243, 228)');
+    };
+    await checkCustomerDay();
     assert.equal(await page.getByText('Segundo producto de prueba',{exact:true}).count(),0);
     assert.equal(await page.getByRole('heading',{name:'Inventario',exact:true}).count(),0);
     await page.getByRole('link',{name:/Fermentado de prueba/}).click();
     await page.getByText('250 g',{exact:true}).waitFor();
     assert.equal(await page.getByRole('button',{name:'Modo oscuro'}).getAttribute('aria-pressed'),'true');
+    const customerViewport=page.viewportSize();
+    const detailPhoto=page.locator('.client-detail .product-photo');
+    const detailFacts=page.locator('.client-detail .client-facts');
+    await detailPhoto.evaluate(img=>img.decode());
+    const mobilePhoto=await detailPhoto.boundingBox(),mobileFacts=await detailFacts.boundingBox();
+    assert.ok(mobilePhoto && mobileFacts && mobileFacts.y>=mobilePhoto.y+mobilePhoto.height-1);
+    await page.setViewportSize({width:1366,height:768});
+    await page.evaluate(()=>window.scrollTo(0,0));
+    const desktopPhoto=await detailPhoto.boundingBox(),desktopFacts=await detailFacts.boundingBox();
+    const desktopCover=await page.locator('.client-hero').boundingBox();
+    const desktopAction=await page.getByRole('button',{name:'Añadir al carrito'}).boundingBox();
+    assert.ok(desktopPhoto && desktopFacts && desktopFacts.x>=desktopPhoto.x+desktopPhoto.width && desktopPhoto.height<=246);
+    assert.ok(desktopCover && desktopCover.height<=110);
+    assert.ok(desktopAction && desktopAction.y+desktopAction.height<=768,'La compra debe quedar visible sin desplazar la ficha de prueba');
+    if(capture)await page.screenshot({path:join(capture,'noctiva-cliente-ficha-escritorio.png')});
+    await page.setViewportSize(customerViewport);
     await dayImage.evaluate(img=>img.decode());
+    await checkCustomerDay();
     if(capture) await page.screenshot({path:join(capture,'noctiva-cliente-ficha-dia.png'),fullPage:true});
     await page.getByRole('button',{name:'Modo oscuro'}).click();
     assert.equal(await page.getByRole('button',{name:'Modo claro'}).getAttribute('aria-pressed'),'false');
+    assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(23, 19, 32)');
+    await page.emulateMedia({colorScheme:null});
     const customerBack=page.getByRole('link',{name:'Volver a productos',exact:true});
     await checkBackLink(customerBack,'/comprar/noctiva#customer-products');
     const [customerBackBox,customerDetailBox]=await Promise.all([customerBack.boundingBox(),page.locator('.client-detail').boundingBox()]);
@@ -660,6 +700,30 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await board.getByRole('status').getByText(/Punto borrado/).waitFor();
     assert.equal(await board.getByRole('heading',{name:'Mesa 07',exact:true}).count(),0);
     assert.equal((await preview.goto(localOrigin+fromQR.pathname+fromQR.search)).status(),404);
+
+    await t.test('agrupa las acciones de tienda en móvil y escritorio',async()=>{
+      const desktop=await context.newPage();
+      await desktop.setViewportSize({width:1366,height:768});
+      try{
+        for(const [slug,label] of [['noctiva','NOCTIVA'],['brasa-y-barrio','Brasa & Barrio']]){
+          await desktop.goto(localOrigin+'/tiendas/'+slug);
+          const shortcuts=desktop.locator('.merchant-shortcut');
+          await shortcuts.first().waitFor();
+          assert.equal(await shortcuts.count(),4,label);
+          const desktopRow=await desktop.locator('.merchant-shortcut-row').first().boundingBox();
+          const desktopButton=await shortcuts.first().boundingBox();
+          assert.ok(desktopRow&&desktopRow.width<520,label);
+          assert.ok(desktopButton&&desktopButton.width<200&&desktopButton.height>=44,label);
+          await board.setViewportSize({width:390,height:844});
+          await board.goto(localOrigin+'/tiendas/'+slug);
+          const mobileRow=board.locator('.merchant-shortcut-row').first();
+          await mobileRow.waitFor();
+          const consumed=await mobileRow.evaluate(el=>({right:el.getBoundingClientRect().right,width:document.documentElement.clientWidth}));
+          assert.ok(consumed.right<=consumed.width&&consumed.right>=consumed.width-50,label);
+          if(capture)await desktop.screenshot({path:join(capture,slug+'-panel-escritorio.png'),fullPage:true});
+        }
+      }finally{await desktop.close();}
+    });
 
   } finally {await browser?.close();server.closeAllConnections();server.close();raw.close();await rm(certDir,{recursive:true,force:true});}
 });

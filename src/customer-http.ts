@@ -108,8 +108,9 @@ function detail(store:CustomerStore,item:CustomerDetail,extras:readonly Extra[],
   const base=storeUrl(store.slug),url=itemUrl(base,item),line=(label:string,value:string)=>`<dt>${label}</dt><dd>${escape(value)}</dd>`;
   const total=(item.price_cents+extras.filter(e=>selected.includes(e.id)).reduce((n,e)=>n+e.price_cents,0))*(units??1);
   return screen(item.name,pointBanner(point)+`<article class="client-detail"><p class="client-eyebrow">PRODUCTO</p><h1>${escape(item.name)}</h1>
+    <div class="client-detail-layout">
     ${item.has_photo?`<img class="product-photo" src="${url}/foto" alt="">`:''}
-    <dl class="client-facts">${line('Descripción',item.description)}${line('Precio',money(item.price_cents))}
+    <div class="client-detail-info"><dl class="client-facts">${line('Descripción',item.description)}${line('Precio',money(item.price_cents))}
     ${item.ingredients?line('Ingredientes',item.ingredients):''}
     ${item.quantity_milli!==null&&item.unit?line('Cantidad por producto',amount.format(item.quantity_milli/1000)+' '+item.unit):''}
     ${line('Unidades a la venta',String(item.sale_units))}</dl>
@@ -121,7 +122,7 @@ function detail(store:CustomerStore,item:CustomerDetail,extras:readonly Extra[],
     <button type="button" data-quantity="1" aria-label="Aumentar cantidad">+</button></div>
     ${error?`<p id="cart-error" class="notice error" role="alert">${escape(error)}</p>`:''}
     <div class="client-subtotal"><strong>Subtotal</strong><output data-subtotal aria-live="polite">${money(total)}</output></div>
-    <div class="actions"><button type="submit">Añadir al carrito</button></div></form>`}</article>${backLink(withPoint(base+'#customer-products',point),'Volver a productos')}`,{store});
+    <div class="actions"><button type="submit">Añadir al carrito</button></div></form>`}</div></div></article>${backLink(withPoint(base+'#customer-products',point),'Volver a productos')}`,{store});
 }
 export async function customerRoute(req:Request,db:Database,session:string,now:number,reply:Reply):Promise<Response> {
   const url=new URL(req.url),path=url.pathname,repo=customerCatalog(db),orders=d1Orders(db);

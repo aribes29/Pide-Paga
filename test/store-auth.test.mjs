@@ -371,3 +371,45 @@ test('OAuth solo arranca en el origen HTTPS configurado', async()=>{
   }
   assert.equal((await merchantRoute(new Request('https://otro.example/auth/google'),env)).status,421);
 });
+
+test('solo el administrador crea una tienda y aterriza en su portada sin productos',async()=>{
+  const {request,raw,env}=setup();
+  env.STORE_CREATOR_EMAIL=owner;
+  async function login(subject,email){
+    const {headers,callback}=await start(request);
+    const res=await request(callback,{headers},1_000_000,async()=>({subject,email}));
+    assert.equal(res.status,303);
+    return {Cookie:cookie(res,'__Host-noctiva-merchant')};
+  }
+  const admin=await login('platform-admin',owner);
+  const post=(path,headers,body,from=origin)=>request(path,{method:'POST',
+    headers:{...headers,Origin:from,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(body)});
+  const list=await (await request('/mis-tiendas',{headers:admin})).text();
+  assert.match(list,/Crear tienda <span aria-hidden="true">\+<\/span>/);
+  assert.match(list,/Pide-Paga · Administración/);
+  const form=await (await request('/mis-tiendas/nueva',{headers:admin})).text();
+  assert.match(form,/Nombre de la tienda/);
+  assert.equal((await post('/mis-tiendas/nueva',admin,{name:'Café del Sol'},'https://otro.example')).status,403);
+  const created=await post('/mis-tiendas/nueva',admin,{name:'Café del Sol'});
+  assert.equal(created.status,303);
+  assert.equal(created.headers.get('Location'),'/tiendas/cafe-del-sol');
+  assert.match(await (await request(created.headers.get('Location'),{headers:admin})).text(),/<h1>Café del Sol<\/h1>/);
+  assert.equal(raw.prepare("SELECT count(*) n FROM store_products WHERE store_slug='cafe-del-sol'").get().n,0);
+  assert.equal((await post('/mis-tiendas/nueva',admin,{name:'Cafe del Sol'})).status,409);
+  assert.equal((await post('/mis-tiendas/nueva',admin,{name:'Pide-Paga'})).status,422);
+  assert.equal(raw.prepare("SELECT count(*) n FROM stores WHERE slug='pide-paga'").get().n,0);
+  const dash=await (await request('/mis-tiendas/pide-paga',{headers:admin})).text();
+  assert.match(dash,/Administración privada/);assert.match(dash,/Productos: 0 · Pedidos: 0/);
+  assert.equal((await post('/mis-tiendas/pide-paga',admin,{action:'grant',store:'cafe-del-sol',email:'staff@example.test'})).status,303);
+  const staff=await login('member','staff@example.test');
+  const staffList=await (await request('/mis-tiendas',{headers:staff})).text();
+  assert.match(staffList,/Café del Sol/);
+  assert.doesNotMatch(staffList,/Crear tienda|Administración|NOCTIVA/);
+  assert.equal((await request('/mis-tiendas/pide-paga',{headers:staff})).status,403);
+  assert.equal((await post('/mis-tiendas/nueva',staff,{name:'Sin permiso'})).status,403);
+  assert.equal((await post('/mis-tiendas/pide-paga',admin,{action:'revoke',store:'cafe-del-sol',email:'staff@example.test'})).status,303);
+  assert.equal((await request('/tiendas/cafe-del-sol',{headers:staff})).status,404);
+  raw.exec("UPDATE store_creators SET enabled=0 WHERE google_subject='platform-admin'");
+  assert.equal((await request('/mis-tiendas/pide-paga',{headers:admin})).status,403);
+  assert.equal((await post('/mis-tiendas/nueva',admin,{name:'Tras revocar'})).status,403);
+});

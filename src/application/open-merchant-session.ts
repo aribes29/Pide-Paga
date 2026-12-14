@@ -2,6 +2,8 @@ export type VerifiedIdentity = Readonly<{ subject: string; email: string }>;
 export type AuthorizedStore = Readonly<{ slug: string; name: string; accessRole?: 'owner' | 'staff' }>;
 export type MerchantSessionWrite = Readonly<{
   invitedStore?: string;
+  bootstrapCreator?: boolean;
+  verifiedEmail?: string;
   subject: string;
   tokenHash: string;
   previousTokenHash?: string;
@@ -24,13 +26,15 @@ export type SessionTokenIssuer = Readonly<{
 const minute = 60_000;
 
 export async function openMerchantSession(
-  input: Readonly<{ identity: VerifiedIdentity; ownerEmail?: string; pilotStoreSlug: string; now: number }>,
+  input: Readonly<{ identity: VerifiedIdentity; ownerEmail?: string; creatorEmail?: string; pilotStoreSlug: string; now: number }>,
   deps: Readonly<{ sessions: Pick<MerchantSessions, 'openForMember'>; tokens: SessionTokenIssuer }>,
 ): Promise<Readonly<{ status: 'denied' }> | Readonly<{ status: 'opened'; token: string }>> {
   const token = await deps.tokens.issue();
   const allowed = await deps.sessions.openForMember({
     invitedStore: input.identity.email === input.ownerEmail ? input.pilotStoreSlug : undefined,
+    ...(input.identity.email === input.creatorEmail ? { bootstrapCreator: true } : {}),
     subject: input.identity.subject,
+    verifiedEmail: input.identity.email,
     tokenHash: token.hash,
     previousTokenHash: await deps.tokens.hashPrevious(),
     now: input.now,

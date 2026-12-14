@@ -4,7 +4,7 @@ const knob = toggle?.querySelector('span');
 if (toggle instanceof HTMLButtonElement && knob instanceof HTMLElement) {
   const update=(light:boolean)=>{
     document.body.classList.toggle('light',light);
-    if(document.body.classList.contains('merchant-ui'))document.documentElement.classList.toggle('noctiva-day',light);
+    if(document.body.classList.contains('noctiva-ui'))document.documentElement.classList.toggle('noctiva-day',light);
     toggle.setAttribute('aria-pressed',String(light));
     toggle.setAttribute('aria-label',light?'Modo oscuro':'Modo claro');
     knob.textContent=light?'☀️':'🌙';
