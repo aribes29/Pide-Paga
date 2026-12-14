@@ -113,7 +113,7 @@ export const catalogCss=`[hidden]{display:none!important}.orders-live{margin:1re
 .merchant-detail-data dd{margin:0 0 .75rem;white-space:pre-wrap}
 .merchant-detail-data dd:last-child{margin-bottom:0}
 @media(min-width:920px){
-  .merchant-workspace main:has(>.merchant-detail){width:min(1160px,100%);padding-bottom:calc(64px + env(safe-area-inset-bottom))!important}
+  .merchant-workspace main.has-shop-actions:has(>.merchant-detail){width:min(1160px,100%);padding-bottom:calc(61px + env(safe-area-inset-bottom))!important}
   .merchant-workspace main:has(>.merchant-detail)>.merchant-nav{margin-bottom:.4rem}
   .merchant-workspace main:has(>.merchant-detail)>.merchant-title{font-size:clamp(1.45rem,2.4vw,2rem);margin:.35rem 0 .55rem}
   .merchant-detail{grid-template-columns:minmax(20rem,24rem) minmax(0,1fr);grid-template-areas:none;gap:.65rem 1rem;align-items:start}
