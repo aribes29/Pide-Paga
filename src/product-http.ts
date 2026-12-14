@@ -1,4 +1,4 @@
-import { maxStockUnits, parseStockUnits } from './application/inventory.js';
+import { maxStockUnits, parseStockLevels, parseStockUnits } from './application/inventory.js';
 import type { Database } from './d1.js';
 import { d1Products } from './adapters/d1-products.js';
 import { maxPhotoBytes, validateProduct } from './application/product.js';
@@ -34,8 +34,8 @@ async function readForm(req:Request):Promise<FormData|413|415|400> {
   catch {return 400;}
 }
 const uuid = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const productPath=new RegExp('^/tiendas/([a-z0-9]+(?:-[a-z0-9]+)*)/productos/(?:(nuevo|papelera)|('+uuid+')(?:/(foto|editar|borrar|recuperar|stock|quitar-stock|poner-a-la-venta|retirar-de-la-venta))?)$');
-type ProductAction='nuevo'|'papelera'|'detalle'|'foto'|'editar'|'borrar'|'recuperar'|'stock'|'quitar-stock'|'poner-a-la-venta'|'retirar-de-la-venta';
+export const productPath=new RegExp('^/tiendas/([a-z0-9]+(?:-[a-z0-9]+)*)/productos/(?:(nuevo|papelera)|('+uuid+')(?:/(foto|editar|borrar|recuperar|stock|quitar-stock|poner-a-la-venta|retirar-de-la-venta|ajustar-existencias))?)$');
+type ProductAction='nuevo'|'papelera'|'detalle'|'foto'|'editar'|'borrar'|'recuperar'|'stock'|'quitar-stock'|'poner-a-la-venta'|'retirar-de-la-venta'|'ajustar-existencias';
 const html={'Content-Type':'text/html; charset=utf-8'};
 const localForm={...html,'Referrer-Policy':'same-origin'};
 const json={'Content-Type':'application/json; charset=utf-8'};
@@ -56,7 +56,13 @@ export async function catalogForShop(url:URL, db:Database, slug:string,tokenHash
   const stock=url.searchParams.get('stock');
   const edited=url.searchParams.get('actualizado')==='1';
   const notice=edited?'Cambios guardados.':saved?'Producto guardado en tu tienda.':restored?'Producto recuperado.':moved?'Producto enviado a la papelera.':undefined;
-  return catalogSection('/tiendas/'+encodeURIComponent(slug),products,page,hasNext,canManage,notice,stock==='1'?'Stock añadido al inventario.':stock==='quitado'?'Stock retirado del inventario.':undefined);
+  const levelNotice=url.searchParams.get('existencias');
+  const levelId=(url.searchParams.get('producto')??'');
+  const inline=canManage && slug==='noctiva' && products.some(p=>p.id===levelId) ?
+    levelNotice==='guardadas'?{id:levelId,text:'Cantidades guardadas.',error:false}:
+    levelNotice==='invalidas'?{id:levelId,text:'Introduce números enteros. Las unidades a la venta no pueden superar el inventario.',error:true}:
+    levelNotice==='conflicto'?{id:levelId,text:'Las cantidades han cambiado. Revisa los valores actuales antes de guardar de nuevo.',error:true}:undefined:undefined;
+  return catalogSection('/tiendas/'+encodeURIComponent(slug),products,page,hasNext,canManage,notice,stock==='1'?'Stock añadido al inventario.':stock==='quitado'?'Stock retirado del inventario.':undefined,inline);
 }
 
 export async function productRoute(
@@ -73,7 +79,9 @@ export async function productRoute(
   const formAction=action==='nuevo'||action==='editar';
   const stockAction=action==='stock'||action==='quitar-stock';
   const saleAction=action==='poner-a-la-venta'||action==='retirar-de-la-venta';
-  const mutation=action==='borrar'||action==='recuperar'||stockAction||saleAction;
+  const levelsAction=action==='ajustar-existencias';
+  if(levelsAction && shop.slug!=='noctiva')return reply(null,404);
+  const mutation=action==='borrar'||action==='recuperar'||stockAction||saleAction||levelsAction;
   const allowed=formAction ? ['GET','POST'] : mutation ? ['POST'] : ['GET'];
   if (!allowed.includes(req.method)) return reply(null,405,{Allow:allowed.join(', ')});
   if (action==='papelera') {
@@ -103,6 +111,19 @@ export async function productRoute(
     console.warn('pide-paga.catalog.save.origin_rejected', {opaqueOrigin:requestOrigin===null||requestOrigin==='null'});
     return formAction?formPage(403,{error:'No se pudo verificar el envío. Recarga el formulario desde tu tienda y vuelve a intentarlo.'}):reply(null,403);
   }
+  if(levelsAction&&id){
+    const type=req.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
+    if(type!=='application/x-www-form-urlencoded')return reply(null,415);
+    const body=await readBody(req,512);
+    if(typeof body==='number') return reply(null,body);
+    const values=new URLSearchParams(await body.text());
+    const levels=parseStockLevels(values), previous=parseStockLevels(values,{previous:true});
+    const result=!levels||!previous?'invalidas':
+      await repo.setLevels(scope,id,levels,previous)?'guardadas':'conflicto';
+    if(result==='conflicto' && !await repo.detail(scope,id))return reply(null,404);
+    const destination=new URLSearchParams({pagina:String(pageNumber(url)),existencias:result,producto:id});
+    return reply(null,303,{Location:base+'?'+destination+'#existencias-'+id});
+  }
   if ((stockAction||saleAction)&&id) {
     const field=saleAction?'sale':'stock';
     const current=await repo.detail(scope,id);
@@ -130,7 +151,7 @@ export async function productRoute(
     }
     const destination=saleAction
       ? base+'/productos/'+id+'?venta='+(removing?'retirada':'anadida')+'#stock-heading'
-      : base+'?stock='+(removing?'quitado':'1')+'#inventory-heading';
+      : base+'?stock='+(removing?'quitado':'1')+(shop.slug==='noctiva'?'#catalog-heading':'#inventory-heading');
     return reply(null,303,{Location:destination});
   }
   if (mutation&&id) {
@@ -140,8 +161,16 @@ export async function productRoute(
   }
   const form=await readForm(req);
   if (typeof form==='number') return formPage(form,{error:form===413?'La foto supera el tamaño permitido.':'No se pudo leer el formulario. Vuelve a intentarlo.'});
+  const levels=action==='nuevo'?parseStockLevels(form,{allowEmpty:true}):undefined;
+  if(action==='nuevo' && !levels){
+    const product=await validateProduct(form);
+    const get=(k:string)=>{const value=form.get(k);return typeof value==='string'?value.slice(0,6):'';};
+    return formPage(422,{error:'Introduce cantidades enteras. Las unidades a la venta no pueden superar el inventario.',
+      fields:'fields' in product?product.fields:undefined,
+      levels:{stock:get('stockUnits'),sale:get('saleUnits')}});
+  }
   const result=await validateProduct(form);
-  if ('error' in result) return formPage(422,result);
+  if ('error' in result) return formPage(422,{...result,levels:levels?{stock:String(levels.stock),sale:String(levels.sale)}:undefined});
   const remove=form.getAll('removePhoto');
   if (remove.length && (action!=='editar'||remove.length!==1||remove[0]!=='1'||result.product.photo))
     return formPage(422,{error:'Elige una nueva foto o marca «Quitar la foto actual», pero no ambas opciones.'});
@@ -151,7 +180,7 @@ export async function productRoute(
     location=base+'?actualizado=1#catalog-heading';
   } else {
     const newId=crypto.randomUUID();
-    if (!await repo.create(scope,newId,result.product)) return formPage(403,{error:'Ya no tienes una sesión de propietario activa. Vuelve a entrar a la tienda.'});
+    if (!await repo.create(scope,newId,result.product,levels??{stock:0,sale:0})) return formPage(403,{error:'Ya no tienes una sesión de propietario activa. Vuelve a entrar a la tienda.'});
     location=base+'?guardado='+newId+'#catalog-heading';
   }
   return enhanced?reply(JSON.stringify({location}),action==='editar'?200:201,{...json,Location:location}):reply(null,303,{Location:location});

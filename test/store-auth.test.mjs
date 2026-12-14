@@ -293,7 +293,7 @@ test('el stock suma y resta unidades, no baja de cero y se conserva al restaurar
   const inventory=async()=>await (await request(base,{headers:signed})).text();
   const count=()=>raw.prepare('SELECT stock_units FROM store_products').get().stock_units;
   const stock=n=>new URLSearchParams({quantity:String(n)});
-  assert.match(await inventory(),/Inventario.*0 unidades/s);
+  assert.match(await inventory(),/name="stockUnits"[^>]+value="0"/);
   assert.match(await (await request(item,{headers:signed})).text(),/name="quantity"[^>]+required[^>]*>.*Añadir stock/s);
   const removing=item+'/quitar-stock';
   const memberDetails=await request(item,{headers:staff});
@@ -309,8 +309,8 @@ test('el stock suma y resta unidades, no baja de cero y se conserva al restaurar
   assert.equal(blank.status,422);assert.match(await blank.text(),/Introduce una cantidad entera/);
   assert.equal(count(),0);
   const sums=await Promise.all([post(stock(2)),post(stock(5))]);
-  assert.ok(sums.every(r=>r.status===303 && r.headers.get('Location')===base+'?stock=1#inventory-heading'));
-  assert.equal(count(),7);assert.match(await inventory(),/Inventario.*7 unidades/s);
+  assert.ok(sums.every(r=>r.status===303 && r.headers.get('Location')===base+'?stock=1#catalog-heading'));
+  assert.equal(count(),7);assert.match(await inventory(),/name="stockUnits"[^>]+value="7"/);
   assert.equal((await post(stock(999999))).status,409);assert.equal(count(),7);
   assert.equal((await request(item+'/editar',{method:'POST',headers,body:productForm({price:'4,25',photo:''})})).status,303);
   assert.equal(count(),7);
@@ -318,14 +318,14 @@ test('el stock suma y resta unidades, no baja de cero y se conserva al restaurar
   assert.equal((await post(stock(2))).status,404);
   assert.doesNotMatch(await inventory(),/Fermentado de prueba/);
   assert.equal((await post(undefined,signed,item+'/recuperar')).status,303);
-  assert.match(await inventory(),/Inventario.*7 unidades/s);
+  assert.match(await inventory(),/name="stockUnits"[^>]+value="7"/);
   const withdrawals=await Promise.all([post(stock(4),signed,removing),post(stock(4),signed,removing)]);
   const applied=withdrawals.find(r=>r.status===303), rejected=withdrawals.find(r=>r.status===409);
-  assert.equal(applied?.headers.get('Location'),base+'?stock=quitado#inventory-heading');
+  assert.equal(applied?.headers.get('Location'),base+'?stock=quitado#catalog-heading');
   const rejectedHtml=await rejected?.text();
   assert.match(rejectedHtml,/id="stock-quantity"[^>]*autofocus[^>]*aria-invalid="true"[^>]*value="4".*id="stock-error"[^>]*>No puedes quitar más unidades/s);
   assert.equal(count(),3);
-  assert.match(await (await request(base+'?stock=quitado',{headers:signed})).text(),/Stock retirado del inventario.*3 unidades/s);
+  assert.match(await (await request(base+'?stock=quitado',{headers:signed})).text(),/Stock retirado del inventario.*name="stockUnits"[^>]+value="3"/s);
   assert.equal((await post(stock(3),signed,removing)).status,303);
   assert.equal(count(),0);
   raw.close();
@@ -412,4 +412,42 @@ test('solo el administrador crea una tienda y aterriza en su portada sin product
   raw.exec("UPDATE store_creators SET enabled=0 WHERE google_subject='platform-admin'");
   assert.equal((await request('/mis-tiendas/pide-paga',{headers:admin})).status,403);
   assert.equal((await post('/mis-tiendas/nueva',admin,{name:'Tras revocar'})).status,403);
+});
+
+test('alta e inventario en la tarjeta de NOCTIVA: enteros, publicación y protección frente a cambios simultáneos', async()=>{
+  const {request,raw}=setup();
+  try{
+    const flow=await start(request);
+    const auth=await request(flow.callback,{headers:flow.headers},1_000_000,async()=>({subject:'stock-owner',email:owner}));
+    const signed={Cookie:cookie(auth,'__Host-noctiva-merchant')};
+    const headers={...signed,Origin:origin};
+    const base='/tiendas/noctiva';
+    const newProduct=(stockUnits,saleUnits)=>request(base+'/productos/nuevo',{method:'POST',headers,body:productForm({stockUnits,saleUnits})});
+    assert.match(await (await request(base+'/productos/nuevo',{headers:signed})).text(),/Existencias iniciales.*En inventario.*A la venta/s);
+    for(const [total,forSale] of [['1','2'],['-1','0'],['3.5','1']]){
+      assert.equal((await newProduct(total,forSale)).status,422);
+    }
+    assert.equal(raw.prepare('SELECT count(*) n FROM store_products').get().n,0);
+    assert.equal((await newProduct('6','3')).status,303);
+    const {id}=raw.prepare('SELECT id FROM store_products').get();
+    const counts=()=>({...raw.prepare('SELECT stock_units,sale_units,catalog_visible FROM store_products WHERE id=?').get(id)});
+    assert.deepEqual(counts(),{stock_units:6,sale_units:3,catalog_visible:1});
+    const path=base+'/productos/'+id+'/ajustar-existencias?pagina=1';
+    const form=(stockUnits,saleUnits,previousStock,previousSale)=>new URLSearchParams({stockUnits,saleUnits,previousStock,previousSale});
+    const change=(body,h=headers)=>request(path,{method:'POST',headers:h,body});
+    const list=async (location=base)=>(await request(location,{headers:signed})).text();
+    const initial=await list();
+    assert.doesNotMatch(initial,/id="inventory-heading"/);
+    assert.match(initial,/name="stockUnits"[^>]+value="6".*name="saleUnits"[^>]+value="3"/s);
+    assert.equal((await change(form(7,4,6,3),{...headers,Origin:'https://otro.example'})).status,403);
+    const invalid=await change(form(3,4,6,3));
+    assert.match(invalid.headers.get('Location'),/existencias=invalidas/);
+    assert.match(await list(invalid.headers.get('Location')),/no pueden superar el inventario/);
+    const good=await change(form(7,4,6,3));
+    assert.match(good.headers.get('Location'),/existencias=guardadas/);
+    const stale=await change(form(8,5,6,3));
+    assert.match(stale.headers.get('Location'),/existencias=conflicto/);
+    assert.match(await list(stale.headers.get('Location')),/Las cantidades han cambiado/);
+    assert.deepEqual(counts(),{stock_units:7,sale_units:4,catalog_visible:1});
+  }finally{raw.close();}
 });
