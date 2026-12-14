@@ -32,7 +32,7 @@ test('Brasa & Barrio reutiliza el titular verificado de NOCTIVA, sin conceder ac
     const list=await (await request('/mis-tiendas',{headers:merchant})).text();
     assert.match(list,/Brasa &amp; Barrio/); assert.match(list,/NOCTIVA/);
     const panel=await (await request(shop,{headers:merchant})).text();
-    assert.match(panel,/brasa-ui merchant-ui.*RESTAURANTE DE PRUEBA.*Consulta:.*Pedidos.*Puntos de entrega.*Añadir:.*Añadir producto.*Añadir punto de entrega/s);
+    assert.match(panel,/brasa-ui merchant-ui.*RESTAURANTE DE PRUEBA.*Opciones de tienda.*Productos.*Producto\+.*Pedidos.*Puntos de entrega.*Punto Entrega\+.*Ajustes/s);
     assert.equal((await request(shop,{headers:staff})).status,404);
     assert.equal((await request(shop+'/pedidos',{headers:staff})).status,404);
     assert.equal((await request(shop+'/productos/'+burger+'/foto',{headers:staff})).status,404);

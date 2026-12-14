@@ -105,7 +105,7 @@ test('el propietario da de alta un producto y recupera su foto privada', async()
   const signed=await login(request,'test-owner',owner);
   const landing=await request('/tiendas/noctiva',{headers:signed});
   const landingHtml=await landing.text();
-  assert.match(landingHtml, /href="\/tiendas\/noctiva\/productos\/nuevo" aria-label="Añadir producto">\+ Producto/);
+  assert.match(landingHtml, /href="\/tiendas\/noctiva\/productos\/nuevo"[^>]+aria-label="Producto\+"/);
   assert.doesNotMatch(landingHtml,/No se admiten encargos ni pagos en esta prueba/);
   const form=await request(productUrl,{headers:signed});
   assert.equal(form.status,200);assert.match(await form.text(), /enctype="multipart\/form-data"/);
@@ -151,7 +151,7 @@ test('valida el alta y mantiene los productos separados por tienda y permisos',a
   const tooLarge=await post(signed,productForm({photo:new File([new Uint8Array(1_600_000)],'foto.png',{type:'image/png'})}));
   assert.equal(tooLarge.status,413);
   assert.equal(raw.prepare('SELECT count(*) n FROM store_products').get().n,0);
-  assert.doesNotMatch(await (await request('/tiendas/noctiva',{headers:staff})).text(),/aria-label="Añadir producto"/);
+  assert.doesNotMatch(await (await request('/tiendas/noctiva',{headers:staff})).text(),/aria-label="Producto\+"/);
   assert.equal((await post(signed,productForm())).status,303);
   const {id}=raw.prepare('SELECT id FROM store_products').get();
   assert.equal((await request('/tiendas/otra/productos/'+id+'/foto',{headers:other})).status,404);
@@ -405,6 +405,7 @@ test('solo el administrador crea una tienda y aterriza en su portada sin product
   const staffList=await (await request('/mis-tiendas',{headers:staff})).text();
   assert.match(staffList,/Café del Sol/);
   assert.doesNotMatch(staffList,/Crear tienda|Administración|NOCTIVA/);
+  assert.equal((await request('/tiendas/cafe-del-sol?vista=ajustes',{headers:staff})).status,403);
   assert.equal((await request('/mis-tiendas/pide-paga',{headers:staff})).status,403);
   assert.equal((await post('/mis-tiendas/nueva',staff,{name:'Sin permiso'})).status,403);
   assert.equal((await post('/mis-tiendas/pide-paga',admin,{action:'revoke',store:'cafe-del-sol',email:'staff@example.test'})).status,303);
@@ -458,5 +459,34 @@ test('alta e inventario en la tarjeta de NOCTIVA: enteros, publicación y protec
     assert.match(stalePrice.headers.get('Location'),/existencias=conflicto/);
     assert.equal(price(),425);
     assert.deepEqual(counts(),{stock_units:7,sale_units:4,catalog_visible:1});
+  }finally{raw.close();}
+});
+
+test('la barra común abre una vista por opción y reserva ajustes al propietario',async()=>{
+  const {request,raw}=setup();
+  try {
+    const headers=await login(request,'toolbar-owner',owner);
+    const base='/tiendas/noctiva';
+    const cases=[
+      ['', 'Productos', /id="catalog-heading"/],
+      ['/productos/nuevo','Producto+', /id="product-form"/],
+      ['/pedidos','Pedidos', /class="inventory" aria-label="Lista de pedidos"/],
+      ['/puntos','Puntos de entrega', /Todavía no hay puntos registrados/],
+      ['/puntos?vista=nuevo','Punto Entrega+', /class="point-fields"/],
+      ['?vista=ajustes','Ajustes', /data-order-volume/],
+    ];
+    for(const [suffix,active,content] of cases){
+      const response=await request(base+suffix,{headers});
+      assert.equal(response.status,200);
+      const html=await response.text();
+      const nav=html.match(/<nav class="merchant-nav"[^>]*>.*?<\/nav>/s)?.[0];
+      assert.ok(nav,suffix);
+      assert.deepEqual([...nav.matchAll(/aria-label="([^"]+)" aria-current="page"/g)].map(m=>m[1]),[active]);
+      assert.match(html,content);
+      if(active!=='Ajustes')assert.doesNotMatch(html,/data-order-volume/);
+      if(active!=='Productos')assert.doesNotMatch(html,/id="catalog-heading"/);
+    }
+    const client=await request('/comprar/noctiva');
+    assert.doesNotMatch(await client.text(),/Opciones de tienda/);
   }finally{raw.close();}
 });

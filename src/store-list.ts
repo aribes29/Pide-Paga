@@ -19,10 +19,6 @@ export function storeList(stores:readonly AuthorizedStore[],canCreate=false,isAd
     '<p>Tu cuenta ya no tiene acceso a ninguna tienda. Si esperabas ver una aquí, habla con el responsable de esa tienda.</p>', '/demo.css','',action);
 }
 
-export function storePlaceholder(store:AuthorizedStore,products:string,actions:string):string {
-  return page(store.name,'<p>La portada de esta tienda todavía no está disponible.</p>'+products+backLink('/mis-tiendas','Volver a Mis tiendas'),'/comercio-productos.css',actions);
-}
-
 export function createStoreForm(name='', error=''): string {
   return page('Crear tienda', `<form class="create-store-form" action="/mis-tiendas/nueva" method="post">
     ${error?`<p role="alert">${escape(error)}</p>`:''}

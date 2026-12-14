@@ -1,9 +1,7 @@
-import { faviconLink } from './brand.js';
 import { backLink } from './back-link.js';
-import { brasaSlug } from './brasa.js';
 import { maxStockUnits } from './application/inventory.js';
 import { units } from './application/product.js';
-import { merchantNoctivaPage, merchantBrasaPage } from './showcase.js';
+import { merchantPage } from './showcase.js';
 import type { ProductDetail, ProductSummary } from './adapters/d1-products.js';
 import type { ProductFields } from './application/product.js';
 
@@ -23,11 +21,8 @@ const draft=(item:ProductDetail):ProductFields=>({
   quantity:item.quantity_milli===null?'':String(item.quantity_milli/1000).replace('.',','),
   price:(item.price_cents/100).toFixed(2).replace('.',','),
 });
-const productScreen=(title:string,name:string,base:string,body:string,productScript=false)=>{
-  if(base==='/tiendas/noctiva')return merchantNoctivaPage(title,body,{productScript});
-  if(base==='/tiendas/'+brasaSlug)return merchantBrasaPage(title,body,{productScript});
-  return `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · ${escape(name)}</title>${faviconLink}<link rel="stylesheet" href="/comercio-productos.css">${productScript?'<script type="module" src="/comercio-productos.js"></script>':''}<main><h1>${escape(title)}</h1>${body}</main></html>`;
-};
+const productScreen=(title:string,name:string,base:string,body:string,productScript=false,canManage=true,creating=false)=>
+  merchantPage(name,title,body,{productScript,nav:{slug:decodeURIComponent(base.split('/').at(-1)!),active:creating?'new-product':'products',canManage}});
 export function productsPage(name:string, base:string, feedback?:FormError, item?:ProductDetail):string {
   const fields=feedback?.fields??(item?draft(item):undefined);
   const title=item?'Modificar producto':'Nuevo producto';
@@ -52,7 +47,7 @@ export function productsPage(name:string, base:string, feedback?:FormError, item
       <small>Las unidades a la venta forman parte del total en inventario.</small></fieldset>`}
     <p id="product-progress" role="status"></p>
     <div class="actions"><button type="submit">${item?'Guardar cambios':'Guardar producto'}</button><a href="${back}">Cancelar</a></div>
-  </form>${backLink(back,'Volver a '+(item?'la ficha':name))}`,true);
+  </form>${backLink(back,'Volver a '+(item?'la ficha':name))}`,true,true,!item);
 }
 
 const pagination=(base:string,page:number,hasNext:boolean,anchor='')=>page>1||hasNext?
@@ -77,13 +72,12 @@ export function catalogSection(base:string, items:readonly ProductSummary[], pag
     return `<li><a href="${url}" aria-label="${escape(item.name)}"${inlineStock?'':` aria-describedby="price-${encodeURIComponent(item.id)}"`}>${picture}<span class="catalog-caption"><strong>${escape(item.name)}</strong>${inlineStock?'':`<span class="catalog-price" id="price-${encodeURIComponent(item.id)}">${eur.format(item.price_cents/100)}</span>`}</span></a>${counts}</li>`;
   }).join('');
   const inventory=items.map(item=>`<li><a href="${productUrl(base,item.id)}">${escape(item.name)}</a><strong>${stockText(item.stock_units)}</strong></li>`).join('');
-  const compact=base==='/tiendas/noctiva'||base==='/tiendas/'+brasaSlug;
   return `<section class="catalog" aria-labelledby="catalog-heading"><h2 id="catalog-heading">Productos</h2>
     ${notice?`<p class="catalog-notice" role="status">${escape(notice)}</p>`:''}
     ${inlineStock&&inventoryNotice?`<p class="catalog-notice" role="status">${escape(inventoryNotice)}</p>`:''}
     ${links?`<ul class="catalog-grid${inlineStock?' catalog-with-stock':''}">${links}</ul>`:'<p>No hay productos en esta página.</p>'}
     ${pagination(base,page,hasNext,'#catalog-heading')}
-    ${canManage&&!compact?`<p><a class="new-product" href="${base}/productos/nuevo">Nuevo producto</a></p>`:''}</section>
+    </section>
     ${inlineStock?'':`<section class="inventory" aria-labelledby="inventory-heading"><h2 id="inventory-heading">Inventario</h2>
     ${inventoryNotice?`<p class="catalog-notice" role="status">${escape(inventoryNotice)}</p>`: ''}
     ${inventory?`<ul class="inventory-list">${inventory}</ul>`:'<p>No hay productos en esta página.</p>'}</section>`}`;
@@ -142,7 +136,7 @@ export function productDetail(name:string,base:string,item:ProductDetail,owner:b
   ${owner?`  <div class="actions"><a class="action-link" href="${url}/editar">Modificar producto</a>
   <form class="compact-form" action="${url}/borrar" method="post"><button type="submit" class="danger-button">Borrar producto</button></form></div>`:''}
   ${backLink(base+'#catalog-heading','Volver a productos')}
-  `,owner);
+  `,owner,owner);
 }
 
 export function trashPage(name:string,base:string,items:readonly Pick<ProductSummary,'id'|'name'|'price_cents'>[],page:number,hasNext:boolean):string {

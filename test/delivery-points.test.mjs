@@ -146,7 +146,7 @@ test('cada tienda separa la lista del formulario y conserva la vista al guardar 
       assert.match(list,/Ver e imprimir QR/);
       if(point.kind==='pickup'){
         assert.doesNotMatch(list,/Puntos registrados/);
-        assert.match(list,/<h1 class="merchant-title">Puntos de recogida<\/h1>/);
+        assert.match(list,/<h2 class="merchant-title">Puntos de recogida<\/h2>/);
         assert.match(list,/<h2 class="point-name">Recogida: Punto de prueba<\/h2>/);
       }else{
         assert.match(list,/Mesas registradas/);

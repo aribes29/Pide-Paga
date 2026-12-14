@@ -1,21 +1,21 @@
 import { faviconLink } from './brand.js';
-import { backLinkCss } from './back-link.js';
-import { brasaSlug } from './brasa.js';
+import { backLink, backLinkCss } from './back-link.js';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { d1Orders, validOrderId } from './adapters/d1-orders.js';
 import { d1DeliveryPoints } from './adapters/d1-delivery-points.js';
-import { deliveryPath, merchantNewPointUrl, merchantPointsUrl, pointCartPath, pointStorePath } from './delivery-paths.js';
+import { deliveryPath, pointCartPath, pointStorePath } from './delivery-paths.js';
 import { deliveryCss, merchantPoints, printPointScript } from './delivery-http.js';
-import { merchantOrderLink, merchantOrderPage, merchantOrderPath, merchantOrderStatusPath, orderStatus } from './order-view.js';
+import { liveOrderTools, merchantOrderPage, merchantOrderPath, merchantOrderStatusPath, orderStatus } from './order-view.js';
 import { customerRoute } from './customer-http.js';
 import { customerCss } from './customer-style.js';
-import { showcase, brasaShowcase, merchantCss } from './showcase.js';
+import { merchantPage, merchantCss } from './showcase.js';
+import { merchantNavCss } from './merchant-nav.js';
 import { dayImage, nightImage, showcaseScript } from './showcase-assets.js';
 import type { Database } from './d1.js';
 import { openMerchantSession } from './application/open-merchant-session.js';
 import type { VerifiedIdentity } from './application/open-merchant-session.js';
 import { d1MerchantSessions } from './adapters/d1-merchant-sessions.js';
-import { platformAdminPage, createStoreForm, storeList, storePlaceholder } from './store-list.js';
+import { platformAdminPage, createStoreForm, storeList } from './store-list.js';
 import { d1StoreCreators } from './adapters/d1-store-creators.js';
 import { newStore } from './application/create-store.js';
 import { catalogForShop, productPath, productRoute } from './product-http.js';
@@ -114,7 +114,7 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
   if(path==='/puntos-entrega.js'&&req.method==='GET')return respond(printPointScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
   if(path==='/comercio-productos.js' && req.method==='GET')return respond(productScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
   if(path==='/pedidos-en-directo.js' && req.method==='GET')return respond(orderScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
-  if(path==='/comercio-productos.css' && req.method==='GET')return respond(productCss+catalogCss+backLinkCss,200,{'Content-Type':'text/css; charset=utf-8'});
+  if(path==='/comercio-productos.css' && req.method==='GET')return respond(productCss+catalogCss+backLinkCss+merchantNavCss,200,{'Content-Type':'text/css; charset=utf-8'});
   if(path==='/carta-cliente.js' && req.method==='GET')return respond(customerScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
   if(path==='/panel-tienda.css' && req.method==='GET')return respond(customerCss+merchantCss,200,{'Content-Type':'text/css; charset=utf-8'});
   if(path==='/carta-cliente.css' && req.method==='GET')return respond(customerCss,200,{'Content-Type':'text/css; charset=utf-8'});
@@ -287,14 +287,17 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
   if(catalog) return productRoute(req,db,selected,tokenHash,now,catalog,respond);
   if(!asset){
     const canManage=selected.accessRole==='owner';
-    const [products,orders]=await Promise.all([catalogForShop(url,db,selected.slug,tokenHash,now,canManage),
+    const settings=url.searchParams.get('vista')==='ajustes';
+    if(settings&&!canManage)return respond(null,403);
+    const [products,orders]=await Promise.all([settings?'':catalogForShop(url,db,selected.slug,tokenHash,now,canManage),
       canManage?d1Orders(db).count({slug:selected.slug,tokenHash,now}):null]);
-    const grouped=selected.slug==='noctiva'||selected.slug===brasaSlug;
-    const orderLink=(orders?merchantOrderLink(selected.slug,orders.count):'')+
-      (canManage&&!grouped?`<div class="actions"><a href="${merchantPointsUrl(selected.slug)}">Puntos de entrega</a>
-        <a class="action-link" href="${merchantNewPointUrl(selected.slug)}">+ Añadir punto de entrega</a></div>`:'');
-    const actions=shopActions('/tiendas/'+encodeURIComponent(selected.slug),canManage);
-    return respond(selected.slug==='noctiva'?showcase(orderLink+products,actions):selected.slug===brasaSlug?brasaShowcase(orderLink+products,actions):storePlaceholder(selected,orderLink+products,actions),200,{'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin'});
+    const base='/tiendas/'+encodeURIComponent(selected.slug);
+    const count=canManage?orders?.count??0:undefined;
+    const tools=count===undefined?'':liveOrderTools(base,count,{settings});
+    const body=settings?`<section class="merchant-settings" aria-label="Ajustes de avisos"><h2>Avisos de pedidos</h2>${tools}</section>`:tools+products;
+    return respond(merchantPage(selected.name,selected.name,body+backLink('/mis-tiendas','Volver a Mis tiendas'),{
+      dashboard:true,actions:shopActions(base,canManage),nav:{slug:selected.slug,active:settings?'settings':'products',canManage,count},
+    }),200,{'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin'});
   }
   if(asset==='css')return respond(customerCss+merchantCss,200,{'Content-Type':'text/css; charset=utf-8'});
   if(asset==='js')return respond(showcaseScript,200,{'Content-Type':'application/javascript; charset=utf-8'});
