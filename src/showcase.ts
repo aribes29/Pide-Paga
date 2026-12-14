@@ -47,6 +47,12 @@ html.noctiva-day:has(.merchant-ui){color-scheme:only light}
 .merchant-ui .catalog-grid>li{align-items:stretch;max-width:10rem}
 .merchant-ui .catalog-grid .catalog-caption{grid-template-columns:minmax(0,1fr) max-content}
 .merchant-ui .catalog-grid li>a{min-height:44px}
+.merchant-ui .catalog-with-stock .catalog-caption{grid-template-columns:minmax(0,1fr)}
+.merchant-ui .catalog-with-stock>li>a{flex:none}
+@media(min-width:900px){
+  .merchant-ui .catalog-grid{grid-template-columns:repeat(auto-fill,minmax(12rem,1fr))}
+  .merchant-ui .catalog-grid>li{max-width:14rem}
+}
 .merchant-ui .catalog-grid .catalog-price{font-size:clamp(.78rem,2.5vw,.95rem)}
 .merchant-ui .catalog h2,.merchant-ui .inventory h2{font-size:clamp(1.4rem,3vw,2.05rem);letter-spacing:-.04em;margin:.2rem 0 .65rem}
 .merchant-ui .orders-live,.merchant-ui .stock-panel,.merchant-ui form:not(.compact-form):not(.shop-logout),.merchant-ui .trash-list>li,.merchant-ui main>dl{

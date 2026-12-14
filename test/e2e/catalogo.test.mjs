@@ -230,8 +230,8 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       'las dos miniaturas tienen las mismas dimensiones, salvo redondeo subpíxel');
     if(capture) await page.screenshot({path:join(capture,'noctiva-dos-miniaturas.png'),fullPage:true});
     assert.equal(await page.getByText('VISTA PREVIA · TIENDA',{exact:true}).count(),0);
-    const price=card.locator('.catalog-price');
-    assert.match(await price.innerText(),/3,50/);
+    const price=card.locator('..').getByLabel('Precio (€)',{exact:true});
+    assert.equal(await price.inputValue(),'3,50');
     await page.getByText('MODO TIENDA',{exact:true}).waitFor();
     assert.equal(await page.getByRole('link',{name:/Ver pedido/}).count(),0);
     const panelCover=await page.locator('.client-hero').boundingBox();
@@ -256,7 +256,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     if(capture)await page.screenshot({path:join(capture,'noctiva-panel-tienda-dia.png')});
     await page.getByRole('button',{name:'Modo oscuro'}).click();
     const nameBox=await card.locator('strong').boundingBox(), priceBox=await price.boundingBox();
-    assert.ok(priceBox && nameBox && priceBox.x>=nameBox.x+nameBox.width);
+    assert.ok(priceBox && nameBox && priceBox.y>=nameBox.y+nameBox.height);
     const trashLink=page.getByRole('link',{name:'Papelera'});
     const trashBox=await trashLink.boundingBox();
     const logout=page.getByRole('button',{name:'Cerrar sesión de tienda'});
@@ -270,12 +270,18 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     const cardStock=inventoryRow.getByLabel('En inventario',{exact:true});
     const cardSale=inventoryRow.getByLabel('A la venta',{exact:true});
     assert.equal(await cardStock.inputValue(),'0');
+    const stockBox=await cardStock.boundingBox(), saleBox=await cardSale.boundingBox();
+    assert.ok(stockBox && saleBox && stockBox.y>nameBox.y && saleBox.y>stockBox.y && priceBox.y>saleBox.y);
+    assert.ok(Math.abs(stockBox.x-saleBox.x)<1 && Math.abs(stockBox.x-priceBox.x)<1);
+    await price.fill('4,25');
     await cardStock.fill('2');
     await cardSale.fill('1');
     await inventoryRow.getByRole('button',{name:'Guardar'}).click();
-    await inventoryRow.getByRole('status').getByText('Cantidades guardadas.').waitFor();
+    await inventoryRow.getByRole('status').getByText('Cambios guardados.').waitFor();
     assert.equal(await cardStock.inputValue(),'2');
     assert.equal(await cardSale.inputValue(),'1');
+    assert.equal(await price.inputValue(),'4,25');
+    await price.fill('3,50');
     await cardStock.fill('0');
     await cardSale.fill('0');
     await inventoryRow.getByRole('button',{name:'Guardar'}).click();
@@ -288,7 +294,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await page.getByRole('button',{name:'Guardar cambios'}).click();
     await page.getByRole('status').getByText('Cambios guardados.').waitFor();
     assert.equal(new URL(page.url()).pathname,'/tiendas/noctiva');
-    assert.match(await card.locator('.catalog-price').innerText(),/3,75/);
+    assert.equal(await price.inputValue(),'3,75');
     await card.click();
     assert.equal(await page.locator('.product-photo').count(),1);
     const units=page.getByRole('spinbutton',{name:'Cantidad',exact:true});
@@ -399,7 +405,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await trashLink.click();
     await page.getByRole('button',{name:'Recuperar Fermentado de prueba'}).click();
     await page.getByRole('status').getByText('Producto recuperado.').waitFor();
-    assert.match(await card.locator('.catalog-price').innerText(),/3,75/);
+    assert.equal(await price.inputValue(),'3,75');
     assert.equal(await card.locator('img').count(),1);
     assert.equal(raw.prepare('SELECT count(*) n FROM store_products WHERE deleted_at IS NOT NULL').get().n,0);
     assert.equal(await cardStock.inputValue(),'5');
@@ -731,6 +737,8 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
             assert.ok(day && day.height===night.height,'NOCTIVA: la cabecera conserva su tamaño de día y noche');
             await desktop.getByRole('button',{name:'Modo oscuro'}).click();
           }
+          const desktopCard=await desktop.locator('.catalog-grid>li').first().boundingBox();
+          assert.ok(desktopCard && desktopCard.width>=192 && desktopCard.width<=224,label);
           const desktopRow=await desktop.locator('.merchant-shortcut-row').first().boundingBox();
           const desktopButton=await shortcuts.first().boundingBox();
           assert.ok(desktopRow&&desktopRow.width<520,label);

@@ -15,6 +15,8 @@ function decimal(raw:string, places:number):number | undefined {
   return n>0?n:undefined;
 }
 
+export const parseProductPrice=(raw:string):number|undefined=>decimal(raw.trim(),2);
+
 function imageType(b:Uint8Array):PhotoType | undefined {
   const matches=(bytes:readonly number[], offset=0)=>bytes.every((v,i)=>v===b[offset+i]);
   if (b.length>12 && matches([255,216,255]) && matches([255,217],b.length-2)) return 'image/jpeg';
@@ -39,7 +41,7 @@ export async function validateProduct(form:FormData):Promise<ProductResult> {
   const unit=units.find(option=>option===fields.unit);
   const quantityMilli=fields.quantity ? decimal(fields.quantity,3) : null;
   if (fields.quantity && (!unit || !quantityMilli || (unit==='ud' && quantityMilli%1000!==0))) return fail('Indica una cantidad positiva y su unidad. Para unidades, usa un número entero.');
-  const priceCents=decimal(fields.price,2);
+  const priceCents=parseProductPrice(fields.price);
   if (!priceCents) return fail('Indica un precio en euros mayor que cero, con hasta dos decimales.');
   const photos=form.getAll('photo'), entry=photos[0];
   const file=typeof entry==='string'?undefined:entry;

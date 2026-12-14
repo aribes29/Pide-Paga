@@ -225,7 +225,7 @@ test('el propietario puede editar, borrar y recuperar sin perder la foto',async(
   const get=async p=>await request(p,{headers:signed});
   const post=async p=>await request(p,{method:'POST',headers});
   const updatedCatalog=await get(shop);
-  assert.match(await updatedCatalog.text(),/<strong>Producto editado<\/strong><span class="catalog-price"[^>]+>4,25/);
+  assert.match(await updatedCatalog.text(),/<strong>Producto editado<\/strong>[\s\S]*name="price"[^>]+value="4,25"/);
   assert.deepEqual(Buffer.from(await (await get(path+'/foto')).arrayBuffer()),photo);
   assert.equal((await get(path+'/borrar')).status,405);
   assert.equal((await post(path+'/borrar')).status,303);
@@ -433,7 +433,9 @@ test('alta e inventario en la tarjeta de NOCTIVA: enteros, publicación y protec
     const counts=()=>({...raw.prepare('SELECT stock_units,sale_units,catalog_visible FROM store_products WHERE id=?').get(id)});
     assert.deepEqual(counts(),{stock_units:6,sale_units:3,catalog_visible:1});
     const path=base+'/productos/'+id+'/ajustar-existencias?pagina=1';
-    const form=(stockUnits,saleUnits,previousStock,previousSale)=>new URLSearchParams({stockUnits,saleUnits,previousStock,previousSale});
+    const price=()=>raw.prepare('SELECT price_cents FROM store_products WHERE id=?').get(id).price_cents;
+    const original=(price()/100).toFixed(2);
+    const form=(stockUnits,saleUnits,previousStock,previousSale,price=original,previousPrice=original)=>new URLSearchParams({stockUnits,saleUnits,previousStock,previousSale,price,previousPrice});
     const change=(body,h=headers)=>request(path,{method:'POST',headers:h,body});
     const list=async (location=base)=>(await request(location,{headers:signed})).text();
     const initial=await list();
@@ -443,11 +445,18 @@ test('alta e inventario en la tarjeta de NOCTIVA: enteros, publicación y protec
     const invalid=await change(form(3,4,6,3));
     assert.match(invalid.headers.get('Location'),/existencias=invalidas/);
     assert.match(await list(invalid.headers.get('Location')),/no pueden superar el inventario/);
-    const good=await change(form(7,4,6,3));
+    const badPrice=await change(form(7,4,6,3,'4,567'));
+    assert.match(badPrice.headers.get('Location'),/existencias=precio/);
+    assert.equal(price(),Number(original)*100);
+    assert.equal(counts().stock_units,6);
+    const good=await change(form(7,4,6,3,'4,25'));
     assert.match(good.headers.get('Location'),/existencias=guardadas/);
     const stale=await change(form(8,5,6,3));
     assert.match(stale.headers.get('Location'),/existencias=conflicto/);
-    assert.match(await list(stale.headers.get('Location')),/Las cantidades han cambiado/);
+    assert.match(await list(stale.headers.get('Location')),/El inventario o el precio han cambiado/);
+    const stalePrice=await change(form(8,5,7,4,'5,00'));
+    assert.match(stalePrice.headers.get('Location'),/existencias=conflicto/);
+    assert.equal(price(),425);
     assert.deepEqual(counts(),{stock_units:7,sale_units:4,catalog_visible:1});
   }finally{raw.close();}
 });

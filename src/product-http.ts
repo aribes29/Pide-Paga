@@ -1,7 +1,7 @@
 import { maxStockUnits, parseStockLevels, parseStockUnits } from './application/inventory.js';
 import type { Database } from './d1.js';
 import { d1Products } from './adapters/d1-products.js';
-import { maxPhotoBytes, validateProduct } from './application/product.js';
+import { maxPhotoBytes, parseProductPrice, validateProduct } from './application/product.js';
 import { catalogSection, productDetail, productsPage, trashPage } from './product-view.js';
 
 const limit=maxPhotoBytes+64*1024;
@@ -59,9 +59,10 @@ export async function catalogForShop(url:URL, db:Database, slug:string,tokenHash
   const levelNotice=url.searchParams.get('existencias');
   const levelId=(url.searchParams.get('producto')??'');
   const inline=canManage && slug==='noctiva' && products.some(p=>p.id===levelId) ?
-    levelNotice==='guardadas'?{id:levelId,text:'Cantidades guardadas.',error:false}:
+    levelNotice==='guardadas'?{id:levelId,text:'Cambios guardados.',error:false}:
     levelNotice==='invalidas'?{id:levelId,text:'Introduce números enteros. Las unidades a la venta no pueden superar el inventario.',error:true}:
-    levelNotice==='conflicto'?{id:levelId,text:'Las cantidades han cambiado. Revisa los valores actuales antes de guardar de nuevo.',error:true}:undefined:undefined;
+    levelNotice==='precio'?{id:levelId,text:'Indica un precio en euros mayor que cero, con hasta dos decimales.',error:true}:
+    levelNotice==='conflicto'?{id:levelId,text:'El inventario o el precio han cambiado. Revisa los valores antes de guardar de nuevo.',error:true}:undefined:undefined;
   return catalogSection('/tiendas/'+encodeURIComponent(slug),products,page,hasNext,canManage,notice,stock==='1'?'Stock añadido al inventario.':stock==='quitado'?'Stock retirado del inventario.':undefined,inline);
 }
 
@@ -118,8 +119,11 @@ export async function productRoute(
     if(typeof body==='number') return reply(null,body);
     const values=new URLSearchParams(await body.text());
     const levels=parseStockLevels(values), previous=parseStockLevels(values,{previous:true});
-    const result=!levels||!previous?'invalidas':
-      await repo.setLevels(scope,id,levels,previous)?'guardadas':'conflicto';
+    const price=values.getAll('price'), oldPrice=values.getAll('previousPrice');
+    const priceCents=price.length===1?parseProductPrice(price[0]):undefined;
+    const previousPriceCents=oldPrice.length===1?parseProductPrice(oldPrice[0]):undefined;
+    const result=!levels||!previous?'invalidas':!priceCents||!previousPriceCents?'precio':
+      await repo.setCatalogValues(scope,id,levels,previous,priceCents,previousPriceCents)?'guardadas':'conflicto';
     if(result==='conflicto' && !await repo.detail(scope,id))return reply(null,404);
     const destination=new URLSearchParams({pagina:String(pageNumber(url)),existencias:result,producto:id});
     return reply(null,303,{Location:base+'?'+destination+'#existencias-'+id});
