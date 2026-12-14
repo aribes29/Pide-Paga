@@ -4,7 +4,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { d1Orders, validOrderId } from './adapters/d1-orders.js';
 import { d1DeliveryPoints } from './adapters/d1-delivery-points.js';
 import { deliveryPath, pointCartPath, pointStorePath } from './delivery-paths.js';
-import { deliveryCss, merchantPoints, printPointScript } from './delivery-http.js';
+import { deliveryCss, merchantPoints } from './delivery-http.js';
 import { liveOrderTools, merchantOrderPage, merchantOrderPath, merchantOrderStatusPath, orderStatus } from './order-view.js';
 import { customerRoute } from './customer-http.js';
 import { customerCss } from './customer-style.js';
@@ -19,7 +19,7 @@ import { platformAdminPage, createStoreForm, storeList } from './store-list.js';
 import { d1StoreCreators } from './adapters/d1-store-creators.js';
 import { newStore } from './application/create-store.js';
 import { catalogForShop, productPath, productRoute } from './product-http.js';
-import { productScript, orderScript, customerScript } from './browser-asset.js';
+import { productScript, orderScript, customerScript, deliveryScript } from './browser-asset.js';
 import { catalogCss, productCss, shopActions } from './product-view.js';
 
 type Credentials = { id: string; secret: string; owner?: string; returnUri: string };
@@ -111,7 +111,7 @@ export const exchangeGoogle:Exchange=async(code, flow, cfg)=>{
 export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), exchange:Exchange=exchangeGoogle):Promise<Response|null>{
   const url=new URL(req.url),path=url.pathname,db=env.DB;
   if(path==='/puntos-entrega.css'&&req.method==='GET')return respond(deliveryCss,200,{'Content-Type':'text/css; charset=utf-8'});
-  if(path==='/puntos-entrega.js'&&req.method==='GET')return respond(printPointScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
+  if(path==='/puntos-entrega.js'&&req.method==='GET')return respond(deliveryScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
   if(path==='/comercio-productos.js' && req.method==='GET')return respond(productScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
   if(path==='/pedidos-en-directo.js' && req.method==='GET')return respond(orderScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
   if(path==='/comercio-productos.css' && req.method==='GET')return respond(productCss+catalogCss+backLinkCss+merchantNavCss,200,{'Content-Type':'text/css; charset=utf-8'});

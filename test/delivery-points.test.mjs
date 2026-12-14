@@ -140,10 +140,17 @@ test('cada tienda separa la lista del formulario y conserva la vista al guardar 
       assert.match(saved.headers.get('Location'),pointMatch);
       const confirmation=await(await request(saved.headers.get('Location'),{headers})).text();
       assert.match(confirmation,/Punto guardado/);
-      assert.match(confirmation,/Ver cartel QR/);
+      assert.match(confirmation,/class="point-toast" role="status" data-point-toast/);
+      assert.match(confirmation,/src="\/puntos-entrega\.js"/);
       assert.doesNotMatch(confirmation,/point-list-title|class="point-list"/);
       const list=await(await request(base,{headers})).text();
-      assert.match(list,/Ver e imprimir QR/);
+      assert.match(list,/data-point-preview/);
+      assert.match(list,/data-point-dialog/);
+      assert.match(list,/\/qr-png" width="72" height="72"/);
+      assert.match(list,/\/cartel\?imprimir=1" target="_blank" rel="noopener">Imprimir/);
+      assert.match(list,/download="pide-paga-[^"]+\.svg">Descargar/);
+      assert.match(list,/rel="noopener">Abrir enlace/);
+      assert.match(list,/class="danger-button point-delete" aria-label="Borrar [^"]+" title="Borrar"><svg/);
       if(point.kind==='pickup'){
         assert.doesNotMatch(list,/Puntos registrados/);
         assert.match(list,/<h2 class="merchant-title">Puntos de recogida<\/h2>/);

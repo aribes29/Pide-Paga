@@ -17,12 +17,24 @@ const esc=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;
 const validPointId=new RegExp('^'+orderIdPattern+'$');
 const typeFor=(slug:string)=>slug===brasaSlug?'table':slug==='noctiva'?'pickup':null;
 const storeUrl=(slug:string)=>'/tiendas/'+encodeURIComponent(slug);
-export const printPointScript="document.querySelector('[data-print-point]')?.addEventListener('click',()=>window.print());";
 export const deliveryCss=`
 .point-intro{max-width:62ch}.point-fields{max-width:38rem}
-.point-list{list-style:none;padding:0;display:grid;gap:10px}.point-item{padding:12px;border:1px solid var(--line,#d5ddd6);border-radius:14px;background:var(--surface,#fff);overflow-wrap:anywhere}
-.point-item .point-name,.point-item p{margin:0 0 .35rem}.point-item .point-name{font-size:1.17em}.point-item .actions{margin-top:5px}
-.point-item a{display:inline-flex;align-items:center;min-height:44px}
+.point-list{list-style:none;padding:0;display:grid;gap:10px}
+.point-item{padding:14px;border:1px solid var(--line,#d5ddd6);border-radius:14px;background:var(--surface,#fff);overflow-wrap:anywhere;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"info qr" "actions actions";align-items:center;gap:12px}
+.point-info{grid-area:info}.point-info p{margin:0 0 .35rem}.point-info .point-name{font-size:1.17em;margin:0 0 .35rem}
+.point-thumb{grid-area:qr;display:block;padding:4px;background:#fff;border:1px solid #d5ddd6;border-radius:8px;line-height:0}
+.point-qr-image{display:block;color-scheme:only light;background:white;image-rendering:pixelated}
+.point-actions{grid-area:actions;display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:6px}
+.point-item .point-actions a,.point-item .point-actions button,.point-dialog button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:.4rem .65rem;font-size:.88rem;text-decoration:none}
+.point-item .point-actions a{border:1px solid var(--line,#d5ddd6);border-radius:10px;color:inherit;background:var(--bg,#f4f4f4)}
+.point-item .point-actions .point-delete{min-width:44px}.point-delete svg{width:20px;height:20px}
+@media(min-width:1050px){.point-item{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);grid-template-areas:"info qr actions"}}
+.point-dialog{box-sizing:border-box;width:min(30rem,calc(100% - 24px));max-height:calc(100% - 24px);margin:auto;padding:20px;text-align:center;border:1px solid var(--line,#d5ddd6);border-radius:18px;background:var(--surface,#fff);color:inherit;overflow:auto}
+.point-dialog::backdrop{background:#121019b8}.point-dialog h2{margin:0 0 12px;font-size:1.3rem;overflow-wrap:anywhere}
+.point-dialog .point-qr-image{margin:0 auto 16px;width:min(100%,320px);height:auto;border-radius:4px}
+.point-toast{box-sizing:border-box;position:fixed;z-index:20;inset:auto 16px 16px auto;width:max-content;max-width:calc(100% - 32px);max-width:min(24rem,calc(100% - 32px));margin:0;padding:12px 16px;border:1px solid #317354;border-radius:12px;background:#edf8ef;color:#194930;box-shadow:0 6px 22px #0003;transition:opacity .24s ease,transform .24s ease;pointer-events:none}
+.point-toast-leaving{opacity:0;transform:translateX(12px)}
+@media(prefers-reduced-motion:reduce){.point-toast{transition:none}}
 .point-fields input,.point-fields select{max-width:none!important}.point-fields input[name=code]{text-transform:uppercase}
 html.point-poster{color-scheme:only light}
 .point-card-page{background:#fffcf8;color:#242422;margin:0}
@@ -40,10 +52,10 @@ html.point-poster{color-scheme:only light}
 `;
 
 function pointForm(shop:Merchant,draft:Draft,error?:string,created?:string){
-  const base=merchantPointsUrl(shop.slug),fixed=typeFor(shop.slug);
+  const fixed=typeFor(shop.slug);
   const title=fixed==='table'?'Añadir mesa':fixed==='pickup'?'Añadir punto de recogida':'Añadir punto de entrega';
   const notice=error?`<p class="notice error" role="alert">${esc(error)}</p>`:created
-    ?`<p class="notice success" role="status">Punto guardado. <a href="${base}/${created}/cartel">Ver cartel QR</a>.</p>`:'';
+    ?`<p class="point-toast" role="status" data-point-toast>Punto guardado.</p>`:'';
   return pointScreen(shop,title,`<p class="point-intro">${fixed==='table'?'Registra el código de cada mesa y coloca su QR impreso en la mesa correspondiente.':fixed==='pickup'?'Registra solo comercios con los que ya hayas acordado la recogida. Cada uno tendrá su propio QR.':'Registra una mesa o un punto de recogida. Cada punto tendrá su propio QR.'}</p>${notice}
   <form class="point-fields" action="${merchantNewPointUrl(shop.slug)}" method="post">
     ${fixed?`<input type="hidden" name="kind" value="${fixed}">`:`<label for="point-kind">Tipo de punto</label><select name="kind" id="point-kind"><option value="table"${draft.kind==='table'?' selected':''}>Mesa</option><option value="pickup"${draft.kind==='pickup'?' selected':''}>Recogida</option></select>`}
@@ -59,10 +71,23 @@ function pointList(shop:Merchant,points:DeliveryPoint[],removed:boolean){
   const title=fixed==='table'?'Mesas y sus QR':fixed==='pickup'?'Puntos de recogida':'Puntos de entrega';
   const notice=removed?'<p class="notice success" role="status">Punto borrado. Su QR ya no está disponible.</p>':'';
   const itemHeading=fixed==='table'?'h3':'h2';
-  const list=points.length?`<ul class="point-list">${points.map(p=>`<li class="point-item"><${itemHeading} class="point-name">${esc(labelPoint(p))}</${itemHeading}>
-    ${p.kind==='pickup'?`<p>Código: ${esc(p.code)}</p>`:''}${p.address?`<p>${esc(p.address)}</p>`:''}
-    <div class="actions"><a href="${base}/${p.id}/cartel">Ver e imprimir QR</a><form class="compact-form" action="${base}/${p.id}/borrar" method="post"><button type="submit" class="danger-button" aria-label="Borrar ${esc(labelPoint(p))}">Borrar</button></form></div>
-  </li>`).join('')}</ul>`:'<p>Todavía no hay puntos registrados.</p>';
+  const list=points.length?`<ul class="point-list">${points.map(p=>{
+    const route=base+'/'+p.id,label=esc(labelPoint(p)),qr=route+'/qr-png',posterLink=route+'/cartel';
+    return `<li class="point-item">
+      <div class="point-info"><${itemHeading} class="point-name">${label}</${itemHeading}>
+        ${p.kind==='pickup'?`<p>Código: ${esc(p.code)}</p>`:''}${p.address?`<p>${esc(p.address)}</p>`:''}</div>
+      <a class="point-thumb" href="${posterLink}" data-point-preview data-point-label="${label}" data-point-image="${qr}" aria-label="Ampliar QR de ${label}"><img class="point-qr-image" src="${qr}" width="72" height="72" loading="lazy" decoding="async" alt=""></a>
+      <div class="point-actions">
+        <a href="${posterLink}?imprimir=1" target="_blank" rel="noopener">Imprimir</a>
+        <a href="${route}/qr" download="pide-paga-${esc(p.code.toLowerCase())}.svg">Descargar</a>
+        <a href="${esc(pointCartPath(shop.slug,p.id))}" target="_blank" rel="noopener">Abrir enlace</a>
+        <form class="compact-form" action="${route}/borrar" method="post"><button type="submit" class="danger-button point-delete" aria-label="Borrar ${label}" title="Borrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/></svg></button></form>
+      </div>
+    </li>`;
+  }).join('')}</ul><dialog class="point-dialog" data-point-dialog aria-labelledby="point-dialog-title">
+    <h2 id="point-dialog-title"></h2><img class="point-qr-image" width="320" height="320" alt="Código QR">
+    <form method="dialog"><button type="submit" autofocus>Cerrar</button></form>
+  </dialog>`:'<p>Todavía no hay puntos registrados.</p>';
   const content=fixed==='table'
     ?`<section aria-labelledby="point-list-title"><h2 id="point-list-title">Mesas registradas</h2>${list}</section>`
     :list;
@@ -71,7 +96,7 @@ function pointList(shop:Merchant,points:DeliveryPoint[],removed:boolean){
 
 function pointScreen(shop:Merchant,title:string,content:string,creating=false){
   return merchantPage(shop.name,title,content+backLink(storeUrl(shop.slug),'Volver a la tienda'),{
-    stylesheet:'<link rel="stylesheet" href="/puntos-entrega.css">',
+    stylesheet:'<link rel="stylesheet" href="/puntos-entrega.css"><script defer src="/puntos-entrega.js"></script>',
     nav:{slug:shop.slug,active:creating?'new-point':'points',canManage:true},
   });
 }
