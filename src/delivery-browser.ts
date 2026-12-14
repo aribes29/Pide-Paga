@@ -2,13 +2,31 @@ export {};
 const pointPanelHeader = 'X-Pide-Paga-Panel';
 const pointPanelKind = 'delivery-points';
 
-function dismissPointToast(panel: HTMLElement) {
-  const toast = panel.querySelector<HTMLElement>('[data-point-toast]');
-  if (!toast) return;
+const mountedToasts=new WeakSet<HTMLElement>();
+function dismissToast(toast: HTMLElement | null,after?:()=>void) {
+  if (!toast||mountedToasts.has(toast)) return;
+  mountedToasts.add(toast);
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   setTimeout(() => {
+    if(!toast.isConnected)return;
+    const dismiss=()=>{if(toast.isConnected){toast.remove();after?.();}};
+    if(reduce.matches){dismiss();return;}
     toast.classList.add('point-toast-leaving');
-    setTimeout(() => toast.remove(), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240);
+    setTimeout(dismiss,240);
   }, 2000);
+}
+function dismissPointToast(panel: HTMLElement) {
+  dismissToast(panel.querySelector<HTMLElement>('[data-point-toast]'));
+}
+function mountOrderTrashToast() {
+  const toast=document.querySelector<HTMLElement>('[data-order-trash-toast]');
+  if(!toast)return;
+  const url=new URL(location.href);
+  dismissToast(toast,()=>{
+    if(location.href!==url.href||url.searchParams.get('pedido')!=='borrado')return;
+    url.searchParams.delete('pedido');
+    history.replaceState(history.state,'',url.pathname+url.search+url.hash);
+  });
 }
 
 let mountedPanel: HTMLElement | null = null;
@@ -88,8 +106,9 @@ async function updatePointPanel(panel: HTMLElement, form: HTMLFormElement) {
   }
 }
 
-document.addEventListener('pide-paga:workspace-changed',mountPoints);
-mountPoints();
+const mountDeliveryControls=()=>{mountPoints();mountOrderTrashToast();};
+document.addEventListener('pide-paga:workspace-changed',mountDeliveryControls);
+mountDeliveryControls();
 
 document.addEventListener('click',event=>{
   if(event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||!(event.target instanceof Element))return;

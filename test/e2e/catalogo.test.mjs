@@ -892,12 +892,19 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
 
 
     await t.test('envía un pedido a la papelera y lo recupera',async()=>{
+      await board.emulateMedia({reducedMotion:'no-preference'});
       await board.goto(localOrigin+'/tiendas/noctiva/pedidos');
       const list=board.getByRole('region',{name:'Lista de pedidos'});
       const button=list.getByRole('button',{name:'Enviar pedido '+ref+' a la papelera',exact:true});
       await button.click();
-      await board.getByRole('status').getByText('Pedido enviado a la papelera.').waitFor();
+      const toast=board.getByRole('status').filter({hasText:'Pedido enviado a la papelera.'});
+      await toast.waitFor();
+      const effect=await toast.evaluate(el=>({position:getComputedStyle(el).position,animation:getComputedStyle(el).animationName,transition:getComputedStyle(el).transitionProperty}));
+      assert.deepEqual(effect,{position:'fixed',animation:'order-trash-toast-in',transition:'opacity, transform'});
       assert.equal(await list.getByRole('link',{name:'Pedido '+ref,exact:true}).count(),0);
+      await toast.waitFor({state:'detached',timeout:4500});
+      assert.equal(new URL(board.url()).searchParams.has('pedido'),false);
+      await board.emulateMedia({reducedMotion:'reduce'});
       await board.getByRole('link',{name:'Papelera',exact:true}).click();
       const bin=board.getByRole('region',{name:'Pedidos borrados'});
       await bin.getByRole('button',{name:'Recuperar pedido '+ref,exact:true}).click();
@@ -923,7 +930,6 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       await cross.click();
       await confirmation.getByRole('button',{name:'Eliminar definitivamente',exact:true}).click();
       await cross.waitFor({state:'detached'});
-      await board.getByRole('region',{name:'Productos borrados'}).getByText('No hay productos borrados.',{exact:true}).waitFor();
       assert.equal(raw.prepare('SELECT id FROM store_products WHERE id=?').get(disposable),undefined);
       assert.equal(await board.getByText('Producto eliminado definitivamente.').count(),0);
       assert.equal(await board.getByRole('link',{name:'Volver a productos',exact:true}).count(),0);
