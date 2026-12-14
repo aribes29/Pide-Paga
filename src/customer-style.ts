@@ -122,10 +122,10 @@ body.commerce-ui:has(.client-cart:modal){overflow:hidden}
 .commerce-ui .client-cart #checkout-point{display:block;width:100%;margin:.3rem 0 .65rem;background:var(--surface);color:var(--ink);border-color:var(--line);min-height:44px}
 .commerce-ui .client-cart .remove-line{background:transparent;color:var(--accent);border:0;text-decoration:underline;padding:.1rem .25rem}
 @media(min-width:810px){
-  .customer-ui .client-hero{min-height:clamp(128px,13vw,164px);padding:16px clamp(22px,4vw,36px);margin-bottom:16px}
-  .customer-ui .client-hero.compact-hero{min-height:clamp(84px,8vw,104px);padding-block:10px}
-  .customer-ui .client-hero .client-shop-name{font-size:clamp(2rem,4vw,3rem)}
-  .customer-ui .compact-hero .client-shop-name{font-size:clamp(1.7rem,3vw,2.4rem)}
+  :is(.customer-ui,.merchant-ui.noctiva-ui) .client-hero{min-height:clamp(128px,13vw,164px);padding:16px clamp(22px,4vw,36px);margin-bottom:16px}
+  :is(.customer-ui,.merchant-ui.noctiva-ui) .client-hero.compact-hero{min-height:clamp(84px,8vw,104px);padding-block:10px}
+  :is(.customer-ui,.merchant-ui.noctiva-ui) .client-hero .client-shop-name{font-size:clamp(2rem,4vw,3rem)}
+  :is(.customer-ui,.merchant-ui.noctiva-ui) .compact-hero .client-shop-name{font-size:clamp(1.7rem,3vw,2.4rem)}
   .customer-ui .client-shell:has(>.client-detail){padding-block:12px 20px}
   .customer-ui .client-detail{padding:16px 20px}
   .customer-ui .client-detail h1{font-size:clamp(1.7rem,3vw,2.3rem);margin:.15em 0 .4em}

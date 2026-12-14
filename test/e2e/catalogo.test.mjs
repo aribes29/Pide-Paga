@@ -710,6 +710,15 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
           const shortcuts=desktop.locator('.merchant-shortcut');
           await shortcuts.first().waitFor();
           assert.equal(await shortcuts.count(),4,label);
+          if(slug==='noctiva'){
+            const cover=desktop.locator('.client-hero');
+            const night=await cover.boundingBox();
+            assert.ok(night && night.height<=164,'NOCTIVA: cabecera compacta de tienda en escritorio');
+            await desktop.getByRole('button',{name:'Modo claro'}).click();
+            const day=await cover.boundingBox();
+            assert.ok(day && day.height===night.height,'NOCTIVA: la cabecera conserva su tamaño de día y noche');
+            await desktop.getByRole('button',{name:'Modo oscuro'}).click();
+          }
           const desktopRow=await desktop.locator('.merchant-shortcut-row').first().boundingBox();
           const desktopButton=await shortcuts.first().boundingBox();
           assert.ok(desktopRow&&desktopRow.width<520,label);
@@ -718,6 +727,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
           await board.goto(localOrigin+'/tiendas/'+slug);
           const mobileRow=board.locator('.merchant-shortcut-row').first();
           await mobileRow.waitFor();
+          if(slug==='noctiva') assert.ok((await board.locator('.client-hero').boundingBox())?.height>=180,'NOCTIVA: conserva la cabecera móvil');
           const consumed=await mobileRow.evaluate(el=>({right:el.getBoundingClientRect().right,width:document.documentElement.clientWidth}));
           assert.ok(consumed.right<=consumed.width&&consumed.right>=consumed.width-50,label);
           if(capture)await desktop.screenshot({path:join(capture,slug+'-panel-escritorio.png'),fullPage:true});
