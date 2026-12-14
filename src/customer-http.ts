@@ -35,7 +35,7 @@ const shopPath=/^\/comprar\/([a-z0-9]+(?:-[a-z0-9]+)*)$/;
 const logout='<form class="compact-form" action="/cliente/salir" method="post"><button type="submit">Cerrar sesión de cliente</button></form>';
 type ScreenOptions={store?:CustomerStore; hero?:boolean; dock?:string};
 const cover=(store:CustomerStore,main:boolean)=>store.slug==='noctiva'
-  ?commerceCover(store.name,'TIENDA · REUS',main,'/comprar/noctiva',main?'Fermentados artesanales para llevar a casa.':undefined)
+  ?commerceCover(store.name,'TIENDA · REUS',main,'/comprar/noctiva',main?'Yocool · Fermentos lácteos artesanos':undefined)
   :store.slug===brasaSlug?commerceCover(store.name,'RESTAURANTE DE PRUEBA',main,undefined,main?'Elige, personaliza y pide sin salir de la carta.':undefined,'brasa')
     :commerceCover(store.name,'TIENDA · PIDE-PAGA',main);
 const screen=(title:string,body:string,{store,hero=false,dock=''}:ScreenOptions={})=>{

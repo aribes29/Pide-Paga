@@ -10,7 +10,7 @@ function merchantBrandedPage(brasa:boolean,title:string,body:string,{dashboard=f
   const themeCss=brasa?'/panel-tienda.css':base+'/portada.css';
   const themeScript=brasa?'':`<script type="module" src="${base}/portada.js"></script>`;
   const cover=brasa?commerceCover(name,'RESTAURANTE DE PRUEBA',dashboard,undefined,dashboard?'Gestiona la carta y los pedidos.':undefined,'brasa')
-    :commerceCover(name,'GESTIÓN · REUS',dashboard,base,dashboard?'Fermentados artesanales en Reus':undefined);
+    :commerceCover(name,'GESTIÓN · REUS',dashboard,base,dashboard?'Yocool · Fermentos lácteos artesanos':undefined);
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>${faviconLink}
   <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="${themeCss}">${themeScript}
   ${productScript?'<script type="module" src="/comercio-productos.js"></script>':''}</head>
