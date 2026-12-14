@@ -120,7 +120,7 @@ export const catalogCss=`[hidden]{display:none!important}.orders-live{margin:1re
   .merchant-detail-left,.merchant-detail-right{display:grid;min-width:0;gap:.55rem}
   .merchant-detail :is(.product-photo,.stock-panel,.merchant-detail-data,.merchant-detail-footer){grid-area:auto}
   .merchant-workspace .merchant-detail .product-photo:not(.edit-photo){display:block;width:auto;max-width:min(100%,13rem);height:clamp(90px,16vh,160px);object-fit:contain;margin:0;background:transparent}
-  .merchant-detail .merchant-detail-data{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.6rem 1rem;margin:0}
+  .merchant-detail .merchant-detail-data{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.35rem 1rem;margin:0;padding:.65rem .85rem;font-size:.94rem;line-height:1.35}
   .merchant-detail-data dd{margin:0}
   .merchant-workspace .merchant-detail .stock-panel{margin:0;padding:.5rem .75rem}
   .merchant-detail .stock-panel h2{display:inline-block;font-size:1.04rem;margin:0 .55rem .35rem 0}
