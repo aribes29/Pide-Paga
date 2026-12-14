@@ -52,6 +52,11 @@ async function checkUnifiedHeader(page, desktop, role) {
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 }
 
+async function checkMerchantTabBackLinks(page){
+  assert.equal(await page.getByRole('main').getByRole('link',{name:/^Volver a (?:NOCTIVA|Brasa & Barrio|la tienda)$/i}).count(),0);
+  assert.equal(await page.getByRole('contentinfo').getByRole('link',{name:'Volver a Mis tiendas',exact:true}).getAttribute('href'),'/mis-tiendas');
+}
+
 test('conserva los datos tras rechazar una foto y guarda una foto grande reducida en móvil', {timeout:90000}, async t=>{
   const {request,raw,env}=setup();
   env.STORE_CREATOR_EMAIL=owner;
@@ -125,9 +130,8 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await page.waitForURL(localOrigin+'/mis-tiendas');
     await page.getByRole('link',{name:'NOCTIVA',exact:true}).click();
     await newProduct.click();
-    const [formBackBox,saveBox]=await Promise.all([page.getByRole('link',{name:'Volver a NOCTIVA',exact:true}).boundingBox(),page.getByRole('button',{name:'Guardar producto',exact:true}).boundingBox()]);
-    assert.ok(formBackBox && saveBox && formBackBox.y>=saveBox.y+saveBox.height);
-    await page.getByRole('link',{name:'Volver a NOCTIVA',exact:true}).click();
+    await checkMerchantTabBackLinks(page);
+    await page.getByRole('navigation',{name:'Opciones de tienda'}).getByRole('link',{name:'Productos',exact:true}).click();
     await page.waitForURL(localOrigin+'/tiendas/noctiva');
     await newProduct.click();
     await page.getByRole('heading',{name:'Nuevo producto',exact:true}).waitFor();
@@ -625,6 +629,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     if(capture) await page.screenshot({path:join(capture,'noctiva-tienda-detalle-pedido.png'),fullPage:true});
     const board=await context.newPage();
     await board.goto(localOrigin+'/tiendas/noctiva/pedidos');
+    await checkMerchantTabBackLinks(board);
     await board.evaluate(()=>{document.documentElement.dataset.keptPage='board';});
     await page.bringToFront();
     assert.equal(await page.locator('[data-order-volume],[data-order-sound],.orders-live summary').count(),0);
@@ -719,11 +724,10 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await board.getByRole('contentinfo').getByRole('link',{name:'Papelera'}).waitFor();
     assert.equal(await board.getByRole('link',{name:'Puntos de entrega',exact:true}).getAttribute('aria-current'),'page');
     assert.equal(await board.getByRole('button',{name:'Guardar y generar QR'}).count(),0);
-    const pointsBack=board.getByRole('link',{name:'Volver a la tienda',exact:true});
-    await checkBackLink(pointsBack,'/tiendas/brasa-y-barrio');
-    await pointsBack.click();
+    await checkMerchantTabBackLinks(board);
     await board.getByRole('link',{name:'Punto Entrega+',exact:true}).click();
     await board.getByLabel('Número o código de mesa').waitFor();
+    await checkMerchantTabBackLinks(board);
     assert.equal(await board.getByRole('heading',{name:'Mesas registradas'}).count(),0);
     assert.equal(await board.getByRole('link',{name:'Punto Entrega+',exact:true}).getAttribute('aria-current'),'page');
     await board.locator('.merchant-nav').evaluate(nav=>nav.setAttribute('data-e2e-same-document','true'));

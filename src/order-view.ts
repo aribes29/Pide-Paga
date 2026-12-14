@@ -58,5 +58,5 @@ export async function merchantOrderPage(req:Request,db:Database,scope:Scope,name
     <nav class="catalog-pages" aria-label="Páginas de pedidos"${page===1&&!next?' hidden':''} data-live-pagination>
       ${page>1?`<a href="${base}/pedidos?pagina=${page-1}">Anterior</a>`:''}
       ${page===1||next?`<a href="${base}/pedidos?pagina=${page+1}"${!next?' hidden':''} data-live-next>Siguiente</a>`:''}</nav>
-    </section>${backLink(base,'Volver a '+name)}`,{nav:{slug:scope.slug,active:'orders',canManage:true,count:count?.count??0}});
+    </section>`,{nav:{slug:scope.slug,active:'orders',canManage:true,count:count?.count??0}});
 }
