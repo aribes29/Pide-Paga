@@ -3,7 +3,7 @@ const routes = new Set([
   '/mis-tiendas', '/mis-tiendas/nueva', '/mis-tiendas/pide-paga', '/comprar', '/cliente/salir', '/api/session', '/api/login', '/api/logout', '/api/activity', '/api/forget',
 ]);
 const assets = new Set([
-  '/demo.css', '/demo.js', '/carta-cliente.css', '/panel-tienda.css', '/puntos-entrega.css', '/puntos-entrega.js', '/carta-cliente.js', '/pedidos-en-directo.js', '/comercio-productos.css', '/comercio-productos.js',
+  '/demo.css', '/demo.js', '/carta-cliente.css', '/panel-tienda.css', '/puntos-entrega.css', '/puntos-entrega.js', '/espacio-dinamico.js', '/carta-cliente.js', '/pedidos-en-directo.js', '/comercio-productos.css', '/comercio-productos.js',
   '/tiendas/noctiva/portada.css', '/tiendas/noctiva/portada.js',
   '/tiendas/noctiva/dia.webp', '/tiendas/noctiva/noche.webp',
 ]);

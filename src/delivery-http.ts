@@ -10,6 +10,8 @@ import { qrPng, qrSvg } from './qr.js';
 import { merchantPage } from './showcase.js';
 
 const html={'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin'};
+const panelHeader='X-Pide-Paga-Panel';
+const panelKind='delivery-points';
 type Reply=(body:BodyInit|null,status?:number,headers?:Record<string,string>)=>Response;
 type Merchant=Readonly<{slug:string;name:string;accessRole?:'owner'|'staff'}>;
 type Draft={kind:'table'|'pickup';code:string;name:string;address:string};
@@ -18,7 +20,7 @@ const validPointId=new RegExp('^'+orderIdPattern+'$');
 const typeFor=(slug:string)=>slug===brasaSlug?'table':slug==='noctiva'?'pickup':null;
 const storeUrl=(slug:string)=>'/tiendas/'+encodeURIComponent(slug);
 export const deliveryCss=`
-.point-intro{max-width:62ch}.point-fields{max-width:38rem}
+.point-panel:focus{outline:none}.point-intro{max-width:62ch}.point-fields{max-width:38rem}
 .point-list{list-style:none;padding:0;display:grid;gap:10px}
 .point-item{padding:14px;border:1px solid var(--line,#d5ddd6);border-radius:14px;background:var(--surface,#fff);overflow-wrap:anywhere;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"info qr" "actions actions";align-items:center;gap:12px}
 .point-info{grid-area:info}.point-info p{margin:0 0 .35rem}.point-info .point-name{font-size:1.17em;margin:0 0 .35rem}
@@ -51,22 +53,22 @@ html.point-poster{color-scheme:only light}
 }
 `;
 
-function pointForm(shop:Merchant,draft:Draft,error?:string,created?:string){
+function pointForm(shop:Merchant,draft:Draft,fragment:boolean,error?:string,created=false){
   const fixed=typeFor(shop.slug);
   const title=fixed==='table'?'Añadir mesa':fixed==='pickup'?'Añadir punto de recogida':'Añadir punto de entrega';
   const notice=error?`<p class="notice error" role="alert">${esc(error)}</p>`:created
     ?`<p class="point-toast" role="status" data-point-toast>Punto guardado.</p>`:'';
   return pointScreen(shop,title,`<p class="point-intro">${fixed==='table'?'Registra el código de cada mesa y coloca su QR impreso en la mesa correspondiente.':fixed==='pickup'?'Registra solo comercios con los que ya hayas acordado la recogida. Cada uno tendrá su propio QR.':'Registra una mesa o un punto de recogida. Cada punto tendrá su propio QR.'}</p>${notice}
-  <form class="point-fields" action="${merchantNewPointUrl(shop.slug)}" method="post">
+  <form class="point-fields" data-point-async action="${merchantNewPointUrl(shop.slug)}" method="post">
     ${fixed?`<input type="hidden" name="kind" value="${fixed}">`:`<label for="point-kind">Tipo de punto</label><select name="kind" id="point-kind"><option value="table"${draft.kind==='table'?' selected':''}>Mesa</option><option value="pickup"${draft.kind==='pickup'?' selected':''}>Recogida</option></select>`}
     <label for="point-code">${fixed==='table'?'Número o código de mesa':'Código del punto'}</label><input id="point-code" name="code" maxlength="32" required value="${esc(draft.code)}" placeholder="${fixed==='table'?'07':'CENTRO'}"><small>Letras, números, guion o guion bajo.</small>
     ${fixed==='table'?'':`<label for="point-name">Nombre del comercio colaborador${fixed?'':' (para recogida)'}</label><input id="point-name" name="name" maxlength="120"${fixed?' required':''} value="${esc(draft.name)}">
     <label for="point-address">Dirección (opcional)</label><input id="point-address" name="address" maxlength="240" value="${esc(draft.address)}">`}
     <div class="actions"><button type="submit">Guardar y generar QR</button></div>
-  </form>`,true);
+  </form>`,fragment,true);
 }
 
-function pointList(shop:Merchant,points:DeliveryPoint[],removed:boolean){
+function pointList(shop:Merchant,points:DeliveryPoint[],removed:boolean,fragment:boolean){
   const base=merchantPointsUrl(shop.slug),fixed=typeFor(shop.slug);
   const title=fixed==='table'?'Mesas y sus QR':fixed==='pickup'?'Puntos de recogida':'Puntos de entrega';
   const notice=removed?'<p class="notice success" role="status">Punto borrado. Su QR ya no está disponible.</p>':'';
@@ -81,7 +83,7 @@ function pointList(shop:Merchant,points:DeliveryPoint[],removed:boolean){
         <a href="${posterLink}?imprimir=1" target="_blank" rel="noopener">Imprimir</a>
         <a href="${route}/qr" download="pide-paga-${esc(p.code.toLowerCase())}.svg">Descargar</a>
         <a href="${esc(pointCartPath(shop.slug,p.id))}" target="_blank" rel="noopener">Abrir enlace</a>
-        <form class="compact-form" action="${route}/borrar" method="post"><button type="submit" class="danger-button point-delete" aria-label="Borrar ${label}" title="Borrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/></svg></button></form>
+        <form class="compact-form" data-point-async action="${route}/borrar" method="post"><button type="submit" class="danger-button point-delete" aria-label="Borrar ${label}" title="Borrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/></svg></button></form>
       </div>
     </li>`;
   }).join('')}</ul><dialog class="point-dialog" data-point-dialog aria-labelledby="point-dialog-title">
@@ -91,12 +93,13 @@ function pointList(shop:Merchant,points:DeliveryPoint[],removed:boolean){
   const content=fixed==='table'
     ?`<section aria-labelledby="point-list-title"><h2 id="point-list-title">Mesas registradas</h2>${list}</section>`
     :list;
-  return pointScreen(shop,title,notice+content);
+  return pointScreen(shop,title,notice+content,fragment);
 }
 
-function pointScreen(shop:Merchant,title:string,content:string,creating=false){
-  return merchantPage(shop.name,title,content+backLink(storeUrl(shop.slug),'Volver a la tienda'),{
-    stylesheet:'<link rel="stylesheet" href="/puntos-entrega.css"><script defer src="/puntos-entrega.js"></script>',
+function pointScreen(shop:Merchant,title:string,content:string,fragment:boolean,creating=false){
+  const panel=`<div class="point-panel" data-point-panel tabindex="-1">${content}</div>`;
+  if(fragment)return panel;
+  return merchantPage(shop.name,title,panel+backLink(storeUrl(shop.slug),'Volver a la tienda'),{
     nav:{slug:shop.slug,active:creating?'new-point':'points',canManage:true},
   });
 }
@@ -104,7 +107,7 @@ function pointScreen(shop:Merchant,title:string,content:string,creating=false){
 function poster(shop:Merchant, point:DeliveryPoint, publicLink:string) {
   const base=merchantPointsUrl(shop.slug),svg=base+'/'+point.id+'/qr',label=esc(labelPoint(point));
   // Auto-darkening can invert or dim the QR finder patterns. Opt out on the printable poster only.
-  return `<!doctype html><html lang="es" class="point-poster"><head><meta charset="utf-8"><meta name="color-scheme" content="only light"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QR · ${label}</title><link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="/puntos-entrega.css"><script defer src="/puntos-entrega.js"></script></head>
+  return `<!doctype html><html lang="es" class="point-poster"><head><meta charset="utf-8"><meta name="color-scheme" content="only light"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QR · ${label}</title><link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="/puntos-entrega.css"><script type="module" src="/puntos-entrega.js"></script></head>
   <body class="point-card-page"><main class="point-paper"><p class="point-kicker">${esc(shop.name)}</p><h1>${label}</h1>
     ${point.address?`<p>${esc(point.address)}</p>`:''}<img src="${svg}-png" width="300" height="300" alt="Código QR de ${label}">
     <p>Escanea para abrir la carta en Pide-Paga.</p>
@@ -122,6 +125,8 @@ export async function merchantPoints(req:Request,db:Database,shop:Merchant,token
   if(req.method!==(post?'POST':'GET'))return reply(null,405,{Allow:id?(post?'POST':'GET'):'GET, POST'});
   const requestUrl=new URL(req.url);
   if(post&&(req.headers.get('Origin')!==requestUrl.origin||!['same-origin',null].includes(req.headers.get('Sec-Fetch-Site'))))return reply(null,403);
+  const fragment=req.headers.get(panelHeader)===panelKind;
+  const panelHeaders={...html,Vary:panelHeader,'Cache-Control':'private, no-store',...(fragment?{[panelHeader]:panelKind}:{})};
   const fixed=typeFor(shop.slug);
   let draft:Draft={kind:fixed??'table',code:'',name:'',address:''};
   if(id){
@@ -143,10 +148,10 @@ export async function merchantPoints(req:Request,db:Database,shop:Merchant,token
     if(params.get('vista')==='nuevo'){
       const id=params.get('creado');
       const created=id&&validPointId.test(id)?await repo.get(scope,id):null;
-      return reply(pointForm(shop,draft,undefined,created?.active?created.id:undefined),200,html);
+      return reply(pointForm(shop,draft,fragment,undefined,Boolean(created?.active)),200,panelHeaders);
     }
     const points=(await repo.list(scope)).filter(p=>p.active);
-    return reply(pointList(shop,points,params.get('borrado')==='1'),200,html);
+    return reply(pointList(shop,points,params.get('borrado')==='1',fragment),200,panelHeaders);
   }
   if(req.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='application/x-www-form-urlencoded')return reply(null,415);
   const body=await readBody(req,2048);
@@ -156,9 +161,9 @@ export async function merchantPoints(req:Request,db:Database,shop:Merchant,token
   draft={kind:fixed??(kind==='pickup'?'pickup':'table'),code:code.slice(0,32),name:name.slice(0,120),address:address.slice(0,240)};
   if((kind!=='table'&&kind!=='pickup')||(fixed&&fixed!==kind)||['kind','code','name','address'].some(key=>fields.getAll(key).length>1)
     ||!/^[A-Z0-9][A-Z0-9_-]{0,31}$/.test(code)||name.length>120||address.length>240||/[\x00-\x1f\x7f]/.test(name+address)||kind==='pickup'&&!name){
-    return reply(pointForm(shop,draft,'Revisa el código y, para recogida, indica el nombre del comercio.'),422,html);
+    return reply(pointForm(shop,draft,fragment,'Revisa el código y, para recogida, indica el nombre del comercio.'),422,panelHeaders);
   }
   const created=await repo.add(scope,{id:crypto.randomUUID(),kind,code,name:kind==='pickup'?name:null,address:kind==='pickup'&&address?address:null});
   return created?reply(null,303,{Location:merchantNewPointUrl(shop.slug)+'&creado='+created.id}):
-    reply(pointForm(shop,draft,'Ese código ya está registrado en esta tienda, o la sesión ya no permite guardarlo. Usa otro código.'),409,html);
+    reply(pointForm(shop,draft,fragment,'Ese código ya está registrado en esta tienda, o la sesión ya no permite guardarlo. Usa otro código.'),409,panelHeaders);
 }

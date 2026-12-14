@@ -1,0 +1,186 @@
+export {};
+
+const main = document.querySelector<HTMLElement>('main[data-workspace]');
+const scope = main?.dataset.workspace;
+const changing = 'pide-paga:workspace-changing';
+const changed = 'pide-paga:workspace-changed';
+const load = 'pide-paga:workspace-load';
+
+// Only recognize application views and actions within this store. OAuth and
+// sign-out, print, downloads and links out of the store keep normal navigation.
+const id = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
+const merchantRead = new RegExp('^/(?:productos/(?:nuevo|papelera|'+id+'(?:/editar)?)|pedidos(?:/'+id+')?|puntos)$');
+const merchantWrite = new RegExp('^/(?:productos/'+id+'/(?:stock|quitar-stock|poner-a-la-venta|retirar-de-la-venta|ajustar-existencias|borrar|recuperar)|puntos(?:/'+id+'/borrar)?)$');
+const customerRead = new RegExp('^/productos/'+id+'$');
+const customerWrite = new RegExp('^/(?:realizar-pedido|productos/'+id+'/(?:anadir|quitar))$');
+const formError = 'No se pudo confirmar la acción. Comprueba el estado antes de volver a intentarlo.';
+let busy = false;
+let pendingHistory: URL | undefined;
+let displayed = new URL(location.href);
+
+function allowed(url: URL, write = false) {
+  if (!scope || url.origin !== location.origin) return false;
+  const suffix = url.pathname.slice(scope.length);
+  if (!url.pathname.startsWith(scope)) return false;
+  if (scope==='/mis-tiendas') return suffix==='/nueva'||suffix==='/pide-paga'||(!write&&suffix==='');
+  const merchant = scope.startsWith('/tiendas/');
+  return write ? (merchant ? merchantWrite : customerWrite).test(suffix)
+    : suffix === '' || (merchant ? merchantRead : customerRead).test(suffix);
+}
+
+function showError(container: HTMLElement, message: string) {
+  container.querySelector(':scope > [data-workspace-error]')?.remove();
+  const error = document.createElement('p');
+  error.className = 'notice error';
+  error.dataset.workspaceError = '';
+  error.setAttribute('role', 'alert');
+  error.textContent = message;
+  container.prepend(error);
+}
+
+function updateHistory(next: URL, mode: 'push' | 'replace' | 'pop') {
+  if (mode !== 'pop' && next.href !== location.href) {
+    if (mode === 'replace') history.replaceState(null, '', next);
+    else history.pushState(null, '', next);
+  }
+  displayed = new URL(location.href);
+}
+
+function restoreFocus(previous: HTMLElement | null, inside: HTMLElement) {
+  const match = previous?.id ? document.getElementById(previous.id) : null;
+  if (match instanceof HTMLElement && inside.contains(match)) match.focus({preventScroll:true});
+  else if (previous?.isConnected) previous.focus({preventScroll:true});
+  else if (!inside.querySelector('dialog[open]')) {
+    (inside.querySelector<HTMLElement>('[aria-invalid=true], [role=alert][tabindex]')??main)?.focus({preventScroll:true});
+  }
+}
+
+function renderView(doc: Document, next: HTMLElement, previous: HTMLElement | null) {
+  if (!main) return;
+  document.dispatchEvent(new Event(changing));
+  // Keep the platform controls and theme button mounted. Only the store
+  // image and identity may change (for example between catalog and detail).
+  const cover = document.querySelector('.commerce-masthead > .client-hero');
+  const nextCover = doc.querySelector('.commerce-masthead > .client-hero');
+  if (cover && nextCover && !cover.isEqualNode(nextCover)) cover.replaceWith(nextCover);
+  next.querySelectorAll('script').forEach(node => node.remove());
+  main.replaceChildren(...next.childNodes);
+  document.title = doc.title;
+  // The merchant footer stays mounted; a customer's cart summary is data.
+  if (scope?.startsWith('/comprar/')) {
+    document.querySelector('body > .client-dock')?.remove();
+    const dock = doc.querySelector('body > .client-dock');
+    if (dock) main.after(dock);
+  }
+  document.dispatchEvent(new Event(changed));
+  restoreFocus(previous, main);
+}
+
+async function changeView(url: URL, options: {
+  method?: 'POST'; data?: URLSearchParams; form?: HTMLFormElement; history?: 'push' | 'pop'
+} = {}) {
+  if (!main || busy) return false;
+  const posting = options.method === 'POST';
+  const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const form = options.form;
+  if (form) form.setAttribute('aria-busy','true');
+  busy = true;
+  try {
+    const response = await fetch(url, {
+      method: posting ? 'POST' : 'GET', body: options.data, credentials: 'same-origin',
+      mode: 'same-origin', referrerPolicy: 'same-origin', cache: 'no-store',
+    });
+    const final = new URL(response.url);
+    if (posting && scope==='/mis-tiendas' && url.pathname==='/mis-tiendas/nueva' && response.ok &&
+      response.redirected && final.origin===location.origin && /^\/tiendas\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(final.pathname)) {
+      // Creating a store enters a new workspace with its own theme and modules.
+      location.assign(final);
+      return true;
+    }
+    const successView = allowed(final);
+    const validationView = posting && !response.redirected && (response.status === 409 || response.status === 422);
+    if ((!response.ok && !validationView) || (!successView && !validationView) ||
+      !response.headers.get('Content-Type')?.startsWith('text/html')) throw new Error('Invalid workspace response');
+    const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+    const next = doc.querySelector<HTMLElement>('main[data-workspace]');
+    if (!next || next.dataset.workspace !== scope) throw new Error('Workspace changed');
+    if (pendingHistory) return true;
+    if (form?.classList.contains('card-stock') && form.id) {
+      // Don't discard edits or change the scroll position on any other card.
+      const card = doc.getElementById(form.id);
+      if (!(card instanceof HTMLFormElement)) throw new Error('Missing stock card');
+      const focusedName = previous?.getAttribute('name');
+      form.replaceChildren(...card.childNodes);
+      const focus = focusedName ? [...form.elements].find(e=>e.getAttribute('name')===focusedName) : form.querySelector('button');
+      if (focus instanceof HTMLElement) focus.focus({preventScroll:true});
+      return true;
+    }
+    const nextUrl = validationView ? displayed : final;
+    if (!posting && url.hash) nextUrl.hash = url.hash;
+    const samePath = nextUrl.pathname === displayed.pathname;
+    updateHistory(nextUrl,options.history==='pop'?'pop':posting&&samePath?'replace':'push');
+    renderView(doc,next,previous);
+    if (!posting && nextUrl.hash) {
+      document.getElementById(nextUrl.hash.slice(1))?.scrollIntoView();
+    } else if (!posting && options.history!=='pop') window.scrollTo(0,0);
+    return true;
+  } catch {
+    // Don't automatically send a mutation twice after an uncertain response.
+    if (!posting && !options.form) return false;
+    showError(form??main,formError);
+    return false;
+  } finally {
+    busy = false;
+    form?.removeAttribute('aria-busy');
+    if (pendingHistory) {
+      const queued = pendingHistory;
+      pendingHistory = undefined;
+      if (allowed(queued)) void changeView(queued,{history:'pop'}).then(ok=>{if(!ok)location.assign(queued);});
+      else location.assign(queued);
+    }
+  }
+}
+
+if (main && scope && typeof fetch === 'function' && typeof DOMParser === 'function') {
+  document.addEventListener('click', event => {
+    if (!(event.target instanceof Element) || event.defaultPrevented || event.button!==0 ||
+      event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest('a');
+    if (!link || link.hasAttribute('download') || (link.target && link.target !== '_self') ||
+      link.hasAttribute('data-open-cart') || link.hasAttribute('data-close-cart') || link.classList.contains('client-skip')) return;
+    const url = new URL(link.href);
+    if (!allowed(url)) return;
+    if (url.pathname===location.pathname && url.search===location.search) {
+      if (!url.hash || url.hash===location.hash) event.preventDefault();
+      return;
+    }
+    event.preventDefault();
+    if (!busy) void changeView(url).then(ok=>{if(!ok)location.assign(url);});
+  });
+  document.addEventListener('submit', event => {
+    const form = event.target;
+    if (event.defaultPrevented || !(form instanceof HTMLFormElement) || form.method !== 'post' ||
+      form.enctype !== 'application/x-www-form-urlencoded' || form.hasAttribute('data-point-async') ||
+      form.hasAttribute('data-quick-add')) return;
+    const submitter = event.submitter;
+    const action = submitter?.getAttribute('formaction') ?? form.action;
+    const url = new URL(action,location.href);
+    if (!allowed(url,true)) return;
+    event.preventDefault();
+    if (busy) return;
+    const data = new URLSearchParams();
+    new FormData(form,submitter).forEach((value,key)=>{if(typeof value==='string')data.append(key,value);});
+    void changeView(url,{method:'POST',data,form});
+  });
+  document.addEventListener(load,event=>{
+    if (!(event instanceof CustomEvent) || !(event.detail?.url instanceof URL) || !allowed(event.detail.url)) return;
+    event.detail.result = changeView(event.detail.url);
+  });
+  window.addEventListener('popstate',()=>{
+    const url = new URL(location.href);
+    if (url.pathname===displayed.pathname && url.search===displayed.search) { displayed=url; return; }
+    if (busy) { pendingHistory=url; return; }
+    if (allowed(url)) void changeView(url,{history:'pop'}).then(ok=>{if(!ok)location.assign(url);});
+    else location.assign(url);
+  });
+}

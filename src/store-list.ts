@@ -7,7 +7,7 @@ const escape = (value:string):string => value.replace(/[&<>"']/g,ch=>({
 })[ch] ?? ch);
 const logout = '<form action="/auth/google/salir" method="post"><button type="submit">Cerrar sesión</button></form>';
 function page(title:string, contents:string, css='/demo.css',extra='', headingAction=''): string {
-  return `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · Pide-Paga</title>${faviconLink}<link rel="stylesheet" href="${css}"><main${extra?' class="has-shop-actions"':''}>${brandWordmark}<div class="store-list-heading"><h1>${escape(title)}</h1>${headingAction}</div>${contents}${extra?'':logout}</main>${extra}</html>`;
+  return `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · Pide-Paga</title>${faviconLink}<link rel="stylesheet" href="${css}"><script type="module" src="/espacio-dinamico.js"></script><main data-workspace="/mis-tiendas" tabindex="-1"${extra?' class="has-shop-actions"':''}>${brandWordmark}<div class="store-list-heading"><h1>${escape(title)}</h1>${headingAction}</div>${contents}${extra?'':logout}</main>${extra}</html>`;
 }
 
 export function storeList(stores:readonly AuthorizedStore[],canCreate=false,isAdmin=false):string {
