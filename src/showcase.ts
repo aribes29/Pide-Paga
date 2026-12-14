@@ -7,10 +7,10 @@ import { commerceCover, commerceHeader } from './commerce-frame.js';
 
 const escape=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]??c);
 const base='/tiendas/noctiva';
-type Options={dashboard?:boolean;nav:MerchantNavigation};
+type Options={dashboard?:boolean;quietHeading?:boolean;nav:MerchantNavigation};
 const merchantAssets='<link rel="stylesheet" href="/puntos-entrega.css">'+
   ['/comercio-productos.js','/puntos-entrega.js','/pedidos-en-directo.js','/espacio-dinamico.js'].map(src=>`<script type="module" src="${src}"></script>`).join('');
-function merchantBrandedPage(brasa:boolean,title:string,body:string,{dashboard=false,nav}:Options) {
+function merchantBrandedPage(brasa:boolean,title:string,body:string,{dashboard=false,quietHeading=false,nav}:Options) {
   const name=brasa?'Brasa & Barrio':'NOCTIVA';
   const themeCss=brasa?'/panel-tienda.css':base+'/portada.css';
   const themeScript=brasa?'':`<script type="module" src="${base}/portada.js"></script>`;
@@ -22,7 +22,7 @@ function merchantBrandedPage(brasa:boolean,title:string,body:string,{dashboard=f
   <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="${themeCss}">${themeScript}${merchantAssets}</head>
   <body class="commerce-ui ${brasa?'brasa-ui':'noctiva-ui'} merchant-ui${lead?' merchant-home':''}${nav?' merchant-workspace':''}"><a class="client-skip" href="#merchant-main">Saltar al contenido</a>
   ${commerceHeader('tienda','/mis-tiendas',!brasa,cover)}<main class="client-shell has-shop-actions" id="merchant-main" data-workspace="${scope}" tabindex="-1">
-  ${merchantNav(nav)}${dashboard?'':`<h2 class="merchant-title">${escape(title)}</h2>`}${body}</main>${shopActions(scope,nav.canManage)}</body></html>`;
+  ${merchantNav(nav)}${dashboard?'':`<h2 class="merchant-title${quietHeading?' sr-only':''}">${escape(title)}</h2>`}${body}</main>${shopActions(scope,nav.canManage)}</body></html>`;
 }
 export function merchantPage(name:string,title:string,body:string,options:Options):string {
   const {slug,canManage}=options.nav;
@@ -35,7 +35,9 @@ export function merchantPage(name:string,title:string,body:string,options:Option
 
 export const merchantCss=`
 .merchant-ui:not(.merchant-home):not(.merchant-workspace) .client-shell{width:min(860px,100%);padding-bottom:2rem}
-.merchant-ui .merchant-title{font-size:clamp(1.7rem,5vw,2.9rem);line-height:1.13;letter-spacing:-.04em;overflow-wrap:anywhere;margin:.85rem 0 1rem}
+.merchant-ui.merchant-workspace .client-shell{padding-top:0}
+.merchant-ui.merchant-workspace .merchant-nav{margin-top:0;border-start-start-radius:0;border-start-end-radius:0}
+.merchant-ui .merchant-title:not(.sr-only){font-size:clamp(1.7rem,5vw,2.9rem);line-height:1.13;letter-spacing:-.04em;overflow-wrap:anywhere;margin:.85rem 0 1rem}
 .merchant-ui #theme{font-size:1.1rem}
 /* Identical cover geometry in both themes; no theme-dependent border or crop. */
 .merchant-ui .client-hero{border:1px solid transparent}

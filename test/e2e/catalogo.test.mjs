@@ -838,6 +838,33 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.equal((await preview.goto(localOrigin+openPath)).status(),404);
 
 
+    await t.test('pega la barra a la cabecera y oculta los títulos duplicados de NOCTIVA',async()=>{
+      const shop=await context.newPage();
+      const scenes=[
+        ['', 'Productos', '#catalog-heading'],
+        ['/productos/nuevo','Nuevo producto','#product-form'],
+        ['/pedidos','Pedidos de NOCTIVA','[aria-label="Lista de pedidos"]'],
+        ['/puntos','Puntos de recogida','[data-point-panel]'],
+        ['/puntos?vista=nuevo','Añadir punto de recogida','form.point-fields'],
+      ];
+      try{
+        for(const width of [390,1366]){
+          await shop.setViewportSize({width,height:820});
+          for(const [path,title,content] of scenes){
+            await shop.goto(localOrigin+'/tiendas/noctiva'+path);
+            await shop.locator(content).waitFor();
+            const top=await shop.locator('.commerce-masthead').boundingBox();
+            const bar=await shop.getByRole('navigation',{name:'Opciones de tienda'}).boundingBox();
+            assert.ok(top && bar && Math.abs(bar.y-top.y-top.height)<1,title);
+            const heading=shop.getByRole('heading',{name:title,exact:true});
+            assert.equal(await heading.evaluate(el=>getComputedStyle(el).clipPath),'inset(50%)',title);
+            assert.equal(await shop.getByText(/Registra solo comercios|Catálogo de NOCTIVA\. Solo aparecerá/).count(),0);
+            assert.ok(await shop.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+          }
+        }
+      }finally{await shop.close();}
+    });
+
     await t.test('agrupa las acciones de tienda en móvil y escritorio',async()=>{
       const desktop=await context.newPage();
       await desktop.setViewportSize({width:1366,height:768});

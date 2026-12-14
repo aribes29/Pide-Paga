@@ -194,7 +194,9 @@ test('cada tienda separa la lista del formulario y conserva la vista al guardar 
       assert.match(list,/class="danger-button point-delete" aria-label="Borrar [^"]+" title="Borrar"><svg/);
       if(point.kind==='pickup'){
         assert.doesNotMatch(list,/Puntos registrados/);
-        assert.match(list,/<h2 class="merchant-title">Puntos de recogida<\/h2>/);
+        assert.match(list,/<h2 class="merchant-title sr-only">Puntos de recogida<\/h2>/);
+        assert.match(form,/<h2 class="merchant-title sr-only">Añadir punto de recogida<\/h2>/);
+        assert.doesNotMatch(form,/Registra solo comercios/);
         assert.match(list,/<h2 class="point-name">Recogida: Punto de prueba<\/h2>/);
       }else{
         assert.match(list,/Mesas registradas/);

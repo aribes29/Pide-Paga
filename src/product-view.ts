@@ -21,8 +21,10 @@ const draft=(item:ProductDetail):ProductFields=>({
   quantity:item.quantity_milli===null?'':String(item.quantity_milli/1000).replace('.',','),
   price:(item.price_cents/100).toFixed(2).replace('.',','),
 });
-const productScreen=(title:string,name:string,base:string,body:string,canManage=true,creating=false)=>
-  merchantPage(name,title,body,{nav:{slug:decodeURIComponent(base.split('/').at(-1)!),active:creating?'new-product':'products',canManage}});
+const productScreen=(title:string,name:string,base:string,body:string,canManage=true,creating=false)=>{
+  const slug=decodeURIComponent(base.split('/').at(-1)!);
+  return merchantPage(name,title,body,{quietHeading:creating&&slug==='noctiva',nav:{slug,active:creating?'new-product':'products',canManage}});
+};
 export function productsPage(name:string, base:string, feedback?:FormError, item?:ProductDetail):string {
   const fields=feedback?.fields??(item?draft(item):undefined);
   const title=item?'Modificar producto':'Nuevo producto';
@@ -30,7 +32,7 @@ export function productsPage(name:string, base:string, feedback?:FormError, item
   const action=item?back+'/editar':base+'/productos/nuevo';
   const val=(key:keyof ProductFields)=>escape(fields?.[key]??'');
   const note=feedback ? `<p class="notice error" role="alert">${escape(feedback.error)}</p>` : '';
-  return productScreen(title,name,base,`<p>Catálogo de ${escape(name)}. ${item?'Puedes cambiar sus datos sin cambiar las existencias.':'Solo aparecerá a clientes si pones unidades a la venta.'}</p>${note}
+  return productScreen(title,name,base,`${!item&&base==='/tiendas/noctiva'?'':`<p>Catálogo de ${escape(name)}. ${item?'Puedes cambiar sus datos sin cambiar las existencias.':'Solo aparecerá a clientes si pones unidades a la venta.'}</p>`}${note}
   <p id="product-feedback" class="notice error" role="alert" tabindex="-1" hidden></p>
   <form id="product-form" method="post" enctype="multipart/form-data" action="${action}" data-return-path="${base}">
     <label for="photo">${item?'Nueva foto (opcional)':'Foto (opcional)'}</label><input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="photo-formats"><small id="photo-formats">JPEG, PNG o WebP. Si supera 1,5 MB, el navegador intentará reducirla al guardar.</small>
@@ -72,7 +74,7 @@ export function catalogSection(base:string, items:readonly ProductSummary[], pag
     return `<li><a href="${url}" aria-label="${escape(item.name)}"${inlineStock?'':` aria-describedby="price-${encodeURIComponent(item.id)}"`}>${picture}<span class="catalog-caption"><strong>${escape(item.name)}</strong>${inlineStock?'':`<span class="catalog-price" id="price-${encodeURIComponent(item.id)}">${eur.format(item.price_cents/100)}</span>`}</span></a>${counts}</li>`;
   }).join('');
   const inventory=items.map(item=>`<li><a href="${productUrl(base,item.id)}">${escape(item.name)}</a><strong>${stockText(item.stock_units)}</strong></li>`).join('');
-  return `<section class="catalog" aria-labelledby="catalog-heading"><h2 id="catalog-heading">Productos</h2>
+  return `<section class="catalog" id="catalog-heading" aria-labelledby="catalog-label"><h2 id="catalog-label"${base==='/tiendas/noctiva'?' class="sr-only"':''}>Productos</h2>
     ${notice?`<p class="catalog-notice" role="status">${escape(notice)}</p>`:''}
     ${inlineStock&&inventoryNotice?`<p class="catalog-notice" role="status">${escape(inventoryNotice)}</p>`:''}
     ${links?`<ul class="catalog-grid${inlineStock?' catalog-with-stock':''}">${links}</ul>`:'<p>No hay productos en esta página.</p>'}
