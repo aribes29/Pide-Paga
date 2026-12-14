@@ -18,7 +18,6 @@ type Draft={kind:'table'|'pickup';code:string;name:string;address:string};
 const esc=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]??c);
 const validPointId=new RegExp('^'+orderIdPattern+'$');
 const typeFor=(slug:string)=>slug===brasaSlug?'table':slug==='noctiva'?'pickup':null;
-const storeUrl=(slug:string)=>'/tiendas/'+encodeURIComponent(slug);
 export const deliveryCss=`
 .point-panel:focus{outline:none}.point-intro{max-width:62ch}.point-fields{max-width:38rem}
 .point-list{list-style:none;padding:0;display:grid;gap:10px}
@@ -99,7 +98,7 @@ function pointList(shop:Merchant,points:DeliveryPoint[],removed:boolean,fragment
 function pointScreen(shop:Merchant,title:string,content:string,fragment:boolean,creating=false){
   const panel=`<div class="point-panel" data-point-panel tabindex="-1">${content}</div>`;
   if(fragment)return panel;
-  return merchantPage(shop.name,title,panel+backLink(storeUrl(shop.slug),'Volver a la tienda'),{
+  return merchantPage(shop.name,title,panel,{
     nav:{slug:shop.slug,active:creating?'new-point':'points',canManage:true},
   });
 }

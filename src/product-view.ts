@@ -47,7 +47,7 @@ export function productsPage(name:string, base:string, feedback?:FormError, item
       <small>Las unidades a la venta forman parte del total en inventario.</small></fieldset>`}
     <p id="product-progress" role="status"></p>
     <div class="actions"><button type="submit">${item?'Guardar cambios':'Guardar producto'}</button><a href="${back}">Cancelar</a></div>
-  </form>${backLink(back,'Volver a '+(item?'la ficha':name))}`,true,!item);
+  </form>${item?backLink(back,'Volver a la ficha'):''}`,true,!item);
 }
 
 const pagination=(base:string,page:number,hasNext:boolean,anchor='')=>page>1||hasNext?
