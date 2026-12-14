@@ -30,6 +30,13 @@ export const deliveryCss=`
 .point-item .point-actions a{border:1px solid var(--line,#d5ddd6);border-radius:10px;color:inherit;background:var(--bg,#f4f4f4)}
 .point-item .point-actions .point-delete{min-width:44px}.point-delete svg{width:20px;height:20px}
 @media(min-width:1050px){.point-item{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);grid-template-areas:"info qr actions"}}
+.point-item-pickup{justify-self:start;inline-size:fit-content;max-inline-size:100%;padding:10px;gap:8px 12px;grid-template-columns:auto minmax(0,max-content);grid-template-areas:"qr info" "actions actions"}
+.point-item-pickup .point-info{min-inline-size:0;max-inline-size:26ch}
+.point-item-pickup .point-info p:last-child{margin-bottom:0}
+.point-item-pickup .point-actions{justify-content:flex-start}
+@media(min-width:740px){
+  .point-item-pickup{grid-template-columns:auto minmax(0,max-content) max-content;grid-template-areas:"qr info actions"}
+}
 .point-dialog{box-sizing:border-box;width:min(30rem,calc(100% - 24px));max-height:calc(100% - 24px);margin:auto;padding:20px;text-align:center;border:1px solid var(--line,#d5ddd6);border-radius:18px;background:var(--surface,#fff);color:inherit;overflow:auto}
 .trash-list .point-trash-actions{display:flex;align-items:center;gap:.45rem}
 .trash-list .point-purge{display:grid;place-items:center;box-sizing:border-box;width:44px;height:44px;border:1px solid currentColor;border-radius:10px;text-decoration:none}
@@ -78,13 +85,15 @@ function pointList(shop:Merchant,points:DeliveryPoint[],removed:boolean,fragment
   const itemHeading=fixed==='table'?'h3':'h2';
   const list=points.length?`<ul class="point-list">${points.map(p=>{
     const route=base+'/'+p.id,label=esc(labelPoint(p)),qr=route+'/qr-png',posterLink=route+'/cartel';
-    return `<li class="point-item">
-      <div class="point-info"><${itemHeading} class="point-name">${label}</${itemHeading}>
-        ${p.kind==='pickup'?`<p>Código: ${esc(p.code)}</p>`:''}${p.address?`<p>${esc(p.address)}</p>`:''}</div>
-      <a class="point-thumb" href="${posterLink}" data-point-preview data-point-label="${label}" data-point-image="${qr}" aria-label="Ampliar QR de ${label}"><img class="point-qr-image" src="${qr}" width="72" height="72" loading="lazy" decoding="async" alt=""></a>
+    const pickup=p.kind==='pickup';
+    const info=`<div class="point-info"><${itemHeading} class="point-name">${label}</${itemHeading}>
+        ${pickup?`<p>Código: ${esc(p.code)}</p>`:''}${p.address?`<p>${esc(p.address)}</p>`:''}</div>`;
+    const thumb=`<a class="point-thumb" href="${posterLink}" data-point-preview data-point-label="${label}" data-point-image="${qr}" aria-label="Ampliar QR de ${label}"><img class="point-qr-image" src="${qr}" width="72" height="72" loading="lazy" decoding="async" alt=""></a>`;
+    return `<li class="point-item${pickup?' point-item-pickup':''}">
+      ${pickup?thumb+info:info+thumb}
       <div class="point-actions">
-        <a href="${posterLink}?imprimir=1" target="_blank" rel="noopener">Imprimir</a>
-        <a href="${route}/qr" download="pide-paga-${esc(p.code.toLowerCase())}.svg">Descargar</a>
+        <a href="${posterLink}?imprimir=1" target="_blank" rel="noopener">Imprimir${pickup?' QR':''}</a>
+        <a href="${route}/qr" download="pide-paga-${esc(p.code.toLowerCase())}.svg">Descargar${pickup?' QR':''}</a>
         <a href="${esc(pointCartPath(shop.slug,p.id))}" target="_blank" rel="noopener">Abrir enlace</a>
         <form class="compact-form" data-point-async action="${route}/borrar" method="post"><button type="submit" class="danger-button point-delete" aria-label="Borrar ${label}" title="Borrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/></svg></button></form>
       </div>
