@@ -1,3 +1,4 @@
+import { faviconLink } from './brand.js';
 import { backLinkCss } from './back-link.js';
 import { brasaSlug } from './brasa.js';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
@@ -61,7 +62,7 @@ function respond(body:BodyInit|null,status=200,extra:Record<string,string>={},co
 }
 const redirect = (path:string, cookies:string[]=[])=>respond(null,303,{Location:path},cookies);
 function message(text:string,status:number, cookies:string[]=[]):Response{
-  return respond('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Acceso a Pide-Paga</title><link rel="stylesheet" href="/demo.css"><main><h1>Acceso a Pide-Paga</h1><p>'+text+'</p><p><a href="/">Volver</a></p></main>',status,{'Content-Type':'text/html; charset=utf-8'},cookies);
+  return respond('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Acceso a Pide-Paga</title>'+faviconLink+'<link rel="stylesheet" href="/demo.css"><main><h1>Acceso a Pide-Paga</h1><p>'+text+'</p><p><a href="/">Volver</a></p></main>',status,{'Content-Type':'text/html; charset=utf-8'},cookies);
 }
 const denied=()=>message('Esta cuenta no está autorizada para entrar en la tienda.',403,[clearFlow]);
 type Failure = 'return_incomplete' | 'flow_missing' | 'transport_error' | 'client_rejected' |

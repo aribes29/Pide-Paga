@@ -1,3 +1,4 @@
+import { faviconLink } from './brand.js';
 import { backLink } from './back-link.js';
 import { commerceCover, commerceHeader } from './commerce-frame.js';
 
@@ -10,7 +11,7 @@ function merchantBrandedPage(brasa:boolean,title:string,body:string,{dashboard=f
   const themeScript=brasa?'':`<script type="module" src="${base}/portada.js"></script>`;
   const cover=brasa?commerceCover(name,'RESTAURANTE DE PRUEBA',dashboard,undefined,dashboard?'Gestiona la carta y los pedidos.':undefined,'brasa')
     :commerceCover(name,'GESTIÓN · REUS',dashboard,base,dashboard?'Fermentados artesanales en Reus':undefined);
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>${faviconLink}
   <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="${themeCss}">${themeScript}
   ${productScript?'<script type="module" src="/comercio-productos.js"></script>':''}</head>
   <body class="commerce-ui ${brasa?'brasa-ui':'noctiva-ui'} merchant-ui${dashboard?' merchant-home':''}"><a class="client-skip" href="#merchant-main">Saltar al contenido</a>

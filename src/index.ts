@@ -1,3 +1,4 @@
+import { brandIcon } from './brand.js';
 import { observeRequest } from './request-log.js';
 import type { Database } from './d1.js';
 import { page, style } from './page.js';
@@ -17,7 +18,7 @@ const read = (req: Request,k: string) => {
   const values = (req.headers.get('Cookie') ?? '').split(';').map(x=>x.trim()).filter(x=>x.startsWith(k+'='));
   const v=values[0]?.slice(k.length+1); return values.length===1 && valid(v) ? v : undefined;
 };
-const headers = () => new Headers({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"});
+const headers = () => new Headers({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"});
 function send(body: string, type: string, status = 200, cookies: string[] = []) {
   const h=headers();h.set('Content-Type',type+'; charset=utf-8');for(const c of cookies)h.append('Set-Cookie',c);return new Response(body,{status,headers:h});
 }
@@ -37,6 +38,10 @@ async function fields(req: Request): Promise<Record<string,unknown> | null> {
 }
 export async function route(req: Request, db: Database, now=Date.now()):Promise<Response>{
   const url=new URL(req.url),path=url.pathname,method=req.method;
+  if(path==='/favicon.svg'&&(method==='GET'||method==='HEAD')){
+    const h=headers();h.set('Content-Type','image/svg+xml; charset=utf-8');h.set('Cache-Control','public, max-age=86400');
+    return new Response(method==='HEAD'?null:brandIcon,{headers:h});
+  }
   if(method==='GET'){
     if(path==='/')return send(page,'text/html');
     if(path==='/demo.css')return send(style,'text/css');

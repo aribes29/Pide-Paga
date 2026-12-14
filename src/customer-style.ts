@@ -25,7 +25,7 @@ body.commerce-ui.noctiva-ui.light{color-scheme:only light}
 .commerce-ui .client-top-inner,.commerce-ui .client-shell,.commerce-ui .client-dock-inner{width:min(1160px,100%);margin:auto}
 .commerce-ui .client-top-inner{display:flex;align-items:center;gap:12px;padding:10px var(--gap);min-height:64px}
 .commerce-ui .client-brand{display:inline-flex;align-items:center;gap:.3em;min-height:44px;text-decoration:none;color:var(--ink);font-weight:850;font-size:1.16rem;letter-spacing:-.04em;white-space:nowrap}
-.commerce-ui .brand-mark{color:#d18735}.commerce-ui .brand-accent{color:var(--accent);margin-left:-.3em}
+.commerce-ui .client-brand svg{width:1.5em;height:1.5em;flex:none}.commerce-ui .platform-wordmark{display:inline-flex;align-items:center;gap:.4em;font:850 1.65rem/1.15 system-ui,sans-serif;letter-spacing:-.045em}.commerce-ui .platform-wordmark svg{width:1.38em;height:1.38em;flex:none}.commerce-ui .platform-wordmark .brand-accent{margin:0}.commerce-ui .brand-accent{color:var(--accent);margin-left:-.3em}
 .commerce-ui .client-tag{margin-left:auto;text-align:right;font-size:.65rem;font-weight:800;letter-spacing:.08em;color:var(--muted)}
 .commerce-ui #theme{min-height:44px;min-width:44px;padding:4px 10px;border:1px solid var(--line);border-radius:11px;background:var(--surface);color:var(--ink);white-space:nowrap;font-size:.85rem}
 .commerce-ui .client-shell{max-width:none;padding:18px var(--gap) calc(7rem + env(safe-area-inset-bottom))}
@@ -122,10 +122,10 @@ body.commerce-ui:has(.client-cart:modal){overflow:hidden}
 .commerce-ui .client-cart #checkout-point{display:block;width:100%;margin:.3rem 0 .65rem;background:var(--surface);color:var(--ink);border-color:var(--line);min-height:44px}
 .commerce-ui .client-cart .remove-line{background:transparent;color:var(--accent);border:0;text-decoration:underline;padding:.1rem .25rem}
 @media(min-width:810px){
-  .customer-ui .client-hero{min-height:clamp(128px,13vw,164px);padding:16px clamp(22px,4vw,36px);margin-bottom:16px}
-  .customer-ui .client-hero.compact-hero{min-height:clamp(84px,8vw,104px);padding-block:10px}
-  .customer-ui .client-hero .client-shop-name{font-size:clamp(2rem,4vw,3rem)}
-  .customer-ui .compact-hero .client-shop-name{font-size:clamp(1.7rem,3vw,2.4rem)}
+  :is(.customer-ui,.merchant-ui.noctiva-ui) .client-hero{min-height:clamp(128px,13vw,164px);padding:16px clamp(22px,4vw,36px);margin-bottom:16px}
+  :is(.customer-ui,.merchant-ui.noctiva-ui) .client-hero.compact-hero{min-height:clamp(84px,8vw,104px);padding-block:10px}
+  :is(.customer-ui,.merchant-ui.noctiva-ui) .client-hero .client-shop-name{font-size:clamp(2rem,4vw,3rem)}
+  :is(.customer-ui,.merchant-ui.noctiva-ui) .compact-hero .client-shop-name{font-size:clamp(1.7rem,3vw,2.4rem)}
   .customer-ui .client-shell:has(>.client-detail){padding-block:12px 20px}
   .customer-ui .client-detail{padding:16px 20px}
   .customer-ui .client-detail h1{font-size:clamp(1.7rem,3vw,2.3rem);margin:.15em 0 .4em}

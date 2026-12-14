@@ -385,7 +385,7 @@ test('solo el administrador crea una tienda y aterriza en su portada sin product
   const post=(path,headers,body,from=origin)=>request(path,{method:'POST',
     headers:{...headers,Origin:from,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(body)});
   const list=await (await request('/mis-tiendas',{headers:admin})).text();
-  assert.match(list,/Crear tienda <span aria-hidden="true">\+<\/span>/);
+  assert.match(list,/<a class="create-store-link" href="\/mis-tiendas\/nueva"><span class="create-store-label">Crear tienda<\/span>/);
   assert.match(list,/Pide-Paga · Administración/);
   const form=await (await request('/mis-tiendas/nueva',{headers:admin})).text();
   assert.match(form,/Nombre de la tienda/);
