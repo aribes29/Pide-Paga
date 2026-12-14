@@ -28,6 +28,13 @@ async function checkUnifiedHeader(page, desktop, role) {
   const [brand,mode,theme,hero,label,name,subtitle]=await Promise.all(items.map(selector=>masthead.locator(selector).boundingBox()));
   assert.ok(brand&&mode&&theme&&hero&&label&&name&&subtitle);
   assert.equal(await masthead.locator('.client-tag').innerText(),'MODO '+role);
+  const subtitleStyle=await masthead.locator('.store-subtitle').evaluate(el=>{
+    const css=getComputedStyle(el);
+    return {day:document.body.classList.contains('light'),color:css.color,weight:Number(css.fontWeight),shadow:css.textShadow};
+  });
+  assert.equal(subtitleStyle.color,subtitleStyle.day?'rgb(48, 36, 60)':'rgb(255, 255, 255)');
+  assert.ok(subtitleStyle.weight>=700);
+  assert.notEqual(subtitleStyle.shadow,'none');
   assert.ok(brand.x>=hero.x&&theme.x+theme.width<=hero.x+hero.width&&theme.width>=44&&theme.height>=44);
   assert.ok(mode.x>brand.x+brand.width&&theme.x>mode.x+mode.width);
   const cy=box=>box.y+box.height/2;
@@ -938,6 +945,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
               await desktop.waitForFunction(()=>getComputedStyle(document.querySelector('img.hero.day')).opacity==='1');
               await desktop.screenshot({path:join(headerCapture,'noctiva-tienda-dia-escritorio.png')});
             }
+            await checkUnifiedHeader(desktop,true,'TIENDA');
             const day=await cover.boundingBox();
             assert.ok(day && day.height===night.height,'NOCTIVA: la cabecera conserva su tamaño de día y noche');
             await desktop.getByRole('button',{name:'Modo oscuro'}).click();

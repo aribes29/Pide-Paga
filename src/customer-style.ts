@@ -154,6 +154,8 @@ body.commerce-ui:has(.client-cart:modal){overflow:hidden}
 .commerce-ui.light .commerce-masthead .brand-accent{color:#684279}
 .commerce-ui .commerce-masthead .client-hero>.store-identity{max-width:100%;min-width:0}
 .commerce-ui .commerce-masthead .store-subtitle{margin:.28rem 0 0;font-size:clamp(.78rem,1.6vw,1rem);line-height:1.35}
+.commerce-ui.noctiva-ui .commerce-masthead .store-subtitle{color:#fff;font-weight:700;letter-spacing:-.012em;text-shadow:0 1px 2px #24152d,0 0 6px #24152dcc}
+.commerce-ui.noctiva-ui.light .commerce-masthead .store-subtitle{color:#30243c;text-shadow:0 1px 2px #fff8f0,0 0 5px #fff8f0}
 .commerce-ui .commerce-masthead .client-shop-name{margin:.18em 0;line-height:1.05;font-size:clamp(2rem,4vw,3rem)}
 .commerce-ui .commerce-masthead .client-hero-art .hero{object-position:72% 54%}
 .commerce-ui .commerce-masthead .client-hero-art::after{background:linear-gradient(90deg,#3a2543 0%,#3a2543e0 28%,#3a25436b 66%,transparent)}
