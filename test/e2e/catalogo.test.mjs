@@ -135,6 +135,23 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await page.waitForURL(localOrigin+'/tiendas/noctiva');
     await newProduct.click();
     await page.getByRole('heading',{name:'Nuevo producto',exact:true}).waitFor();
+    await t.test('compacta el alta sin estrechar los controles táctiles',async()=>{
+      try{
+        for(const width of [320,390,1366]){
+          await page.setViewportSize({width,height:820});
+          const boxes=await Promise.all(['#quantity','#unit','#price','#initial-stock','#initial-sale'].map(sel=>page.locator(sel).boundingBox()));
+          const [quantity,unit,price,stock,sale]=boxes;
+          assert.ok(boxes.every(box=>box && box.height>=44 && box.width<=180));
+          const bottom=box=>box.y+box.height;
+          assert.ok(stock.x<sale.x && Math.abs(bottom(stock)-bottom(sale))<1);
+          if(width>=1366){
+            assert.ok(quantity.x<unit.x && unit.x<price.x && price.x<stock.x);
+            assert.ok(boxes.every(box=>Math.abs(bottom(box)-bottom(stock))<1),JSON.stringify(boxes));
+          }else assert.ok(stock.y>=bottom(price));
+          assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        }
+      }finally{await page.setViewportSize({width:390,height:844});}
+    });
     await page.getByLabel('Nombre del producto').fill('Fermentado de prueba');
     await page.getByLabel('Descripción').fill('Producto ficticio para probar el alta.');
     await page.getByLabel('Ingredientes').fill('Leche');
