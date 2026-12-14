@@ -1,9 +1,10 @@
+import { brandIcon } from './brand.js';
 import { brasaIllustration } from './brasa.js';
 
 const escape=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]??c);
 
 export function commerceHeader(role:'cliente'|'tienda',home:string,branded:boolean){
-  return `<header class="client-top"><div class="client-top-inner"><a class="client-brand" href="${home}"><span class="brand-mark" aria-hidden="true">▰</span>Pide<span class="brand-accent">-Paga</span></a>
+  return `<header class="client-top"><div class="client-top-inner"><a class="client-brand" href="${home}">${brandIcon}Pide<span class="brand-accent">-Paga</span></a>
   <span class="client-tag">MODO ${role==='tienda'?'TIENDA':'CLIENTE'}</span>${branded?'<button id="theme" type="button" aria-label="Modo claro" aria-pressed="false"><span aria-hidden="true">🌙</span></button>':''}</div></header>`;
 }
 export function commerceCover(name:string,label:string,lead:boolean,themeBase?:string,subtitle?:string,illustration?:'brasa'){

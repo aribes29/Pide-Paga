@@ -1,3 +1,4 @@
+import { faviconLink } from './brand.js';
 import { backLink } from './back-link.js';
 import { d1Orders, validOrderId, orderIdPattern, type Order } from './adapters/d1-orders.js';
 import { d1DeliveryPoints, type DeliveryPoint } from './adapters/d1-delivery-points.js';
@@ -39,7 +40,7 @@ const cover=(store:CustomerStore,main:boolean)=>store.slug==='noctiva'
     :commerceCover(store.name,'TIENDA · PIDE-PAGA',main);
 const screen=(title:string,body:string,{store,hero=false,dock=''}:ScreenOptions={})=>{
   const branded=store?.slug==='noctiva';
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>${faviconLink}
   <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="/carta-cliente.css"><script type="module" src="/carta-cliente.js"></script>${branded?'<script type="module" src="/comprar/noctiva/portada.js"></script>':''}</head>
   <body class="customer-ui commerce-ui${branded?' customer-noctiva noctiva-ui':store?.slug===brasaSlug?' brasa-ui':''}"><a class="client-skip" href="#client-main">Saltar al contenido</a>
   ${commerceHeader('cliente','/comprar',branded)}

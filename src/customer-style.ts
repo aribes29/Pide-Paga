@@ -25,7 +25,7 @@ body.commerce-ui.noctiva-ui.light{color-scheme:only light}
 .commerce-ui .client-top-inner,.commerce-ui .client-shell,.commerce-ui .client-dock-inner{width:min(1160px,100%);margin:auto}
 .commerce-ui .client-top-inner{display:flex;align-items:center;gap:12px;padding:10px var(--gap);min-height:64px}
 .commerce-ui .client-brand{display:inline-flex;align-items:center;gap:.3em;min-height:44px;text-decoration:none;color:var(--ink);font-weight:850;font-size:1.16rem;letter-spacing:-.04em;white-space:nowrap}
-.commerce-ui .brand-mark{color:#d18735}.commerce-ui .brand-accent{color:var(--accent);margin-left:-.3em}
+.commerce-ui .client-brand svg{width:1.5em;height:1.5em;flex:none}.commerce-ui .platform-wordmark{display:inline-flex;align-items:center;gap:.4em;font:850 1.65rem/1.15 system-ui,sans-serif;letter-spacing:-.045em}.commerce-ui .platform-wordmark svg{width:1.38em;height:1.38em;flex:none}.commerce-ui .platform-wordmark .brand-accent{margin:0}.commerce-ui .brand-accent{color:var(--accent);margin-left:-.3em}
 .commerce-ui .client-tag{margin-left:auto;text-align:right;font-size:.65rem;font-weight:800;letter-spacing:.08em;color:var(--muted)}
 .commerce-ui #theme{min-height:44px;min-width:44px;padding:4px 10px;border:1px solid var(--line);border-radius:11px;background:var(--surface);color:var(--ink);white-space:nowrap;font-size:.85rem}
 .commerce-ui .client-shell{max-width:none;padding:18px var(--gap) calc(7rem + env(safe-area-inset-bottom))}

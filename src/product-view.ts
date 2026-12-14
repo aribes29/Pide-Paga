@@ -1,3 +1,4 @@
+import { faviconLink } from './brand.js';
 import { backLink } from './back-link.js';
 import { brasaSlug } from './brasa.js';
 import { maxStockUnits } from './application/inventory.js';
@@ -25,7 +26,7 @@ const draft=(item:ProductDetail):ProductFields=>({
 const productScreen=(title:string,name:string,base:string,body:string,productScript=false)=>{
   if(base==='/tiendas/noctiva')return merchantNoctivaPage(title,body,{productScript});
   if(base==='/tiendas/'+brasaSlug)return merchantBrasaPage(title,body,{productScript});
-  return `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · ${escape(name)}</title><link rel="stylesheet" href="/comercio-productos.css">${productScript?'<script type="module" src="/comercio-productos.js"></script>':''}<main><h1>${escape(title)}</h1>${body}</main></html>`;
+  return `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · ${escape(name)}</title>${faviconLink}<link rel="stylesheet" href="/comercio-productos.css">${productScript?'<script type="module" src="/comercio-productos.js"></script>':''}<main><h1>${escape(title)}</h1>${body}</main></html>`;
 };
 export function productsPage(name:string, base:string, feedback?:FormError, item?:ProductDetail):string {
   const fields=feedback?.fields??(item?draft(item):undefined);

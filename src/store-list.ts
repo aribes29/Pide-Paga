@@ -1,3 +1,4 @@
+import { brandWordmark, faviconLink } from './brand.js';
 import { backLink } from './back-link.js';
 import type { AuthorizedStore } from './application/open-merchant-session.js';
 
@@ -6,13 +7,13 @@ const escape = (value:string):string => value.replace(/[&<>"']/g,ch=>({
 })[ch] ?? ch);
 const logout = '<form action="/auth/google/salir" method="post"><button type="submit">Cerrar sesión</button></form>';
 function page(title:string, contents:string, css='/demo.css',extra='', headingAction=''): string {
-  return `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · Pide-Paga</title><link rel="stylesheet" href="${css}"><main${extra?' class="has-shop-actions"':''}><p class="eyebrow">PIDE-PAGA</p><div class="store-list-heading"><h1>${escape(title)}</h1>${headingAction}</div>${contents}${extra?'':logout}</main>${extra}</html>`;
+  return `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · Pide-Paga</title>${faviconLink}<link rel="stylesheet" href="${css}"><main${extra?' class="has-shop-actions"':''}>${brandWordmark}<div class="store-list-heading"><h1>${escape(title)}</h1>${headingAction}</div>${contents}${extra?'':logout}</main>${extra}</html>`;
 }
 
 export function storeList(stores:readonly AuthorizedStore[],canCreate=false,isAdmin=false):string {
   const admin=isAdmin?'<li><a class="google-link" href="/mis-tiendas/pide-paga">Pide-Paga · Administración</a></li>':'';
   const items = admin+stores.map(store=>`<li><a class="google-link" href="/tiendas/${encodeURIComponent(store.slug)}">${escape(store.name)}</a></li>`).join('');
-  const action=canCreate?'<a class="create-store-link" href="/mis-tiendas/nueva">Crear tienda <span aria-hidden="true">+</span></a>':'';
+  const action=canCreate?'<a class="create-store-link" href="/mis-tiendas/nueva"><span class="create-store-label">Crear tienda</span><span class="create-store-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></span></a>':'';
   return page('Mis tiendas', items ? `<p>Elige una tienda para continuar.</p><ul class="store-list">${items}</ul>` :
     canCreate?'<p>Todavía no tienes tiendas. Puedes crear la primera.</p>':
     '<p>Tu cuenta ya no tiene acceso a ninguna tienda. Si esperabas ver una aquí, habla con el responsable de esa tienda.</p>', '/demo.css','',action);
