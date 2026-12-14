@@ -179,6 +179,11 @@ body.commerce-ui:has(.client-cart:modal){overflow:hidden}
   .commerce-ui .commerce-masthead .client-shop-name{font-size:clamp(2rem,3.8vw,3.3rem)}
   .commerce-ui .commerce-masthead .store-subtitle{font-size:clamp(.8rem,1.35vw,1.06rem)}
 }
+/* Keep the heavier subtitle clear of the mode controls on smaller laptops. */
+@media(min-width:992px) and (max-width:1150px){
+  .commerce-ui.noctiva-ui .commerce-masthead .store-subtitle{font-size:.77rem}
+  .commerce-ui.noctiva-ui .commerce-masthead .client-hero>.store-identity{column-gap:10px}
+}
 @media(max-width:991px){
   .commerce-ui .commerce-masthead .client-hero-art{inset-inline-start:13%}
   .commerce-ui .commerce-masthead .client-hero-art .hero{object-position:68% 52%}
