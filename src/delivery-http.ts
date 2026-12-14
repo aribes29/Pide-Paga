@@ -45,12 +45,6 @@ export const deliveryCss=`
 .trash-purge-buttons{display:flex;flex-wrap:wrap;justify-content:center;gap:.55rem}
 .point-dialog::backdrop{background:#121019b8}.point-dialog h2{margin:0 0 12px;font-size:1.3rem;overflow-wrap:anywhere}
 .point-dialog .point-qr-image{margin:0 auto 16px;width:min(100%,320px);height:auto;border-radius:4px}
-.point-toast{box-sizing:border-box;position:fixed;z-index:20;inset:auto 16px 16px auto;width:max-content;max-width:calc(100% - 32px);max-width:min(24rem,calc(100% - 32px));margin:0;padding:12px 16px;border:1px solid #317354;border-radius:12px;background:#edf8ef;color:#194930;box-shadow:0 6px 22px #0003;transition:opacity .24s ease,transform .24s ease;pointer-events:none}
-.point-toast-leaving{opacity:0;transform:translateX(12px)}
-.order-trash-toast{inset:auto max(16px,env(safe-area-inset-right)) calc(76px + env(safe-area-inset-bottom)) auto;animation:order-trash-toast-in .24s ease-out both}
-@keyframes order-trash-toast-in{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
-.order-trash-toast.point-toast-leaving{animation:none}
-@media(prefers-reduced-motion:reduce){.point-toast{transition:none}.order-trash-toast{animation:none}}
 .point-fields input,.point-fields select{max-width:none!important}.point-fields input[name=code]{text-transform:uppercase}
 html.point-poster{color-scheme:only light}
 .point-card-page{background:#fffcf8;color:#242422;margin:0}
@@ -71,7 +65,7 @@ function pointForm(shop:Merchant,draft:Draft,fragment:boolean,error?:string,crea
   const fixed=typeFor(shop.slug);
   const title=fixed==='table'?'Añadir mesa':fixed==='pickup'?'Añadir punto de recogida':'Añadir punto de entrega';
   const notice=error?`<p class="notice error" role="alert">${esc(error)}</p>`:created
-    ?`<p class="point-toast" role="status" data-point-toast>Punto guardado.</p>`:'';
+    ?`<p class="point-toast" role="status" data-point-toast data-notice-query="creado">Punto guardado.</p>`:'';
   return pointScreen(shop,title,`${fixed==='pickup'?'':`<p class="point-intro">${fixed==='table'?'Registra el código de cada mesa y coloca su QR impreso en la mesa correspondiente.':'Registra una mesa o un punto de recogida. Cada punto tendrá su propio QR.'}</p>`}${notice}
   <form class="point-fields" data-point-async action="${merchantNewPointUrl(shop.slug)}" method="post">
     ${fixed?`<input type="hidden" name="kind" value="${fixed}">`:`<label for="point-kind">Tipo de punto</label><select name="kind" id="point-kind"><option value="table"${draft.kind==='table'?' selected':''}>Mesa</option><option value="pickup"${draft.kind==='pickup'?' selected':''}>Recogida</option></select>`}
@@ -85,7 +79,7 @@ function pointForm(shop:Merchant,draft:Draft,fragment:boolean,error?:string,crea
 function pointList(shop:Merchant,points:DeliveryPoint[],removed:boolean,fragment:boolean){
   const base=merchantPointsUrl(shop.slug),fixed=typeFor(shop.slug);
   const title=fixed==='table'?'Mesas y sus QR':fixed==='pickup'?'Puntos de recogida':'Puntos de entrega';
-  const notice=removed?'<p class="notice success" role="status">Punto enviado a la papelera. Su QR ya no está disponible.</p>':'';
+  const notice=removed?'<p class="notice success" role="status" data-notice-query="borrado">Punto enviado a la papelera. Su QR ya no está disponible.</p>':'';
   const itemHeading=fixed==='table'?'h3':'h2';
   const list=points.length?`<ul class="point-list">${points.map(p=>{
     const route=base+'/'+p.id,label=esc(labelPoint(p)),qr=route+'/qr-png',posterLink=route+'/cartel';
@@ -126,7 +120,7 @@ const pointPurgeWarning=(label:string)=>`Vas a eliminar «${label}» y su QR. No
 export function pointTrashSection(slug:string,points:readonly DeliveryPoint[],status:string|null,page:number,hasNext:boolean){
   const base=merchantTrashUrl(slug);
   const notices:Readonly<Record<string,string>>={recuperado:'Punto recuperado. Su QR original vuelve a funcionar.',duplicado:'No se pudo recuperar el punto: ya hay otro activo con ese código.'};
-  const notice=status && Object.hasOwn(notices,status)?`<p class="notice ${status==='duplicado'?'error':'success'}" role="${status==='duplicado'?'alert':'status'}">${notices[status]}</p>`:'';
+  const notice=status && Object.hasOwn(notices,status)?`<p class="notice ${status==='duplicado'?'error':'success'}" role="${status==='duplicado'?'alert':'status'}" data-notice-query="punto">${notices[status]}</p>`:'';
   const rows=points.map(point=>{
     const route=merchantPointsUrl(slug)+'/'+point.id,label=labelPoint(point);
     const purge={action:route+'/eliminar',dialogId:'point-purge-'+point.id,label,title:pointPurgeTitle,warning:pointPurgeWarning(label)};

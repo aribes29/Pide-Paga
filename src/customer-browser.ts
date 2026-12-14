@@ -39,10 +39,12 @@ function mountCustomerControls() {
     try{
       const r=await fetch(form.action,{method:'POST',headers:{Accept:'application/json'},body:new URLSearchParams([...new FormData(form)].map(([key,val])=>[key,String(val)]))});
       if(r.redirected || !r.headers.get('Content-Type')?.includes('application/json')){
+        status.dataset.noticeTone='error';
         status.textContent='No se pudo comprobar el carrito. Recarga la carta antes de volver a añadir.';
         return;
       }
       const data=await r.json() as {message?:string;cart?:string;count?:string;total?:string;soldOut?:boolean};
+      status.dataset.noticeTone=r.ok&&data.message?'success':'error';
       status.textContent=data.message??'No se pudo añadir el producto.';
       if(data.soldOut&&button){button.textContent='Agotado';button.setAttribute('aria-disabled','true');button.removeAttribute('aria-label');button.classList.add('client-sold-out');}
       if(typeof data.cart==='string' && typeof data.count==='string' && typeof data.total==='string'){
@@ -51,7 +53,7 @@ function mountCustomerControls() {
         for(const node of document.querySelectorAll('[data-cart-count]'))node.textContent=data.count;
         for(const node of document.querySelectorAll('[data-cart-total]'))node.textContent=data.total;
       }
-    }catch{status.textContent='No se pudo comprobar el carrito. Recarga la carta antes de volver a añadir.';}
+    }catch{status.dataset.noticeTone='error';status.textContent='No se pudo comprobar el carrito. Recarga la carta antes de volver a añadir.';}
     finally{form.removeAttribute('aria-busy');adding=false;}
   },options);
   for(const f of document.querySelectorAll<HTMLFormElement>('[data-detail-form]')){

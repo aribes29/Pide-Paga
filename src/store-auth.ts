@@ -1,3 +1,5 @@
+import { noticeAssets, noticeCss } from './platform-notices.js';
+import { noticesScript } from './browser-asset.js';
 import { faviconLink } from './brand.js';
 import { backLink, backLinkCss } from './back-link.js';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
@@ -62,7 +64,7 @@ function respond(body:BodyInit|null,status=200,extra:Record<string,string>={},co
 }
 const redirect = (path:string, cookies:string[]=[])=>respond(null,303,{Location:path},cookies);
 function message(text:string,status:number, cookies:string[]=[]):Response{
-  return respond('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Acceso a Pide-Paga</title>'+faviconLink+'<link rel="stylesheet" href="/demo.css"><main><h1>Acceso a Pide-Paga</h1><p>'+text+'</p><p><a href="/">Volver</a></p></main>',status,{'Content-Type':'text/html; charset=utf-8'},cookies);
+  return respond('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Acceso a Pide-Paga</title>'+faviconLink+noticeAssets+'<link rel="stylesheet" href="/demo.css"><main><h1>Acceso a Pide-Paga</h1><p role="alert">'+text+'</p><p><a href="/">Volver</a></p></main>',status,{'Content-Type':'text/html; charset=utf-8'},cookies);
 }
 const denied=()=>message('Esta cuenta no está autorizada para entrar en la tienda.',403,[clearFlow]);
 type Failure = 'return_incomplete' | 'flow_missing' | 'transport_error' | 'client_rejected' |
@@ -110,6 +112,8 @@ export const exchangeGoogle:Exchange=async(code, flow, cfg)=>{
 
 export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), exchange:Exchange=exchangeGoogle):Promise<Response|null>{
   const url=new URL(req.url),path=url.pathname,db=env.DB;
+  if(path==='/avisos.css'&&req.method==='GET')return respond(noticeCss,200,{'Content-Type':'text/css; charset=utf-8'});
+  if(path==='/avisos.js'&&req.method==='GET')return respond(noticesScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
   if(path==='/puntos-entrega.css'&&req.method==='GET')return respond(deliveryCss,200,{'Content-Type':'text/css; charset=utf-8'});
   if(path==='/espacio-dinamico.js'&&req.method==='GET')return respond(workspaceScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
   if(path==='/puntos-entrega.js'&&req.method==='GET')return respond(deliveryScript,200,{'Content-Type':'text/javascript; charset=utf-8'});

@@ -2,46 +2,11 @@ export {};
 const pointPanelHeader = 'X-Pide-Paga-Panel';
 const pointPanelKind = 'delivery-points';
 
-const mountedToasts=new WeakSet<HTMLElement>();
-function dismissToast(toast: HTMLElement | null,after?:()=>void) {
-  if (!toast||mountedToasts.has(toast)) return;
-  mountedToasts.add(toast);
-  const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-  setTimeout(() => {
-    if(!toast.isConnected)return;
-    const dismiss=()=>{if(toast.isConnected){toast.remove();after?.();}};
-    if(reduce.matches){dismiss();return;}
-    toast.classList.add('point-toast-leaving');
-    setTimeout(dismiss,240);
-  }, 2000);
-}
-function dismissPointToast(panel: HTMLElement) {
-  dismissToast(panel.querySelector<HTMLElement>('[data-point-toast]'));
-}
-function mountOrderTrashToast() {
-  const toast=document.querySelector<HTMLElement>('[data-order-trash-toast]');
-  if(!toast)return;
-  const url=new URL(location.href);
-  dismissToast(toast,()=>{
-    if(location.href!==url.href||url.searchParams.get('pedido')!=='borrado')return;
-    url.searchParams.delete('pedido');
-    history.replaceState(history.state,'',url.pathname+url.search+url.hash);
-  });
-}
-
 let mountedPanel: HTMLElement | null = null;
 function mountPoints() {
   const pointPanel = document.querySelector<HTMLElement>('[data-point-panel]');
   if (!pointPanel || pointPanel === mountedPanel) return;
   mountedPanel = pointPanel;
-  // For ordinary form navigation, a refresh should not replay a successful save.
-  if (pointPanel.querySelector('[data-point-toast]')) {
-    const url = new URL(location.href);
-    url.searchParams.delete('creado');
-    history.replaceState(history.state, '', url.pathname + url.search + url.hash);
-    dismissPointToast(pointPanel);
-  }
-
   pointPanel.addEventListener('click', event => {
     if (!(event.target instanceof Element) || event.defaultPrevented || event.ctrlKey ||
       event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
@@ -90,7 +55,6 @@ async function updatePointPanel(panel: HTMLElement, form: HTMLFormElement) {
     const fragment = doc.body.firstElementChild;
     if (!fragment?.matches('[data-point-panel]') || fragment.nextElementSibling) throw new Error('point-panel');
     panel.replaceChildren(...fragment.childNodes);
-    dismissPointToast(panel);
     (panel.querySelector<HTMLElement>('input:not([type=hidden])') ?? panel).focus({preventScroll: true});
   } catch {
     // The server might have applied the change; never replay a POST automatically.
@@ -106,9 +70,8 @@ async function updatePointPanel(panel: HTMLElement, form: HTMLFormElement) {
   }
 }
 
-const mountDeliveryControls=()=>{mountPoints();mountOrderTrashToast();};
-document.addEventListener('pide-paga:workspace-changed',mountDeliveryControls);
-mountDeliveryControls();
+document.addEventListener('pide-paga:workspace-changed',mountPoints);
+mountPoints();
 
 document.addEventListener('click',event=>{
   if(event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||!(event.target instanceof Element))return;
