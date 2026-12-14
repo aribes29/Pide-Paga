@@ -134,18 +134,44 @@ test('realizar pedido guarda líneas y descuenta stock una sola vez; solo la tie
     const statusPath=shop+'/pedidos/estado';
     assert.equal((await request(statusPath,{headers:staff})).status,403);
     assert.equal((await request(statusPath,{headers:first})).status,401);
-    assert.deepEqual(await (await request(statusPath+'?lista=1&desde=1',{headers:merchant})).json(),{count:1});
-    const live=await (await request(statusPath+'?lista=1&desde=0',{headers:merchant})).json();
+    assert.deepEqual(await (await request(statusPath,{headers:merchant})).json(),{count:1,lifetime:1,revision:0});
+    assert.deepEqual(await (await request(statusPath+'?lista=1&version=1:0',{headers:merchant})).json(),{count:1,lifetime:1,revision:0});
+    const live=await (await request(statusPath+'?lista=1&version=0:0',{headers:merchant})).json();
     assert.equal(live.count,1);assert.equal(live.orders[0].id,id);assert.equal(live.next,false);
     assert.match(await (await request(shop+'/pedidos',{headers:merchant})).text(),new RegExp(id));
     raw.prepare("UPDATE store_products SET name='Cambiado', price_cents=700 WHERE id=?").run(a);
     const details=await (await request(shop+'/pedidos/'+id,{headers:merchant})).text();
     assert.match(details,/Fermentado original.*3 × 3,50.*10,50/s);
     assert.doesNotMatch(details,/Cambiado|cliente@gmail/);
+    const row=shop+'/pedidos/'+id,bin=shop+'/productos/papelera';
+    assert.equal((await request(row+'/borrar',{headers:merchant})).status,405);
+    assert.equal((await post(row+'/borrar',{},staff)).status,403);
+    assert.equal((await post('/tiendas/otra/pedidos/'+id+'/borrar',{},otherOwner)).status,404);
+    assert.equal((await post(row+'/borrar',{},merchant,'https://other.invalid')).status,403);
+    assert.equal((await post(row+'/borrar',{},merchant)).status,303);
+    assert.equal((await request(row,{headers:merchant})).status,404);
+    const archived=await (await request(statusPath+'?lista=1',{headers:merchant})).json();
+    assert.deepEqual(archived,{count:0,lifetime:1,revision:1,next:false,orders:[]});
+    assert.match(await (await request(bin,{headers:merchant})).text(),new RegExp(id+'/recuperar'));
+    assert.match(await (await request(base+'?pedido='+id,{headers:first})).text(),/Pedido de prueba.*recibido/);
+    assert.deepEqual(raw.prepare('SELECT stock_units,sale_units FROM store_products WHERE id=?').get(a),stock);
+    assert.equal((await post(row+'/recuperar',{},merchant)).status,303);
+    assert.equal((await post(row+'/recuperar',{},merchant)).status,404);
+    assert.equal((await request(row,{headers:merchant})).status,200);
+    assert.doesNotMatch(await (await request(bin,{headers:merchant})).text(),new RegExp(id+'/recuperar'));
+    assert.deepEqual(await (await request(statusPath,{headers:merchant})).json(),{count:1,lifetime:1,revision:2});
+
     const stale=await (await request(base,{headers:second})).text();
     assert.match(stale,/Retirar del carrito.*Quedan 2.*Realizar pedido/s);
     assert.equal((await post(base+'/productos/'+a+'/quitar',{},second)).status,303);
     assert.match(await (await request(base,{headers:second})).text(),/Tu carrito está vacío/);
+    const product=shop+'/productos/'+a;
+    assert.equal((await post(product+'/eliminar',{confirmar:'1'},merchant)).status,404);
+    assert.equal((await post(product+'/borrar',{},merchant)).status,303);
+    assert.equal((await post(product+'/eliminar',{confirmar:'1'},merchant)).status,303);
+    assert.equal(raw.prepare('SELECT id FROM store_products WHERE id=?').get(a),undefined);
+    assert.match(await (await request(row,{headers:merchant})).text(),/Fermentado original.*3 × 3,50.*10,50/s);
+
   } finally {raw.close();}
 });
 

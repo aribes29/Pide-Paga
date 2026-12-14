@@ -457,13 +457,10 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await page.getByText('MODO TIENDA',{exact:true}).waitFor();
     assert.equal(await page.locator('.client-hero img').count(),2);
     await page.getByRole('button',{name:'Recuperar Fermentado de prueba'}).waitFor();
-    const trashBack=page.getByRole('link',{name:'Volver a productos',exact:true});
-    await checkBackLink(trashBack,'/tiendas/noctiva#catalog-heading');
-    const [trashBackBox,trashListBox]=await Promise.all([trashBack.boundingBox(),page.locator('.trash-list').boundingBox()]);
-    assert.ok(trashBackBox&&trashListBox&&trashBackBox.y>=trashListBox.y+trashListBox.height);
+    assert.equal(await page.getByRole('link',{name:'Volver a productos',exact:true}).count(),0);
     if(capture) await page.screenshot({path:join(capture,'noctiva-papelera.png'),fullPage:true});
-    await trashBack.click();
-    await page.waitForURL(localOrigin+'/tiendas/noctiva#catalog-heading');
+    await page.getByRole('navigation',{name:'Opciones de tienda'}).getByRole('link',{name:'Productos',exact:true}).click();
+    await page.waitForURL(localOrigin+'/tiendas/noctiva');
     await trashLink.click();
     await page.getByRole('button',{name:'Recuperar Fermentado de prueba'}).click();
     await page.getByRole('status').getByText('Producto recuperado.').waitFor();
@@ -857,10 +854,48 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await confirmation.waitFor({state:'hidden'});
     await purgePoint.click();
     await confirmation.getByRole('button',{name:'Eliminar definitivamente',exact:true}).click();
-    await board.getByRole('status').getByText(/Punto eliminado definitivamente/).waitFor();
+    await purgePoint.waitFor({state:'detached'});
+    assert.equal(await board.getByText('Punto eliminado definitivamente.').count(),0);
     assert.equal(await restorePoint.count(),0);
     assert.equal((await preview.goto(localOrigin+openPath)).status(),404);
 
+
+    await t.test('envía un pedido a la papelera y lo recupera',async()=>{
+      await board.goto(localOrigin+'/tiendas/noctiva/pedidos');
+      const list=board.getByRole('region',{name:'Lista de pedidos'});
+      const button=list.getByRole('button',{name:'Enviar pedido '+ref+' a la papelera',exact:true});
+      await button.click();
+      await board.getByRole('status').getByText('Pedido enviado a la papelera.').waitFor();
+      assert.equal(await list.getByRole('link',{name:'Pedido '+ref,exact:true}).count(),0);
+      await board.getByRole('link',{name:'Papelera',exact:true}).click();
+      const bin=board.getByRole('region',{name:'Pedidos borrados'});
+      await bin.getByRole('button',{name:'Recuperar pedido '+ref,exact:true}).click();
+      await bin.getByRole('status').getByText('Pedido recuperado.').waitFor();
+      assert.equal(await bin.getByText('Pedido '+ref,{exact:true}).count(),0);
+      await board.getByRole('link',{name:'Pedidos',exact:true}).click();
+      await list.getByRole('link',{name:'Pedido '+ref,exact:true}).waitFor();
+      await button.waitFor();
+    });
+
+    await t.test('confirma antes de eliminar un producto y solo retira su fila',async()=>{
+      const disposable=crypto.randomUUID();
+      raw.prepare(`INSERT INTO store_products(id,store_slug,name,description,price_cents,created_at,deleted_at)
+        VALUES (?,'noctiva','Producto descartable','Solo pruebas',250,1,1)`).run(disposable);
+      await board.goto(localOrigin+'/tiendas/noctiva/productos/papelera');
+      const cross=board.getByRole('link',{name:'Eliminar definitivamente Producto descartable',exact:true});
+      await cross.click();
+      const confirmation=board.getByRole('dialog',{name:'¿Eliminar el producto definitivamente?'});
+      await confirmation.waitFor();
+      await confirmation.getByRole('button',{name:'Cancelar',exact:true}).click();
+      await confirmation.waitFor({state:'hidden'});
+      assert.equal(raw.prepare('SELECT id FROM store_products WHERE id=?').get(disposable).id,disposable);
+      await cross.click();
+      await confirmation.getByRole('button',{name:'Eliminar definitivamente',exact:true}).click();
+      await cross.waitFor({state:'detached'});
+      assert.equal(raw.prepare('SELECT id FROM store_products WHERE id=?').get(disposable),undefined);
+      assert.equal(await board.getByText('Producto eliminado definitivamente.').count(),0);
+      assert.equal(await board.getByRole('link',{name:'Volver a productos',exact:true}).count(),0);
+    });
 
     await t.test('pega la barra a la cabecera y oculta los títulos duplicados de NOCTIVA',async()=>{
       const shop=await context.newPage();

@@ -38,20 +38,26 @@ export const d1Orders=(db:Database)=>({
         AND s.idle>? AND s.absolute>?)`).bind(slug,id,session,now,now).first<Order>();
   },
   count(scope:Scope) {
-    return db.prepare(`SELECT count(*) AS count FROM customer_orders WHERE store_slug=? AND ${owner}`)
-      .bind(...merchantArgs(scope)).first<{count:number}>();
+    return db.prepare(`SELECT count(*) FILTER(WHERE merchant_trashed_at IS NULL) AS count, count(*) AS lifetime,
+      COALESCE((SELECT revision FROM merchant_order_list_revisions WHERE store_slug=?),0) AS revision FROM customer_orders WHERE store_slug=? AND ${owner}`)
+      .bind(scope.slug,...merchantArgs(scope)).first<{count:number;lifetime:number;revision:number}>();
   },
-  async list(scope:Scope,page:number) {
-    const {results}=await db.prepare(`SELECT ${publicFields} FROM customer_orders WHERE store_slug=? AND ${owner}
+  async list(scope:Scope,page:number,trashed=false) {
+    const {results}=await db.prepare(`SELECT ${publicFields} FROM customer_orders WHERE store_slug=? AND merchant_trashed_at IS ${trashed?'NOT ':''}NULL AND ${owner}
       ORDER BY created_at DESC,id DESC LIMIT 25 OFFSET ?`).bind(...merchantArgs(scope),(page-1)*24).all<Order>();
     return {orders:results.slice(0,24),next:results.length>24};
   },
+  async setTrashed(scope:Scope,id:string,trashed:boolean) {
+    return await db.prepare(`UPDATE customer_orders SET merchant_trashed_at=?
+      WHERE store_slug=? AND id=? AND merchant_trashed_at IS ${trashed?'':'NOT '}NULL AND ${owner} RETURNING id`)
+      .bind(trashed?scope.now:null,scope.slug,id,scope.tokenHash,scope.now,scope.now).first<{id:string}>() !== null;
+  },
   async detail(scope:Scope,id:string) {
-    const order=await db.prepare(`SELECT ${publicFields} FROM customer_orders WHERE store_slug=? AND ${owner} AND id=?`)
+    const order=await db.prepare(`SELECT ${publicFields} FROM customer_orders WHERE store_slug=? AND merchant_trashed_at IS NULL AND ${owner} AND id=?`)
       .bind(...merchantArgs(scope),id).first<Order>();
     if(!order)return null;
     const {results}=await db.prepare(`SELECT l.name,l.unit_cents,l.units,l.extras_label FROM customer_order_lines l JOIN customer_orders ON customer_orders.id=l.order_id
-      WHERE customer_orders.store_slug=? AND ${owner} AND l.order_id=? ORDER BY l.name COLLATE NOCASE,l.product_id,l.variant`)
+      WHERE customer_orders.store_slug=? AND customer_orders.merchant_trashed_at IS NULL AND ${owner} AND l.order_id=? ORDER BY l.name COLLATE NOCASE,l.product_id,l.variant`)
       .bind(...merchantArgs(scope),id).all<Line>();
     return results.length?{...order,lines:results}:null;
   }

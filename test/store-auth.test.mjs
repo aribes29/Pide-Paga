@@ -233,13 +233,15 @@ test('el propietario puede editar, borrar y recuperar sin perder la foto',async(
   assert.doesNotMatch(await (await get(shop)).text(),/Producto editado/);
   const trash=await get(bin);
   assert.equal(trash.headers.get('Referrer-Policy'),'same-origin');
-  assert.match(await trash.text(),/Producto editado.*4,25.*Recuperar.*<\/ul>\s*<section[^>]*>.*?<\/section>\s*<p class="product-back"><a class="back-link" href="\/tiendas\/noctiva#catalog-heading">.*<span>Volver a productos<\/span>/s);
-  assert.match(await (await get(bin+'?pagina=2')).text(), /<nav[^>]*>.*Anterior.*<\/nav>\s*<section[^>]*>.*?<\/section>\s*<p class="product-back">/s);
+  const trashMarkup=await trash.text();
+  assert.match(trashMarkup,/Producto editado.*4,25.*Recuperar/s);
+  assert.doesNotMatch(trashMarkup,/Volver a productos/);
+  assert.match(await (await get(bin+'?pagina=2')).text(), /<nav[^>]*>.*Anterior.*<\/nav>/s);
   assert.equal(raw.prepare('SELECT count(*) n FROM store_products').get().n,1);
   assert.equal((await post(path+'/recuperar')).status,303);
   assert.equal((await post(path+'/recuperar')).status,404);
   assert.match(await (await get(shop)).text(),/Producto editado/);
-  assert.match(await (await get(bin)).text(),/No hay productos borrados en esta página\.<\/p>\s*<section[^>]*>.*?<\/section>\s*<p class="product-back">/s);
+  assert.match(await (await get(bin)).text(),/No hay productos borrados en esta página\./);
   assert.deepEqual(Buffer.from(await (await get(path+'/foto')).arrayBuffer()),photo);
   const editedNoPhoto=productForm({name:'Producto editado',photo:''});
   editedNoPhoto.set('removePhoto','1');
@@ -274,6 +276,19 @@ test('la papelera y las operaciones de gestión requieren permiso de propietario
   assert.equal((await request(path+'/editar',{headers:signed})).status,404);
   assert.equal((await request(path,{headers:staff})).status,404);
   assert.equal(raw.prepare('SELECT count(*) n FROM store_products WHERE deleted_at IS NOT NULL').get().n,1);
+  const purge=(auth,where,fields={confirmar:'1'},from=origin)=>request(where+'/eliminar',{method:'POST',headers:{...auth,Origin:from},body:new URLSearchParams(fields)});
+  assert.equal((await purge(staff,path)).status,403);
+  assert.equal((await purge(other,pathOther)).status,404);
+  assert.equal((await purge(signed,path,{},'https://example.test')).status,403);
+  assert.equal((await purge(signed,path,{})).status,400);
+  const fallback=await request(path+'/eliminar',{headers:signed});
+  assert.equal(fallback.status,200);
+  assert.match(await fallback.text(),/¿Eliminar el producto definitivamente\?/);
+  const purged=await purge(signed,path);
+  assert.equal(purged.status,303);
+  assert.equal(purged.headers.get('Location'),'/tiendas/noctiva/productos/papelera');
+  assert.equal((await post(signed,path+'/recuperar')).status,404);
+  assert.equal(raw.prepare('SELECT count(*) n FROM store_products').get().n,0);
   raw.close();
 });
 

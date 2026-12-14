@@ -3,7 +3,7 @@ import { backLink, backLinkCss } from './back-link.js';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { d1Orders, validOrderId } from './adapters/d1-orders.js';
 import { d1DeliveryPoints } from './adapters/d1-delivery-points.js';
-import { deliveryPath, pointCartPath, pointStorePath } from './delivery-paths.js';
+import { deliveryPath, merchantTrashUrl, pointCartPath, pointStorePath } from './delivery-paths.js';
 import { deliveryCss, merchantPoints } from './delivery-http.js';
 import { liveOrderTools, merchantOrderPage, merchantOrderPath, merchantOrderStatusPath, orderStatus } from './order-view.js';
 import { customerRoute } from './customer-http.js';
@@ -158,7 +158,7 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
     return redirect('/',[cook(sessionCookie,'',0)]);
   }
   const catalog=productPath.exec(path),orderPage=merchantOrderPath.exec(path),orderCheck=merchantOrderStatusPath.exec(path),points=deliveryPath.exec(path);
-  if(req.method!=='GET'&&!catalog&&!points&&!createStorePath&&!adminPath)return respond(null,405,{Allow:'GET'});
+  if(req.method!=='GET'&&!catalog&&!points&&!orderPage?.[3]&&!createStorePath&&!adminPath)return respond(null,405,{Allow:'GET'});
   const cfg=credentials(env,origin+'/auth/google/callback');
   if(path==='/auth/google'||path==='/auth/google/callback'){
     if(!cfg)return message('El inicio de sesión con Google todavía no está activado.',503,[clearFlow]);
@@ -215,7 +215,7 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
   const tokenHash=t ? await hash(t) : undefined;
   const stores=tokenHash ? await sessions.listBySession(tokenHash,now) : null;
   if(!stores) {
-    if(orderCheck||((createStorePath||adminPath)&&req.method!=='GET'))return respond(null,401);
+    if(orderCheck||((createStorePath||adminPath||orderPage)&&req.method!=='GET'))return respond(null,401);
     if(asset||catalog?.[4]==='foto'||points?.[3]==='qr'||points?.[3]==='qr-png') return respond(null,401);
     if((catalog||points)&&req.method!=='GET') return message('Tu sesión de tienda ha caducado. Vuelve a entrar para guardar el producto.',401);
     return redirect('/auth/google',t?[cook(sessionCookie,'',0)]:[]);
@@ -275,14 +275,25 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
   const selected=stores.find(store=>store.slug===(asset?'noctiva':catalog?.[1]??orderPage?.[1]??orderCheck?.[1]??points?.[1]??storeSlug));
   if(!selected||!tokenHash)return respond(null,404);
   if(orderCheck) {
+    if(req.method!=='GET')return respond(null,405,{Allow:'GET'});
     if(selected.accessRole!=='owner')return respond(null,403);
     return respond(JSON.stringify(await orderStatus(req,db,{slug:selected.slug,tokenHash,now})),200,
       {'Content-Type':'application/json; charset=utf-8'});
   }
   if(orderPage) {
     if(selected.accessRole!=='owner')return respond(null,403);
-    const page=await merchantOrderPage(req,db,{slug:selected.slug,tokenHash,now},selected.name,orderPage[2]);
-    return page?respond(page,200,{'Content-Type':'text/html; charset=utf-8'}):respond(null,404);
+    const action=orderPage[3],allowed=action?'POST':'GET';
+    if(req.method!==allowed)return respond(null,405,{Allow:allowed});
+    const scope={slug:selected.slug,tokenHash,now};
+    if(action){
+      const site=req.headers.get('Sec-Fetch-Site');
+      if(req.headers.get('Origin')!==url.origin||(site!==null&&site!=='same-origin'))return respond(null,403);
+      const trashed=action==='borrar';
+      if(!await d1Orders(db).setTrashed(scope,orderPage[2],trashed))return respond(null,404);
+      return redirect(trashed?'/tiendas/'+encodeURIComponent(selected.slug)+'/pedidos?pedido=borrado':merchantTrashUrl(selected.slug)+'?pedido=recuperado');
+    }
+    const page=await merchantOrderPage(req,db,scope,selected.name,orderPage[2]);
+    return page?respond(page,200,{'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin'}):respond(null,404);
   }
   if(points)return merchantPoints(req,db,selected,tokenHash,now,points,respond);
   if(catalog) return productRoute(req,db,selected,tokenHash,now,catalog,respond);
@@ -294,7 +305,7 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
       canManage?d1Orders(db).count({slug:selected.slug,tokenHash,now}):null]);
     const base='/tiendas/'+encodeURIComponent(selected.slug);
     const count=canManage?orders?.count??0:undefined;
-    const tools=count===undefined?'':liveOrderTools(base,count,{settings});
+    const tools=count===undefined?'':liveOrderTools(base,count,{settings,lifetime:orders?.lifetime,revision:orders?.revision});
     const body=settings?`<section class="merchant-settings" aria-label="Ajustes de avisos"><h2>Avisos de pedidos</h2>${tools}</section>`:tools+products;
     return respond(merchantPage(selected.name,selected.name,body,{
       dashboard:true,nav:{slug:selected.slug,active:settings?'settings':'products',canManage,count},

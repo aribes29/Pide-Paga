@@ -1,7 +1,7 @@
 export {};
 
 type LiveOrder={id:string;reference:string;date:string;iso:string;total:string;delivery?:string|null};
-type Update={count:number;next?:boolean;orders?:LiveOrder[]};
+type Update={count:number;lifetime:number;revision:number;next?:boolean;orders?:LiveOrder[]};
 let disposeOrderControls: (()=>void) | undefined;
 let audio: AudioContext | undefined;
 function mountOrders() {
@@ -17,6 +17,7 @@ function mountOrders() {
   const preview=wrapper?.querySelector<HTMLButtonElement>('[data-order-preview]');
   const audioStatus=wrapper?.querySelector<HTMLElement>('[data-audio-status]');
   const list=document.querySelector<HTMLUListElement>('[data-live-order-list]');
+  const trashIcon=document.querySelector<HTMLTemplateElement>('[data-order-trash-icon]');
   const countNode=document.querySelector<HTMLElement>('[data-live-count]');
   const pagination=document.querySelector<HTMLElement>('[data-live-pagination]');
   const nextLink=document.querySelector<HTMLAnchorElement>('[data-live-next]');
@@ -122,7 +123,7 @@ function mountOrders() {
     document.addEventListener('keydown',resumeOnGesture,options);
     preview?.addEventListener('click',()=>{if(audible)play();},options);
 
-    let count=Number(wrapper.dataset.count),timer:number|undefined,inflight=false,stopped=false,delay=5000;
+    let lifetime=Number(wrapper.dataset.lifetime), revision=Number(wrapper.dataset.revision),timer:number|undefined,inflight=false,stopped=false,delay=5000;
     const renderedIds=new Set(Array.from(list?.children??[]).map(el=>(el as HTMLElement).dataset.orderId));
     function refreshOrders(rows:LiveOrder[],next:boolean) {
       if(!list)return;
@@ -144,7 +145,14 @@ function mountOrders() {
             const point=document.createElement('small');point.textContent=row.delivery;
             group.append(document.createElement('br'),point);
           }
-          li.append(group,total);entry=li;
+          const actions=document.createElement('div'),form=document.createElement('form'),button=document.createElement('button');
+          actions.className='order-row-actions';
+          form.className='compact-form order-trash-form';form.action=listUrl+'/'+row.id+'/borrar';form.method='post';
+          button.type='submit';button.className='danger-button point-delete';button.title='Enviar a la papelera';
+          button.setAttribute('aria-label','Enviar pedido '+row.reference+' a la papelera');
+          if(trashIcon)button.append(trashIcon.content.cloneNode(true));else button.textContent='Papelera';
+          form.append(button);actions.append(total,form);
+          li.append(group,actions);entry=li;
         }
         list.insertBefore(entry,anchor);renderedIds.add(row.id);
       }
@@ -160,23 +168,23 @@ function mountOrders() {
       if(inflight||stopped||document.hidden)return;
       inflight=true;
       try {
-        if(list)endpoint.search=new URLSearchParams({lista:'1',desde:String(count)}).toString();
+        if(list)endpoint.search=new URLSearchParams({lista:'1',version:lifetime+':'+revision}).toString();
         const response=await fetch(endpoint.href,{credentials:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(6000)])});
         if([401,403,404].includes(response.status)) {
           stopped=true;notice.textContent='Los avisos se han pausado. Vuelve a entrar a la tienda para reactivarlos.';return;
         }
         if(!response.ok)throw new Error('Order check failed');
         const update=await response.json() as Update;
-        if(!Number.isSafeInteger(update.count)||update.count<0)throw new Error('Invalid count');
+        if(!Number.isSafeInteger(update.count)||update.count<0||!Number.isSafeInteger(update.lifetime)||update.lifetime<update.count||!Number.isSafeInteger(update.revision)||update.revision<0)throw new Error('Invalid count');
         if(list&&Array.isArray(update.orders))refreshOrders(update.orders,update.next===true);
         if(countNode)countNode.textContent=String(update.count);
-        if(!stopped&&update.count>count) {
-          const added=update.count-count;
+        if(!stopped&&update.lifetime>lifetime) {
+          const added=update.lifetime-lifetime;
           notice.textContent=added===1?'Nuevo pedido. ':'Nuevos pedidos: '+added+'. ';
           const link=document.createElement('a');link.href=listUrl;link.textContent='Ver pedidos';notice.append(link);
           if(audible)play();
         }
-        count=update.count;delay=5000;
+        lifetime=update.lifetime;revision=update.revision;delay=5000;
       } catch { delay=15000; }
       finally {inflight=false;if(!stopped&&!document.hidden)timer=window.setTimeout(()=>void check(),delay);}
     };
