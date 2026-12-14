@@ -138,11 +138,12 @@ export function productDetail(name:string,base:string,item:ProductDetail,owner:b
   `,owner);
 }
 
-export function trashPage(name:string,base:string,items:readonly Pick<ProductSummary,'id'|'name'|'price_cents'>[],page:number,hasNext:boolean):string {
+export function trashPage(name:string,base:string,items:readonly Pick<ProductSummary,'id'|'name'|'price_cents'>[],page:number,hasNext:boolean,points:string):string {
   const list=items.map(item=>`<li><div><strong>${escape(item.name)}</strong><span class="trash-price">${eur.format(item.price_cents/100)}</span></div>
     <form class="compact-form" action="${productUrl(base,item.id)}/recuperar" method="post"><button type="submit">Recuperar<span class="sr-only"> ${escape(item.name)}</span></button></form></li>`).join('');
   return productScreen('Papelera',name,base,`<p>Al recuperar un producto, vuelve al catálogo de la tienda.</p>
   ${list?`<ul class="trash-list">${list}</ul>`:'<p>No hay productos borrados en esta página.</p>'}
   ${pagination(base+'/productos/papelera',page,hasNext)}
+  ${points}
   ${backLink(base+'#catalog-heading','Volver a productos')}`);
 }

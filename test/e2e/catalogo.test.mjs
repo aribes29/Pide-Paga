@@ -810,11 +810,33 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await board.goto(localOrigin+'/tiendas/brasa-y-barrio/puntos');
     await board.locator('.merchant-nav').evaluate(nav=>nav.setAttribute('data-e2e-same-document','true'));
     await board.getByRole('button',{name:'Borrar Mesa 07'}).click();
-    await board.getByRole('status').getByText(/Punto borrado/).waitFor();
+    await board.getByRole('status').getByText(/Punto enviado a la papelera/).waitFor();
     assert.equal(await board.locator('.merchant-nav').getAttribute('data-e2e-same-document'),'true');
     assert.equal(new URL(board.url()).search,'');
     assert.equal(await board.getByRole('heading',{name:'Mesa 07',exact:true}).count(),0);
     assert.equal((await preview.goto(localOrigin+fromQR.pathname+fromQR.search)).status(),404);
+    await board.getByRole('link',{name:'Papelera',exact:true}).click();
+    const restorePoint=board.getByRole('button',{name:'Recuperar Mesa 07',exact:true});
+    await restorePoint.click();
+    await board.getByRole('status').getByText(/Punto recuperado/).waitFor();
+    assert.equal(await restorePoint.count(),0);
+    assert.equal((await preview.goto(localOrigin+openPath)).status(),200);
+    await board.getByRole('link',{name:'Puntos de entrega',exact:true}).click();
+    await board.getByRole('button',{name:'Borrar Mesa 07'}).click();
+    await board.getByRole('status').getByText(/Punto enviado a la papelera/).waitFor();
+    await board.getByRole('link',{name:'Papelera',exact:true}).click();
+    const purgePoint=board.getByRole('link',{name:'Eliminar definitivamente Mesa 07',exact:true});
+    await purgePoint.click();
+    const confirmation=board.getByRole('dialog',{name:'¿Eliminar el punto definitivamente?'});
+    await confirmation.waitFor();
+    await confirmation.getByRole('button',{name:'Cancelar',exact:true}).click();
+    await confirmation.waitFor({state:'hidden'});
+    await purgePoint.click();
+    await confirmation.getByRole('button',{name:'Eliminar definitivamente',exact:true}).click();
+    await board.getByRole('status').getByText(/Punto eliminado definitivamente/).waitFor();
+    assert.equal(await restorePoint.count(),0);
+    assert.equal((await preview.goto(localOrigin+openPath)).status(),404);
+
 
     await t.test('agrupa las acciones de tienda en móvil y escritorio',async()=>{
       const desktop=await context.newPage();

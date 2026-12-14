@@ -83,11 +83,35 @@ test('el QR lleva a la mesa tras Google y los pedidos guardan un punto válido d
     assert.equal((await request(landing,{headers:customer.headers})).status,404);
     assert.equal((await request(brasa+'/'+id+'/qr',{headers:merchant})).status,404);
     assert.doesNotMatch(await(await request(brasa,{headers:merchant})).text(),/Mesa A-07/);
+    const trash='/tiendas/brasa-y-barrio/productos/papelera',pointRoute=brasa+'/'+id;
+    const trashHtml=await(await request(trash,{headers:merchant})).text();
+    assert.match(trashHtml,/Puntos de entrega borrados/);
+    assert.ok(trashHtml.includes(pointRoute+'/recuperar')&&trashHtml.includes(pointRoute+'/eliminar'));
+    const restored=await post(request,merchant,pointRoute+'/recuperar',{});
+    assert.equal(restored.headers.get('Location'),trash+'?punto=recuperado');
+    assert.doesNotMatch(await(await request(trash,{headers:merchant})).text(),/Mesa A-07/);
+    assert.equal((await request(landing,{headers:customer.headers})).status,200);
+    assert.equal((await post(request,merchant,pointRoute+'/eliminar',{confirmar:'1'})).status,404);
+    assert.equal((await post(request,merchant,pointRoute+'/borrar',{})).status,303);
     const replacement=await post(request,merchant,brasa,{kind:'table',code:'A-07'});
     assert.equal(replacement.status,303);
     const replacementId=pointMatch.exec(replacement.headers.get('Location'))[1];
     assert.notEqual(replacementId,id);
     assert.equal((await request(landing,{headers:customer.headers})).status,404);
+    const conflict=await post(request,merchant,pointRoute+'/recuperar',{});
+    assert.equal(conflict.headers.get('Location'),trash+'?punto=duplicado');
+    assert.match(await(await request(conflict.headers.get('Location'),{headers:merchant})).text(),/ya hay otro activo/);
+    const confirmation=await request(pointRoute+'/eliminar',{headers:merchant});
+    assert.equal(confirmation.status,200);
+    assert.match(await confirmation.text(),/¿Eliminar el punto definitivamente\?/);
+    assert.equal((await post(request,merchant,pointRoute+'/eliminar',{})).status,400);
+    assert.equal((await post(request,merchant,pointRoute+'/eliminar',{confirmar:'1'})).headers.get('Location'),trash+'?punto=eliminado');
+    assert.equal(raw.prepare('SELECT count(*) n FROM delivery_points WHERE id=?').get(id).n,0);
+    const order=raw.prepare('SELECT delivery_point_id, delivery_point_code FROM customer_orders WHERE id=?').get(tableOrder);
+    assert.equal(order.delivery_point_id,null);
+    assert.equal(order.delivery_point_code,'A-07');
+    assert.equal((await request(landing,{headers:customer.headers})).status,404);
+    assert.equal((await post(request,merchant,pointRoute+'/recuperar',{})).status,404);
     assert.match(await(await request('/tiendas/brasa-y-barrio/pedidos/'+tableOrder,{headers:merchant})).text(),/Mesa A-07/);
   }finally{raw.close();}
 });
@@ -111,6 +135,10 @@ test('solo titulares administran puntos; los códigos se aíslan por tienda y no
     assert.equal((await post(request,merchant,brasa,{kind:'table',code:'centro'})).status,303);
     assert.equal((await request(brasa+'/'+id+'/cartel',{headers:merchant})).status,404);
     assert.equal((await request('/comprar/brasa-y-barrio?punto='+id)).status,404);
+    assert.equal((await post(request,merchant,noctiva+'/'+id+'/borrar',{})).status,303);
+    assert.equal((await post(request,staff,noctiva+'/'+id+'/recuperar',{})).status,403);
+    assert.equal((await post(request,merchant,brasa+'/'+id+'/eliminar',{confirmar:'1'})).status,404);
+    assert.equal((await post(request,merchant,noctiva+'/'+id+'/eliminar',{confirmar:'1'},{Origin:'https://other.invalid'})).status,403);
   }finally{raw.close();}
 });
 

@@ -12,7 +12,7 @@ const assets = new Set([
 export function routeLabel(path: string): string {
   if (routes.has(path)) return path;
   if (assets.has(path)) return 'asset';
-  const pointRoute=/^\/tiendas\/[a-z0-9-]+\/puntos(?:\/[0-9a-f-]+\/(qr|qr-png|cartel|borrar))?$/.exec(path);
+  const pointRoute=/^\/tiendas\/[a-z0-9-]+\/puntos(?:\/[0-9a-f-]+\/(qr|qr-png|cartel|borrar|recuperar|eliminar))?$/.exec(path);
   if(pointRoute)return '/tiendas/:slug/puntos'+(pointRoute[1]?'/:id/'+pointRoute[1]:'');
   if(/^\/comprar\/noctiva\/(portada\.(js|css)|(dia|noche)\.webp)$/.test(path))return 'asset';
   if(/^\/comprar\/[a-z0-9-]+\/realizar-pedido$/.test(path))return '/comprar/:slug/realizar-pedido';
