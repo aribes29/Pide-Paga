@@ -35,13 +35,24 @@ async function checkUnifiedHeader(page, desktop, role) {
     assert.ok(label.x+label.width<name.x&&name.x+name.width<subtitle.x);
     assert.ok([cy(label),cy(subtitle),cy(brand),cy(mode),cy(theme)].every(mid=>Math.abs(mid-cy(name))<3));
     assert.ok(brand.x+brand.width<label.x&&subtitle.x+subtitle.width<mode.x);
+    for(const [variant,top,bottom] of [['night',546,785],['day',405,629]]){
+      const inFrame=await masthead.locator('img.'+variant).evaluate(async (img,[top,bottom])=>{
+        await img.decode();
+        const scale=Math.max(img.clientWidth/img.naturalWidth,img.clientHeight/img.naturalHeight);
+        const position=parseFloat(getComputedStyle(img).objectPosition.split(' ')[1])/100;
+        const offset=(img.clientHeight-img.naturalHeight*scale)*position;
+        return top*scale+offset>=0&&bottom*scale+offset<=img.clientHeight;
+      },[top,bottom]);
+      assert.ok(inFrame,'El rostro debe quedar dentro del encuadre: '+variant);
+    }
   } else {
     assert.ok(brand.y>=hero.y&&theme.y>=hero.y&&theme.y+theme.height<label.y&&label.y<name.y);
+    assert.equal(await masthead.locator('img.night').evaluate(img=>getComputedStyle(img).objectPosition),'68% 52%');
   }
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 }
 
-test('conserva los datos tras rechazar una foto y guarda una foto grande reducida en móvil', {timeout:60000}, async t=>{
+test('conserva los datos tras rechazar una foto y guarda una foto grande reducida en móvil', {timeout:90000}, async t=>{
   const {request,raw,env}=setup();
   env.STORE_CREATOR_EMAIL=owner;
   const start=await request('/auth/google');
@@ -821,6 +832,11 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
             const night=await cover.boundingBox();
             assert.ok(night && night.height<=164,'NOCTIVA: cabecera compacta de tienda en escritorio');
             await desktop.getByRole('button',{name:'Modo claro'}).click();
+            if(headerCapture) {
+              await desktop.locator('img.hero.day').evaluate(img=>img.decode());
+              await desktop.waitForFunction(()=>getComputedStyle(document.querySelector('img.hero.day')).opacity==='1');
+              await desktop.screenshot({path:join(headerCapture,'noctiva-tienda-dia-escritorio.png')});
+            }
             const day=await cover.boundingBox();
             assert.ok(day && day.height===night.height,'NOCTIVA: la cabecera conserva su tamaño de día y noche');
             await desktop.getByRole('button',{name:'Modo oscuro'}).click();
