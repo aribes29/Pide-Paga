@@ -269,7 +269,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     const options=nav.getByRole('link');
     const orderCount=nav.getByRole('link',{name:'Pedidos',exact:true});
     const settings=nav.getByRole('link',{name:'Ajustes',exact:true});
-    assert.equal(await options.count(),6);
+    assert.equal(await options.count(),7);
     assert.equal(await nav.getByRole('link',{name:'Productos',exact:true}).getAttribute('aria-current'),'page');
     assert.equal(await orderCount.locator('[data-live-count]').innerText(),'0');
     assert.equal(await page.locator('[data-order-sound],[data-order-volume]').count(),0);
@@ -339,16 +339,15 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await page.getByRole('button',{name:'Modo oscuro'}).click();
     const nameBox=await card.locator('strong').boundingBox(), priceBox=await price.boundingBox();
     assert.ok(priceBox && nameBox && priceBox.y>=nameBox.y+nameBox.height);
-    const trashLink=page.getByRole('link',{name:'Papelera'});
-    const trashBox=await trashLink.boundingBox();
+    const trashLink=nav.getByRole('link',{name:'Papelera',exact:true});
+    await trashLink.waitFor();
+    assert.equal(await page.getByRole('contentinfo').getByRole('link',{name:'Papelera'}).count(),0);
     const logout=page.getByRole('button',{name:'Cerrar sesión de tienda'});
     const logoutBox=await logout.boundingBox();
-    assert.ok(trashBox && trashBox.x>200 && trashBox.y>740);
     const returnBox=await page.getByRole('link',{name:'Volver a Mis tiendas',exact:true}).boundingBox();
-    assert.ok(logoutBox && returnBox && returnBox.x<24 && returnBox.x+returnBox.width<logoutBox.x && logoutBox.x+logoutBox.width<trashBox.x);
+    assert.ok(logoutBox && returnBox && returnBox.x<24 && returnBox.x+returnBox.width<logoutBox.x);
     assert.ok(Math.abs((returnBox.y+returnBox.height/2)-(logoutBox.y+logoutBox.height/2))<1);
     await page.locator('.client-top').evaluate(el=>el.setAttribute('data-e2e-same-document','true'));
-    assert.ok(Math.abs((trashBox.y+trashBox.height/2)-(logoutBox.y+logoutBox.height/2))<1);
     const catalog=page.getByRole('region',{name:'Productos'});
     assert.equal(await page.getByRole('region',{name:'Inventario',exact:true}).count(),0);
     const inventoryRow=catalog.getByRole('form',{name:'Existencias de Fermentado de prueba',exact:true});
@@ -481,10 +480,14 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await page.getByRole('status').getByText('Producto enviado a la papelera.').waitFor();
     assert.equal(await card.count(),0);
     await trashLink.click();
-    await page.getByRole('heading',{name:'Papelera'}).waitFor();
+    const trashHeading=page.getByRole('heading',{name:'Papelera',exact:true});
+    await trashHeading.waitFor();
+    assert.equal(await trashHeading.evaluate(el=>getComputedStyle(el).clipPath),'inset(50%)');
+    assert.equal(await trashLink.getAttribute('aria-current'),'page');
+    assert.equal(await page.getByText('Al recuperar un producto, vuelve al catálogo de la tienda.',{exact:true}).count(),0);
     await page.getByText('MODO TIENDA',{exact:true}).waitFor();
     assert.equal(await page.locator('.client-hero img').count(),2);
-    await page.getByRole('button',{name:'Recuperar Fermentado de prueba'}).waitFor();
+    await page.getByRole('region',{name:'Productos borrados'}).getByRole('button',{name:'Recuperar Fermentado de prueba'}).waitFor();
     assert.equal(await page.getByRole('link',{name:'Volver a productos',exact:true}).count(),0);
     if(capture) await page.screenshot({path:join(capture,'noctiva-papelera.png'),fullPage:true});
     await page.getByRole('navigation',{name:'Opciones de tienda'}).getByRole('link',{name:'Productos',exact:true}).click();
@@ -770,7 +773,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await board.getByRole('link',{name:'Puntos de entrega',exact:true}).click();
     await board.getByRole('heading',{name:'Mesas registradas'}).waitFor();
     await board.getByRole('contentinfo').getByRole('link',{name:'Volver a Mis tiendas'}).waitFor();
-    await board.getByRole('contentinfo').getByRole('link',{name:'Papelera'}).waitFor();
+    await board.getByRole('navigation',{name:'Opciones de tienda'}).getByRole('link',{name:'Papelera'}).waitFor();
     assert.equal(await board.getByRole('link',{name:'Puntos de entrega',exact:true}).getAttribute('aria-current'),'page');
     assert.equal(await board.getByRole('button',{name:'Guardar y generar QR'}).count(),0);
     await checkMerchantTabBackLinks(board);
@@ -920,6 +923,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       await cross.click();
       await confirmation.getByRole('button',{name:'Eliminar definitivamente',exact:true}).click();
       await cross.waitFor({state:'detached'});
+      await board.getByRole('region',{name:'Productos borrados'}).getByText('No hay productos borrados.',{exact:true}).waitFor();
       assert.equal(raw.prepare('SELECT id FROM store_products WHERE id=?').get(disposable),undefined);
       assert.equal(await board.getByText('Producto eliminado definitivamente.').count(),0);
       assert.equal(await board.getByRole('link',{name:'Volver a productos',exact:true}).count(),0);
@@ -991,7 +995,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
           await desktop.goto(localOrigin+'/tiendas/'+slug);
           const shortcuts=desktop.locator('.merchant-nav-link');
           await shortcuts.first().waitFor();
-          assert.equal(await shortcuts.count(),6,label);
+          assert.equal(await shortcuts.count(),7,label);
           if(slug==='noctiva'){
             await checkUnifiedHeader(desktop,true,'TIENDA');
             for(const width of [1024,1920]){

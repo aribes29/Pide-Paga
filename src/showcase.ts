@@ -22,15 +22,15 @@ function merchantBrandedPage(brasa:boolean,title:string,body:string,{dashboard=f
   <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="${themeCss}">${themeScript}${merchantAssets}</head>
   <body class="commerce-ui ${brasa?'brasa-ui':'noctiva-ui'} merchant-ui${lead?' merchant-home':''}${nav?' merchant-workspace':''}"><a class="client-skip" href="#merchant-main">Saltar al contenido</a>
   ${commerceHeader('tienda','/mis-tiendas',!brasa,cover)}<main class="client-shell has-shop-actions" id="merchant-main" data-workspace="${scope}" tabindex="-1">
-  ${merchantNav(nav)}${dashboard?'':`<h2 class="merchant-title${quietHeading?' sr-only':''}">${escape(title)}</h2>`}${body}</main>${shopActions(scope,nav.canManage)}</body></html>`;
+  ${merchantNav(nav)}${dashboard?'':`<h2 class="merchant-title${quietHeading?' sr-only':''}">${escape(title)}</h2>`}${body}</main>${shopActions()}</body></html>`;
 }
 export function merchantPage(name:string,title:string,body:string,options:Options):string {
-  const {slug,canManage}=options.nav;
+  const {slug}=options.nav;
   if(slug==='noctiva'||slug===brasaSlug)return merchantBrandedPage(slug===brasaSlug,title,body,options);
   const scope='/tiendas/'+encodeURIComponent(slug);
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · Pide-Paga</title>${faviconLink}<link rel="stylesheet" href="/comercio-productos.css">${merchantAssets}</head>
   <body class="merchant-workspace"><main class="has-shop-actions" data-workspace="${scope}" tabindex="-1"><header><h1>${escape(name)}</h1></header>
-  ${merchantNav(options.nav)}${options.dashboard?'':`<h2>${escape(title)}</h2>`}${body}</main>${shopActions(scope,canManage)}</body></html>`;
+  ${merchantNav(options.nav)}${options.dashboard?'':`<h2${options.quietHeading?' class="sr-only"':''}>${escape(title)}</h2>`}${body}</main>${shopActions()}</body></html>`;
 }
 
 export const merchantCss=`
@@ -90,7 +90,7 @@ html.noctiva-day:has(.merchant-ui){color-scheme:only light}
 .merchant-ui .edit-photo{width:8rem;margin-block:0;max-height:6rem}
 .merchant-ui .shop-actions{inset:auto 0 0;gap:8px;pointer-events:auto;background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -4px 22px #0002;
  padding:8px max(14px,calc((100vw - 1088px)/2)) calc(8px + env(safe-area-inset-bottom))}
-.merchant-ui .shop-actions .shop-return,.merchant-ui .shop-actions .shop-trash,.merchant-ui .shop-actions .shop-logout button{
+.merchant-ui .shop-actions .shop-return,.merchant-ui .shop-actions .shop-logout button{
  min-height:44px;background:var(--soft);color:var(--ink)!important;border:1px solid var(--line);box-shadow:none;border-radius:12px
 }
 .merchant-ui main.has-shop-actions{padding-bottom:calc(6rem + env(safe-area-inset-bottom))!important}

@@ -181,7 +181,7 @@ export async function merchantPoints(req:Request,db:Database,shop:Merchant,token
       }
       if(!post){
         const body=trashConfirmPage(requestUrl.pathname,trash,pointPurgeWarning(labelPoint(p)));
-        return reply(merchantPage(shop.name,pointPurgeTitle,body,{nav:{slug:shop.slug,active:'products',canManage:true}}),200,panelHeaders);
+        return reply(merchantPage(shop.name,pointPurgeTitle,body,{nav:{slug:shop.slug,active:'trash',canManage:true}}),200,panelHeaders);
       }
       const invalid=await readTrashConfirmation(req);
       if(invalid)return reply(null,invalid);
