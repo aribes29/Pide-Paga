@@ -25,7 +25,7 @@ const draft=(item:ProductDetail):ProductFields=>({
 });
 const productScreen=(title:string,name:string,base:string,body:string,canManage=true,active:MerchantSection='products')=>{
   const slug=decodeURIComponent(base.split('/').at(-1)!);
-  return merchantPage(name,title,body,{quietHeading:title==='Papelera'||active==='new-product'&&slug==='noctiva',nav:{slug,active,canManage}});
+  return merchantPage(name,title,body,{quietHeading:(active==='trash'&&title==='Papelera')||(active==='new-product'&&slug==='noctiva'),nav:{slug,active,canManage}});
 };
 export function productsPage(name:string, base:string, feedback?:FormError, item?:ProductDetail):string {
   const fields=feedback?.fields??(item?draft(item):undefined);
