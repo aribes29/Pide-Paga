@@ -19,8 +19,8 @@ import { platformAdminPage, createStoreForm, storeList } from './store-list.js';
 import { d1StoreCreators } from './adapters/d1-store-creators.js';
 import { newStore } from './application/create-store.js';
 import { catalogForShop, productPath, productRoute } from './product-http.js';
-import { productScript, orderScript, customerScript, deliveryScript } from './browser-asset.js';
-import { catalogCss, productCss, shopActions } from './product-view.js';
+import { productScript, orderScript, customerScript, deliveryScript, workspaceScript } from './browser-asset.js';
+import { catalogCss, productCss } from './product-view.js';
 
 type Credentials = { id: string; secret: string; owner?: string; returnUri: string };
 export type StoreEnv = { DB: Database; APP_ORIGIN?: string; GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string; NOCTIVA_OWNER_EMAIL?: string; STORE_CREATOR_EMAIL?: string };
@@ -111,6 +111,7 @@ export const exchangeGoogle:Exchange=async(code, flow, cfg)=>{
 export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), exchange:Exchange=exchangeGoogle):Promise<Response|null>{
   const url=new URL(req.url),path=url.pathname,db=env.DB;
   if(path==='/puntos-entrega.css'&&req.method==='GET')return respond(deliveryCss,200,{'Content-Type':'text/css; charset=utf-8'});
+  if(path==='/espacio-dinamico.js'&&req.method==='GET')return respond(workspaceScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
   if(path==='/puntos-entrega.js'&&req.method==='GET')return respond(deliveryScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
   if(path==='/comercio-productos.js' && req.method==='GET')return respond(productScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
   if(path==='/pedidos-en-directo.js' && req.method==='GET')return respond(orderScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
@@ -295,8 +296,8 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
     const count=canManage?orders?.count??0:undefined;
     const tools=count===undefined?'':liveOrderTools(base,count,{settings});
     const body=settings?`<section class="merchant-settings" aria-label="Ajustes de avisos"><h2>Avisos de pedidos</h2>${tools}</section>`:tools+products;
-    return respond(merchantPage(selected.name,selected.name,body+backLink('/mis-tiendas','Volver a Mis tiendas'),{
-      dashboard:true,actions:shopActions(base,canManage),nav:{slug:selected.slug,active:settings?'settings':'products',canManage,count},
+    return respond(merchantPage(selected.name,selected.name,body,{
+      dashboard:true,nav:{slug:selected.slug,active:settings?'settings':'products',canManage,count},
     }),200,{'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin'});
   }
   if(asset==='css')return respond(customerCss+merchantCss,200,{'Content-Type':'text/css; charset=utf-8'});

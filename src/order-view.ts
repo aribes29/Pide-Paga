@@ -31,7 +31,7 @@ export function liveOrderTools(base:string,count:number,{refreshList=false,setti
     <div class="order-inline-volume" id="order-inline-volume" data-inline-volume hidden><label class="sr-only" for="order-volume">Volumen de avisos</label><input id="order-volume" data-order-volume type="range" min="0" max="100" step="5" value="75"></div>
   </div>`:'';
   return `<aside class="orders-live${settings?' orders-live-compact':''}${settings?'':' orders-live-passive'}" data-live-orders="${base}/pedidos/estado" data-count="${count}" data-list="${refreshList?'1':'0'}" hidden${settings?' aria-label="Avisos de pedidos"':''}>
-    ${controls+notice}</aside><script type="module" src="/pedidos-en-directo.js"></script>`;
+    ${controls+notice}</aside>`;
 }
 
 const meta=(o:Order)=>`<time datetime="${new Date(o.created_at).toISOString()}">${date.format(o.created_at)}</time>`;

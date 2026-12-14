@@ -140,4 +140,40 @@ body.commerce-ui:has(.client-cart:modal){overflow:hidden}
   .customer-ui .client-detail-info>.notice{margin:0}
   .customer-ui .client-shell:has(>.client-detail)>.product-back{margin-top:.7rem}
 }
+
+/* One storefront header: controls overlay the artwork, without a second bar. */
+.commerce-ui .commerce-masthead{position:relative;isolation:isolate;border:0;background:transparent}
+.commerce-ui .commerce-masthead .client-hero{margin:0;border-radius:0;min-height:180px;padding:60px var(--gap) 16px}
+.commerce-ui .commerce-masthead .client-top-inner{position:absolute;z-index:2;inset:0 0 auto;min-height:0;width:100%;padding:6px clamp(14px,2.4vw,36px);gap:8px;pointer-events:none}
+.commerce-ui .commerce-masthead :is(.client-brand,.client-tag,#theme){pointer-events:auto;color:#fff8fc;background:#24192cd9;border:1px solid #ffffff47}
+.commerce-ui .commerce-masthead .client-brand{padding:0 .55rem;border-radius:12px;font-size:clamp(.94rem,1.8vw,1.16rem)}
+.commerce-ui .commerce-masthead .brand-accent{color:#f3c7ff}
+.commerce-ui .commerce-masthead .client-tag{padding:.32rem .45rem;border-radius:8px;white-space:nowrap;line-height:1.1}
+.commerce-ui .commerce-masthead #theme{flex:none}
+.commerce-ui.light .commerce-masthead :is(.client-brand,.client-tag,#theme){color:#30243c;background:#fff8eff0;border-color:#80536d50}
+.commerce-ui.light .commerce-masthead .brand-accent{color:#684279}
+.commerce-ui .commerce-masthead .client-hero>.store-identity{max-width:100%;min-width:0}
+.commerce-ui .commerce-masthead .store-subtitle{margin:.28rem 0 0;font-size:clamp(.78rem,1.6vw,1rem);line-height:1.35}
+.commerce-ui .commerce-masthead .client-shop-name{margin:.18em 0;line-height:1.05;font-size:clamp(2rem,4vw,3rem)}
+.commerce-ui .commerce-masthead .client-hero-art .hero{object-position:72% 54%}
+.commerce-ui .commerce-masthead .client-hero-art::after{background:linear-gradient(90deg,#3a2543 0%,#3a2543e0 28%,#3a25436b 66%,transparent)}
+.commerce-ui.light .commerce-masthead .client-hero-art::after{background:linear-gradient(90deg,#fff3e4 0%,#fff3e4f0 28%,#fff3e491 66%,transparent)}
+.commerce-ui.brasa-ui .commerce-masthead .client-hero-art::after{background:linear-gradient(90deg,#19362a 0%,transparent 55%)}
+.commerce-ui .commerce-masthead .client-hero.compact-hero{min-height:152px}
+@media(min-width:992px){
+  .commerce-ui .commerce-masthead .client-hero-art .hero{object-position:72% 39%}
+  .commerce-ui .commerce-masthead .client-top-inner{inset:0;align-items:center}
+  .commerce-ui .commerce-masthead .client-hero{min-height:118px;padding:12px clamp(172px,14vw,196px);justify-content:center;text-align:center}
+  .commerce-ui .commerce-masthead .client-hero.compact-hero{min-height:100px;padding-block:10px}
+  .commerce-ui .commerce-masthead .client-hero>.store-identity{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;column-gap:clamp(12px,1.6vw,26px);row-gap:5px}
+  .commerce-ui .commerce-masthead .store-identity :is(.client-eyebrow,.client-shop-name,.store-subtitle){margin:0}
+  .commerce-ui .commerce-masthead .client-shop-name{font-size:clamp(2rem,3.8vw,3.3rem)}
+  .commerce-ui .commerce-masthead .store-subtitle{font-size:clamp(.8rem,1.35vw,1.06rem)}
+}
+@media(max-width:991px){
+  .commerce-ui .commerce-masthead .client-hero-art{inset-inline-start:13%}
+  .commerce-ui .commerce-masthead .client-hero-art .hero{object-position:68% 52%}
+  .commerce-ui .commerce-masthead .client-hero-art::after{background:linear-gradient(90deg,#3a2543 0%,#3a2543b0 38%,#3a254326 82%,transparent)}
+  .commerce-ui.light .commerce-masthead .client-hero-art::after{background:linear-gradient(90deg,#fff3e4 0%,#fff3e4db 38%,#fff3e444 82%,transparent)}
+}
 `.trim();

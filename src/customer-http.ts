@@ -35,16 +35,16 @@ const shopPath=/^\/comprar\/([a-z0-9]+(?:-[a-z0-9]+)*)$/;
 const logout='<form class="compact-form" action="/cliente/salir" method="post"><button type="submit">Cerrar sesión de cliente</button></form>';
 type ScreenOptions={store?:CustomerStore; hero?:boolean; dock?:string};
 const cover=(store:CustomerStore,main:boolean)=>store.slug==='noctiva'
-  ?commerceCover(store.name,'TIENDA · REUS',main,'/comprar/noctiva',main?'Yocool · Fermentos lácteos artesanos':undefined)
+  ?commerceCover(store.name,'TIENDA · REUS',main,'/comprar/noctiva','Yocool · Fermentos lácteos artesanos')
   :store.slug===brasaSlug?commerceCover(store.name,'RESTAURANTE DE PRUEBA',main,undefined,main?'Elige, personaliza y pide sin salir de la carta.':undefined,'brasa')
     :commerceCover(store.name,'TIENDA · PIDE-PAGA',main);
 const screen=(title:string,body:string,{store,hero=false,dock=''}:ScreenOptions={})=>{
   const branded=store?.slug==='noctiva';
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>${faviconLink}
-  <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="/carta-cliente.css"><script type="module" src="/carta-cliente.js"></script>${branded?'<script type="module" src="/comprar/noctiva/portada.js"></script>':''}</head>
+  <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="/carta-cliente.css"><script type="module" src="/carta-cliente.js"></script>${store?'<script type="module" src="/espacio-dinamico.js"></script>':''}${branded?'<script type="module" src="/comprar/noctiva/portada.js"></script>':''}</head>
   <body class="customer-ui commerce-ui${branded?' customer-noctiva noctiva-ui':store?.slug===brasaSlug?' brasa-ui':''}"><a class="client-skip" href="#client-main">Saltar al contenido</a>
-  ${commerceHeader('cliente','/comprar',branded)}
-  <main class="client-shell" id="client-main" tabindex="-1">${store?cover(store,hero):''}${!store?`<h1>${escape(title)}</h1>`:''}${body}</main>${dock}</body></html>`;
+  ${commerceHeader('cliente','/comprar',branded,store?cover(store,hero):'')}
+  <main class="client-shell" id="client-main" ${store?`data-workspace="${storeUrl(store.slug)}"`:''} tabindex="-1">${!store?`<h1>${escape(title)}</h1>`:''}${body}</main>${dock}</body></html>`;
 };
 function listStores(stores:CustomerStore[]) {
   return screen('Tiendas',stores.length?`<ul class="customer-stores">${stores.map(s=>`<li><a class="action-link" href="${storeUrl(s.slug)}">${escape(s.name)}</a></li>`).join('')}</ul><div class="client-utility">${logout}</div>`:'<p>Aún no hay tiendas disponibles.</p><div class="client-utility">'+logout+'</div>');

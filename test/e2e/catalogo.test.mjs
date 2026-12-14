@@ -21,6 +21,26 @@ async function checkBackLink(link,href) {
   assert.equal(await link.evaluate(a=>getComputedStyle(a).borderTopLeftRadius),'12px');
 }
 
+async function checkUnifiedHeader(page, desktop, role) {
+  const masthead=page.locator('header.commerce-masthead');
+  assert.equal(await masthead.count(),1);
+  const items=['.client-brand','.client-tag','#theme','.client-hero','.store-identity .client-eyebrow','.client-shop-name','.store-subtitle'];
+  const [brand,mode,theme,hero,label,name,subtitle]=await Promise.all(items.map(selector=>masthead.locator(selector).boundingBox()));
+  assert.ok(brand&&mode&&theme&&hero&&label&&name&&subtitle);
+  assert.equal(await masthead.locator('.client-tag').innerText(),'MODO '+role);
+  assert.ok(brand.x>=hero.x&&theme.x+theme.width<=hero.x+hero.width&&theme.width>=44&&theme.height>=44);
+  assert.ok(mode.x>brand.x+brand.width&&theme.x>mode.x+mode.width);
+  const cy=box=>box.y+box.height/2;
+  if(desktop) {
+    assert.ok(label.x+label.width<name.x&&name.x+name.width<subtitle.x);
+    assert.ok([cy(label),cy(subtitle),cy(brand),cy(mode),cy(theme)].every(mid=>Math.abs(mid-cy(name))<3));
+    assert.ok(brand.x+brand.width<label.x&&subtitle.x+subtitle.width<mode.x);
+  } else {
+    assert.ok(brand.y>=hero.y&&theme.y>=hero.y&&theme.y+theme.height<label.y&&label.y<name.y);
+  }
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+}
+
 test('conserva los datos tras rechazar una foto y guarda una foto grande reducida en móvil', {timeout:60000}, async t=>{
   const {request,raw,env}=setup();
   env.STORE_CREATOR_EMAIL=owner;
@@ -119,6 +139,8 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.equal(await page.getByLabel('Unidad de la cantidad').inputValue(),'g');
     assert.equal(await page.getByLabel('Precio (€)').inputValue(),'3,50');
     const capture=process.env.CATALOG_CAPTURE_DIR;
+    const headerCapture=process.env.HEADER_CAPTURE_DIR;
+    if(headerCapture)await mkdir(headerCapture,{recursive:true});
     if(capture) {
       await mkdir(capture,{recursive:true});
       await page.screenshot({path:join(capture,'noctiva-foto-rechazada-datos-conservados.png'),fullPage:true});
@@ -193,6 +215,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     }
     await page.setViewportSize({width:390,height:844});
     await settings.click();
+    await page.locator('.merchant-settings').waitFor();
     assert.equal(await settings.getAttribute('aria-current'),'page');
     assert.equal(await page.locator('.catalog-grid').count(),0);
     const avisos=page.locator('.merchant-settings [data-bell-state]');
@@ -254,7 +277,10 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     const logout=page.getByRole('button',{name:'Cerrar sesión de tienda'});
     const logoutBox=await logout.boundingBox();
     assert.ok(trashBox && trashBox.x>200 && trashBox.y>740);
-    assert.ok(logoutBox && logoutBox.x<24 && logoutBox.x+logoutBox.width<trashBox.x);
+    const returnBox=await page.getByRole('link',{name:'Volver a Mis tiendas',exact:true}).boundingBox();
+    assert.ok(logoutBox && returnBox && returnBox.x<24 && returnBox.x+returnBox.width<logoutBox.x && logoutBox.x+logoutBox.width<trashBox.x);
+    assert.ok(Math.abs((returnBox.y+returnBox.height/2)-(logoutBox.y+logoutBox.height/2))<1);
+    await page.locator('.client-top').evaluate(el=>el.setAttribute('data-e2e-same-document','true'));
     assert.ok(Math.abs((trashBox.y+trashBox.height/2)-(logoutBox.y+logoutBox.height/2))<1);
     const catalog=page.getByRole('region',{name:'Productos'});
     assert.equal(await page.getByRole('region',{name:'Inventario',exact:true}).count(),0);
@@ -265,6 +291,8 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     const stockBox=await cardStock.boundingBox(), saleBox=await cardSale.boundingBox();
     assert.ok(stockBox && saleBox && stockBox.y>nameBox.y && saleBox.y>stockBox.y && priceBox.y>saleBox.y);
     assert.ok(Math.abs(stockBox.x-saleBox.x)<1 && Math.abs(stockBox.x-priceBox.x)<1);
+    const untouchedPrice=second.locator('..').getByLabel('Precio (€)',{exact:true});
+    await untouchedPrice.fill('4,40');
     await price.fill('4,25');
     await cardStock.fill('2');
     await cardSale.fill('1');
@@ -273,6 +301,8 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.equal(await cardStock.inputValue(),'2');
     assert.equal(await cardSale.inputValue(),'1');
     assert.equal(await price.inputValue(),'4,25');
+    assert.equal(await untouchedPrice.inputValue(),'4,40');
+    assert.equal(await page.locator('.client-top').getAttribute('data-e2e-same-document'),'true');
     await price.fill('3,50');
     await cardStock.fill('0');
     await cardSale.fill('0');
@@ -288,6 +318,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.equal(new URL(page.url()).pathname,'/tiendas/noctiva');
     assert.equal(await price.inputValue(),'3,75');
     await card.click();
+    await page.locator('.product-photo').waitFor();
     assert.equal(await page.locator('.product-photo').count(),1);
     const units=page.getByRole('spinbutton',{name:'Cantidad',exact:true});
     const add=page.getByRole('button',{name:'Añadir stock'});
@@ -401,6 +432,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.equal(await card.locator('img').count(),1);
     assert.equal(raw.prepare('SELECT count(*) n FROM store_products WHERE deleted_at IS NOT NULL').get().n,0);
     assert.equal(await cardStock.inputValue(),'5');
+    assert.equal(await page.locator('.client-top').getAttribute('data-e2e-same-document'),'true');
     await logout.click();
     await page.waitForURL(localOrigin+'/');
     assert.equal(raw.prepare('SELECT count(*) n FROM merchant_account_sessions').get().n,0);
@@ -427,6 +459,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
     const heroBox=await page.locator('.client-hero').boundingBox();
     assert.ok(heroBox && heroBox.height<page.viewportSize().height/2);
+    await checkUnifiedHeader(page,false,'CLIENTE');
     await checkBackLink(page.getByRole('link',{name:'Volver a tiendas',exact:true}),'/comprar');
     const nightImage=page.locator('img.hero.night'),dayImage=page.locator('img.hero.day');
     await nightImage.evaluate(img=>img.decode());
@@ -454,6 +487,8 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await page.setViewportSize({width:1366,height:768});
     await page.evaluate(()=>window.scrollTo(0,0));
     const desktopPhoto=await detailPhoto.boundingBox(),desktopFacts=await detailFacts.boundingBox();
+    await checkUnifiedHeader(page,true,'CLIENTE');
+    if(headerCapture)await page.screenshot({path:join(headerCapture,'noctiva-cliente-escritorio.png')});
     const desktopCover=await page.locator('.client-hero').boundingBox();
     const desktopAction=await page.getByRole('button',{name:'Añadir al carrito'}).boundingBox();
     assert.ok(desktopPhoto && desktopFacts && desktopFacts.x>=desktopPhoto.x+desktopPhoto.width && desktopPhoto.height<=246);
@@ -491,9 +526,11 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     const perform=cart.getByRole('button',{name:'Realizar pedido'});
     assert.equal(await perform.isEnabled(),true);
     if(capture) await page.screenshot({path:join(capture,'noctiva-cliente-carrito.png'),fullPage:true});
+    await page.locator('.client-top').evaluate(el=>el.setAttribute('data-e2e-same-document','true'));
     await perform.click();
     const receipt=cart.getByRole('status').filter({hasText:/Pedido de prueba .* recibido. No se ha realizado ningún cobro/});
     await receipt.waitFor();
+    assert.equal(await page.locator('.client-top').getAttribute('data-e2e-same-document'),'true');
     await page.waitForFunction(()=>document.activeElement?.hasAttribute('data-order-receipt')===true);
     assert.equal(await perform.isDisabled(),true);
     const placed=raw.prepare('SELECT id,total_cents FROM customer_orders').get();
@@ -553,6 +590,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.equal(await slashVisible(),false);
     if(capture)await page.screenshot({path:join(capture,'noctiva-campana-activa.png')});
     await page.getByRole('link',{name:'Pedidos',exact:true}).click();
+    await page.getByRole('heading',{name:'Pedidos de NOCTIVA'}).waitFor();
     assert.equal(await page.locator('[data-order-volume],[data-order-sound],.orders-live summary').count(),0);
     const merchantTheme=page.locator('#theme');
     await page.locator('img.hero.night').evaluate(img=>img.decode());
@@ -582,6 +620,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await page.getByRole('heading',{name:'Pedido '+ref,exact:true}).click();
     await page.evaluate(()=>{document.documentElement.dataset.keptPage='detail';});
     const displayed=page.url();
+    const notesBeforeOrder=await page.evaluate(()=>window.fixtureChimeNotes);
     const otherCustomerStart=await request('/auth/google?modo=cliente');
     const nextCustomerState=new URL(otherCustomerStart.headers.get('Location')).searchParams.get('state');
     const otherCustomer=await request('/auth/google/callback?code=fixture&state='+nextCustomerState,
@@ -596,7 +635,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.equal((await request('/comprar/noctiva/realizar-pedido',
       {method:'POST',headers:otherHeaders,body:new URLSearchParams({pedido:secondId,total:'400'})})).status,303);
     await page.locator('[data-order-notice]').getByText('Nuevo pedido.').waitFor();
-    await page.waitForFunction(()=>window.fixtureChimeNotes===6);
+    await page.waitForFunction(before=>window.fixtureChimeNotes===before+6,notesBeforeOrder);
     assert.equal(page.url(),displayed);
     assert.equal(await page.locator('html').getAttribute('data-kept-page'),'detail');
     assert.match(await page.getByRole('heading',{name:'Pedido '+ref}).innerText(),/Pedido /);
@@ -634,6 +673,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.equal(await preview.locator('[data-open-cart]').evaluate(el=>el===document.activeElement),true);
     if(capture)await preview.screenshot({path:join(capture,'noctiva-carta-productos-demo.png')});
     await preview.getByRole('link',{name:'Packs',exact:true}).click();
+    await preview.locator('.client-categories a[aria-current=true]').filter({hasText:'Packs'}).waitFor();
     assert.equal(await preview.getByRole('link',{name:'Packs',exact:true}).getAttribute('aria-current'),'true');
     assert.equal(await preview.locator('.catalog-grid > li').count(),1);
     await preview.getByRole('link',{name:'Dúo para compartir',exact:true}).click();
@@ -664,14 +704,18 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     if(capture)await board.screenshot({path:join(capture,'brasa-barrio-panel-tienda.png')});
     await board.getByRole('link',{name:'Puntos de entrega',exact:true}).click();
     await board.getByRole('heading',{name:'Mesas registradas'}).waitFor();
+    await board.getByRole('contentinfo').getByRole('link',{name:'Volver a Mis tiendas'}).waitFor();
+    await board.getByRole('contentinfo').getByRole('link',{name:'Papelera'}).waitFor();
     assert.equal(await board.getByRole('link',{name:'Puntos de entrega',exact:true}).getAttribute('aria-current'),'page');
     assert.equal(await board.getByRole('button',{name:'Guardar y generar QR'}).count(),0);
     const pointsBack=board.getByRole('link',{name:'Volver a la tienda',exact:true});
     await checkBackLink(pointsBack,'/tiendas/brasa-y-barrio');
     await pointsBack.click();
     await board.getByRole('link',{name:'Punto Entrega+',exact:true}).click();
+    await board.getByLabel('Número o código de mesa').waitFor();
     assert.equal(await board.getByRole('heading',{name:'Mesas registradas'}).count(),0);
     assert.equal(await board.getByRole('link',{name:'Punto Entrega+',exact:true}).getAttribute('aria-current'),'page');
+    await board.locator('.merchant-nav').evaluate(nav=>nav.setAttribute('data-e2e-same-document','true'));
     await board.getByLabel('Número o código de mesa').fill('07');
     await board.getByRole('button',{name:'Guardar y generar QR'}).click();
     const toast=board.getByRole('status').filter({hasText:'Punto guardado'});
@@ -680,6 +724,14 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.equal(await board.getByRole('heading',{name:'Mesas registradas'}).count(),0);
     await toast.waitFor({state:'hidden',timeout:4500});
     assert.equal(new URL(board.url()).searchParams.has('creado'),false);
+    assert.equal(await board.locator('.merchant-nav').getAttribute('data-e2e-same-document'),'true');
+    assert.equal(await board.getByLabel('Número o código de mesa').inputValue(),'');
+    await board.getByLabel('Número o código de mesa').fill('07');
+    await board.getByRole('button',{name:'Guardar y generar QR'}).click();
+    await board.getByRole('alert').getByText(/Ese código ya está registrado/).waitFor();
+    assert.equal(await board.getByLabel('Número o código de mesa').inputValue(),'07');
+    assert.equal(await board.getByLabel('Número o código de mesa').evaluate(el=>el===document.activeElement),true);
+    assert.equal(await board.locator('.merchant-nav').getAttribute('data-e2e-same-document'),'true');
     await board.getByRole('link',{name:'Puntos de entrega',exact:true}).click();
     const thumbnail=board.getByRole('link',{name:'Ampliar QR de Mesa 07'});
     assert.equal(await board.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -741,8 +793,11 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await board.goto(localOrigin+'/tiendas/brasa-y-barrio/pedidos');
     await board.getByText('Mesa 07',{exact:true}).waitFor();
     await board.goto(localOrigin+'/tiendas/brasa-y-barrio/puntos');
+    await board.locator('.merchant-nav').evaluate(nav=>nav.setAttribute('data-e2e-same-document','true'));
     await board.getByRole('button',{name:'Borrar Mesa 07'}).click();
     await board.getByRole('status').getByText(/Punto borrado/).waitFor();
+    assert.equal(await board.locator('.merchant-nav').getAttribute('data-e2e-same-document'),'true');
+    assert.equal(new URL(board.url()).search,'');
     assert.equal(await board.getByRole('heading',{name:'Mesa 07',exact:true}).count(),0);
     assert.equal((await preview.goto(localOrigin+fromQR.pathname+fromQR.search)).status(),404);
 
@@ -756,6 +811,12 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
           await shortcuts.first().waitFor();
           assert.equal(await shortcuts.count(),6,label);
           if(slug==='noctiva'){
+            await checkUnifiedHeader(desktop,true,'TIENDA');
+            for(const width of [1024,1920]){
+              await desktop.setViewportSize({width,height:768});
+              await checkUnifiedHeader(desktop,true,'TIENDA');
+            }
+            await desktop.setViewportSize({width:1366,height:768});
             const cover=desktop.locator('.client-hero');
             const night=await cover.boundingBox();
             assert.ok(night && night.height<=164,'NOCTIVA: cabecera compacta de tienda en escritorio');
@@ -763,6 +824,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
             const day=await cover.boundingBox();
             assert.ok(day && day.height===night.height,'NOCTIVA: la cabecera conserva su tamaño de día y noche');
             await desktop.getByRole('button',{name:'Modo oscuro'}).click();
+            if(headerCapture)await desktop.screenshot({path:join(headerCapture,'noctiva-tienda-escritorio.png')});
           }
           const desktopCard=await desktop.locator('.catalog-grid>li').first().boundingBox();
           assert.ok(desktopCard && desktopCard.width>=192 && desktopCard.width<=224,label);
@@ -774,7 +836,11 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
           await board.goto(localOrigin+'/tiendas/'+slug);
           const mobileRow=board.locator('.merchant-nav');
           await mobileRow.waitFor();
-          if(slug==='noctiva') assert.ok((await board.locator('.client-hero').boundingBox())?.height>=180,'NOCTIVA: conserva la cabecera móvil');
+          if(slug==='noctiva') {
+            assert.ok((await board.locator('.client-hero').boundingBox())?.height>=180,'NOCTIVA: conserva la cabecera móvil');
+            await checkUnifiedHeader(board,false,'TIENDA');
+            if(headerCapture)await board.screenshot({path:join(headerCapture,'noctiva-tienda-movil.png')});
+          }
           const consumed=await mobileRow.evaluate(el=>({right:el.getBoundingClientRect().right,width:document.documentElement.clientWidth}));
           assert.ok(consumed.right<=consumed.width&&consumed.right>=consumed.width-50,label);
           if(capture)await desktop.screenshot({path:join(capture,slug+'-panel-escritorio.png'),fullPage:true});
