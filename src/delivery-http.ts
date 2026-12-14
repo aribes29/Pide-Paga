@@ -4,8 +4,8 @@ import { d1DeliveryPoints } from './adapters/d1-delivery-points.js';
 import type { DeliveryPoint } from './adapters/d1-delivery-points.js';
 import { brasaSlug } from './brasa.js';
 import type { Database } from './d1.js';
-import { labelPoint, merchantNewPointUrl, merchantPointsUrl, pointCartPath } from './delivery-paths.js';
-import { readBody } from './product-http.js';
+import { labelPoint, merchantNewPointUrl, merchantPointsUrl, merchantTrashUrl, pointCartPath } from './delivery-paths.js';
+import { readBody } from './read-body.js';
 import { qrPng, qrSvg } from './qr.js';
 import { merchantPage } from './showcase.js';
 
@@ -31,6 +31,10 @@ export const deliveryCss=`
 .point-item .point-actions .point-delete{min-width:44px}.point-delete svg{width:20px;height:20px}
 @media(min-width:1050px){.point-item{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);grid-template-areas:"info qr actions"}}
 .point-dialog{box-sizing:border-box;width:min(30rem,calc(100% - 24px));max-height:calc(100% - 24px);margin:auto;padding:20px;text-align:center;border:1px solid var(--line,#d5ddd6);border-radius:18px;background:var(--surface,#fff);color:inherit;overflow:auto}
+.trash-list .point-trash-actions{display:flex;align-items:center;gap:.45rem}
+.trash-list .point-purge{display:grid;place-items:center;box-sizing:border-box;width:44px;height:44px;border:1px solid currentColor;border-radius:10px;text-decoration:none}
+.point-purge svg{width:20px;height:20px}
+.point-purge-buttons{display:flex;flex-wrap:wrap;justify-content:center;gap:.55rem}
 .point-dialog::backdrop{background:#121019b8}.point-dialog h2{margin:0 0 12px;font-size:1.3rem;overflow-wrap:anywhere}
 .point-dialog .point-qr-image{margin:0 auto 16px;width:min(100%,320px);height:auto;border-radius:4px}
 .point-toast{box-sizing:border-box;position:fixed;z-index:20;inset:auto 16px 16px auto;width:max-content;max-width:calc(100% - 32px);max-width:min(24rem,calc(100% - 32px));margin:0;padding:12px 16px;border:1px solid #317354;border-radius:12px;background:#edf8ef;color:#194930;box-shadow:0 6px 22px #0003;transition:opacity .24s ease,transform .24s ease;pointer-events:none}
@@ -70,7 +74,7 @@ function pointForm(shop:Merchant,draft:Draft,fragment:boolean,error?:string,crea
 function pointList(shop:Merchant,points:DeliveryPoint[],removed:boolean,fragment:boolean){
   const base=merchantPointsUrl(shop.slug),fixed=typeFor(shop.slug);
   const title=fixed==='table'?'Mesas y sus QR':fixed==='pickup'?'Puntos de recogida':'Puntos de entrega';
-  const notice=removed?'<p class="notice success" role="status">Punto borrado. Su QR ya no está disponible.</p>':'';
+  const notice=removed?'<p class="notice success" role="status">Punto enviado a la papelera. Su QR ya no está disponible.</p>':'';
   const itemHeading=fixed==='table'?'h3':'h2';
   const list=points.length?`<ul class="point-list">${points.map(p=>{
     const route=base+'/'+p.id,label=esc(labelPoint(p)),qr=route+'/qr-png',posterLink=route+'/cartel';
@@ -103,6 +107,33 @@ function pointScreen(shop:Merchant,title:string,content:string,fragment:boolean,
   });
 }
 
+const pointPurgeForm=(action:string)=>`<form class="compact-form" action="${action}" method="post">
+  <input type="hidden" name="confirmar" value="1"><button type="submit" class="danger-button">Eliminar definitivamente</button></form>`;
+const pointPurgeWarning=(label:string)=>`<p>Vas a eliminar «${label}» y su QR. No podrás recuperarlo. Los pedidos anteriores conservarán los datos del punto.</p>`;
+
+export function pointTrashSection(slug:string,points:readonly DeliveryPoint[],status:string|null,page:number,hasNext:boolean){
+  const base=merchantTrashUrl(slug);
+  const notices:Readonly<Record<string,string>>={recuperado:'Punto recuperado. Su QR original vuelve a funcionar.',eliminado:'Punto eliminado definitivamente.',duplicado:'No se pudo recuperar el punto: ya hay otro activo con ese código.'};
+  const notice=status && Object.hasOwn(notices,status)?`<p class="notice ${status==='duplicado'?'error':'success'}" role="${status==='duplicado'?'alert':'status'}">${notices[status]}</p>`:'';
+  const rows=points.map(point=>{
+    const route=merchantPointsUrl(slug)+'/'+point.id,label=esc(labelPoint(point)),dialogId='point-purge-'+point.id;
+    return `<li><div><strong>${label}</strong>${point.kind==='pickup'?`<span class="trash-price">Código: ${esc(point.code)}</span>`:''}</div>
+      <div class="point-trash-actions">
+        <form class="compact-form" action="${route}/recuperar" method="post"><button type="submit">Recuperar<span class="sr-only"> ${label}</span></button></form>
+        <a class="point-purge" href="${route}/eliminar" data-point-purge="${dialogId}" aria-label="Eliminar definitivamente ${label}" title="Eliminar definitivamente"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></a>
+      </div>
+      <dialog id="${dialogId}" class="point-dialog" aria-labelledby="${dialogId}-title" aria-describedby="${dialogId}-description">
+        <h2 id="${dialogId}-title">¿Eliminar el punto definitivamente?</h2>
+        <div id="${dialogId}-description">${pointPurgeWarning(label)}</div>
+        <div class="point-purge-buttons"><form method="dialog" class="compact-form"><button type="submit" autofocus>Cancelar</button></form>${pointPurgeForm(route+'/eliminar')}</div>
+      </dialog></li>`;
+  }).join('');
+  return `<section class="inventory" aria-labelledby="point-trash-title"><h2 id="point-trash-title">Puntos de entrega borrados</h2>${notice}
+    ${rows?`<ul class="trash-list">${rows}</ul>`:'<p>No hay puntos de entrega borrados en esta página.</p>'}
+    ${page>1||hasNext?`<nav class="catalog-pages" aria-label="Páginas de puntos borrados">${page>1?`<a href="${base}?pagina-puntos=${page-1}">Anteriores</a>`:''}${hasNext?`<a href="${base}?pagina-puntos=${page+1}">Siguientes</a>`:''}</nav>`:''}
+  </section>`;
+}
+
 function poster(shop:Merchant, point:DeliveryPoint, publicLink:string) {
   const base=merchantPointsUrl(shop.slug),svg=base+'/'+point.id+'/qr',label=esc(labelPoint(point));
   // Auto-darkening can invert or dim the QR finder patterns. Opt out on the printable poster only.
@@ -120,8 +151,9 @@ export async function merchantPoints(req:Request,db:Database,shop:Merchant,token
   if(shop.accessRole!=='owner')return reply(null,403);
   const base=merchantPointsUrl(shop.slug),scope={slug:shop.slug,tokenHash,now},repo=d1DeliveryPoints(db);
   const [, ,id,action]=match;
-  const post=action==='borrar'||(!id&&req.method==='POST');
-  if(req.method!==(post?'POST':'GET'))return reply(null,405,{Allow:id?(post?'POST':'GET'):'GET, POST'});
+  const allowed=!id||action==='eliminar'?['GET','POST']:action==='borrar'||action==='recuperar'?['POST']:['GET'];
+  if(!allowed.includes(req.method))return reply(null,405,{Allow:allowed.join(', ')});
+  const post=req.method==='POST';
   const requestUrl=new URL(req.url);
   if(post&&(req.headers.get('Origin')!==requestUrl.origin||!['same-origin',null].includes(req.headers.get('Sec-Fetch-Site'))))return reply(null,403);
   const fragment=req.headers.get(panelHeader)===panelKind;
@@ -134,6 +166,26 @@ export async function merchantPoints(req:Request,db:Database,shop:Merchant,token
       return reply(null,303,{Location:base+'?borrado=1'});
     }
     const p=await repo.get(scope,id);
+    if(action==='recuperar'||action==='eliminar'){
+      if(!p||p.active)return reply(null,404);
+      const trash=merchantTrashUrl(shop.slug);
+      if(action==='recuperar'){
+        const restored=await repo.restore(scope,id);
+        const conflict=!restored&&(await repo.get(scope,id))?.active===0;
+        return restored||conflict?reply(null,303,{Location:trash+'?punto='+(restored?'recuperado':'duplicado')}):reply(null,404);
+      }
+      if(!post){
+        const body=pointPurgeWarning(esc(labelPoint(p)))+
+          `<div class="actions">${pointPurgeForm(requestUrl.pathname)}<a href="${trash}">Cancelar</a></div>`;
+        return reply(merchantPage(shop.name,'¿Eliminar el punto definitivamente?',body,{nav:{slug:shop.slug,active:'products',canManage:true}}),200,panelHeaders);
+      }
+      if(req.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='application/x-www-form-urlencoded')return reply(null,415);
+      const confirmation=await readBody(req,128);
+      if(typeof confirmation==='number')return reply(null,confirmation);
+      const values=new URLSearchParams(await confirmation.text()).getAll('confirmar');
+      if(values.length!==1||values[0]!=='1')return reply(null,400);
+      return await repo.purge(scope,id)?reply(null,303,{Location:trash+'?punto=eliminado'}):reply(null,404);
+    }
     if(!p?.active)return reply(null,404);
     const link=new URL(pointCartPath(shop.slug,p.id),requestUrl.origin).href;
     if(action==='qr-png')return reply(await qrPng(link),200,{'Content-Type':'image/png',
@@ -149,7 +201,7 @@ export async function merchantPoints(req:Request,db:Database,shop:Merchant,token
       const created=id&&validPointId.test(id)?await repo.get(scope,id):null;
       return reply(pointForm(shop,draft,fragment,undefined,Boolean(created?.active)),200,panelHeaders);
     }
-    const points=(await repo.list(scope)).filter(p=>p.active);
+    const points=await repo.list(scope);
     return reply(pointList(shop,points,params.get('borrado')==='1',fragment),200,panelHeaders);
   }
   if(req.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='application/x-www-form-urlencoded')return reply(null,415);

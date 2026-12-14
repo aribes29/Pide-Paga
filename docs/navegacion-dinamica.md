@@ -27,3 +27,19 @@ puede mostrarse dentro de la vista conserva el enlace normal.
 Las pruebas de Playwright comprueban que la página conserva un marcador de
 la cabecera al guardar stock y confirmar un pedido, y que la barra inferior
 sigue disponible en Puntos de entrega.
+
+## Papelera de puntos de entrega
+
+El icono al final de cada fila desactiva el punto y su QR. Desde la sección
+«Puntos de entrega borrados» de la papelera, recuperar devuelve el mismo punto
+y el mismo QR. Si el código ya tiene otro punto activo, no se modifica ninguno.
+
+La cruz abre una confirmación (con página alternativa sin JavaScript). Solo
+el propietario puede confirmar el borrado definitivo y solo para puntos ya
+archivados. Se elimina el punto, no los datos de entrega registrados en pedidos
+anteriores. La migración 0019 conserva esos datos y desvincula su referencia al
+punto eliminado.
+
+Las pruebas de integración cubren el QR antes y después, los códigos repetidos,
+los permisos y el historial de pedidos. Playwright cubre enviar a la papelera,
+recuperar, cancelar la confirmación y confirmar el borrado.

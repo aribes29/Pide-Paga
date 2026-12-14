@@ -1,3 +1,6 @@
+import { readBody } from './read-body.js';
+import { d1DeliveryPoints } from './adapters/d1-delivery-points.js';
+import { pointTrashSection } from './delivery-http.js';
 import { maxStockUnits, parseStockLevels, parseStockUnits } from './application/inventory.js';
 import type { Database } from './d1.js';
 import { d1Products } from './adapters/d1-products.js';
@@ -7,24 +10,6 @@ import { catalogSection, productDetail, productsPage, trashPage } from './produc
 const limit=maxPhotoBytes+64*1024;
 type Reply=(body:BodyInit|null,status?:number,headers?:Record<string,string>)=>Response;
 
-export async function readBody(req:Request, limit:number):Promise<Blob|413|400> {
-  const length=Number(req.headers.get('Content-Length'));
-  if (length>limit) return 413;
-  const stream=req.body?.getReader();
-  if (!stream) return 400;
-  const pieces:Uint8Array<ArrayBuffer>[]=[];
-  let size=0;
-  try {
-    for (;;) {
-      const {done,value}=await stream.read();
-      if (done) break;
-      size+=value.length;
-      if (size>limit) { void stream.cancel().catch(()=>{}); return 413; }
-      pieces.push(Uint8Array.from(value));
-    }
-    return new Blob(pieces);
-  } catch { return 400; } finally {stream.releaseLock();}
-}
 async function readForm(req:Request):Promise<FormData|413|415|400> {
   const type=req.headers.get('Content-Type');
   if (!type || !/^multipart\/form-data\s*;/i.test(type)) return 415;
@@ -42,8 +27,8 @@ const json={'Content-Type':'application/json; charset=utf-8'};
 const editForm={...localForm,'Content-Security-Policy':
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"};
 
-function pageNumber(url:URL) {
-  const requested=url.searchParams.get('pagina') ?? '';
+function pageNumber(url:URL,key='pagina') {
+  const requested=url.searchParams.get(key) ?? '';
   return /^[1-9][0-9]{0,3}$/.test(requested)?Number(requested):1;
 }
 export async function catalogForShop(url:URL, db:Database, slug:string,tokenHash:string,now:number,canManage:boolean) {
@@ -86,8 +71,10 @@ export async function productRoute(
   const allowed=formAction ? ['GET','POST'] : mutation ? ['POST'] : ['GET'];
   if (!allowed.includes(req.method)) return reply(null,405,{Allow:allowed.join(', ')});
   if (action==='papelera') {
-    const page=pageNumber(url),{items,hasNext}=await repo.trash(scope,page);
-    return reply(trashPage(shop.name,base,items,page,hasNext),200,localForm);
+    const page=pageNumber(url);
+    const pointPage=pageNumber(url,'pagina-puntos');
+    const [{items,hasNext},pointTrash]=await Promise.all([repo.trash(scope,page),d1DeliveryPoints(db).trash(scope,pointPage)]);
+    return reply(trashPage(shop.name,base,items,page,hasNext,pointTrashSection(shop.slug,pointTrash.points,url.searchParams.get('punto'),pointPage,pointTrash.hasNext)),200,localForm);
   }
   if (action==='foto' && id) {
     const result=await repo.photo(scope,id);

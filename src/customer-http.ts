@@ -12,7 +12,7 @@ import { customerCatalog } from './adapters/d1-customer-catalog.js';
 import type { CustomerDetail, CustomerProduct, CustomerStore } from './adapters/d1-customer-catalog.js';
 import type { Database } from './d1.js';
 import { parseStockUnits } from './application/inventory.js';
-import { readBody } from './product-http.js';
+import { readBody } from './read-body.js';
 
 type Reply=(body:BodyInit|null,status?:number,headers?:Record<string,string>)=>Response;
 const html={'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin'};

@@ -21,7 +21,7 @@ function label(value:string|null,max:number) {
 export const d1DeliveryPoints=(db:Database)=>({
   async list(scope:Scope) {
     const {results}=await db.prepare(`SELECT ${fields} FROM delivery_points
-      WHERE store_slug=? AND ${owner} ORDER BY active DESC,kind,code COLLATE NOCASE,id`)
+      WHERE store_slug=? AND active=1 AND ${owner} ORDER BY kind,code COLLATE NOCASE,id`)
       .bind(scope.slug,...auth(scope)).all<DeliveryPoint>();
     return results;
   },
@@ -41,6 +41,22 @@ export const d1DeliveryPoints=(db:Database)=>({
   archive(scope:Scope,id:string) {
     return db.prepare(`UPDATE delivery_points SET active=0 WHERE store_slug=? AND id=? AND active=1 AND ${owner} RETURNING ${fields}`)
       .bind(scope.slug,id,...auth(scope)).first<DeliveryPoint>();
+  },
+  async trash(scope:Scope,page:number) {
+    const {results}=await db.prepare(`SELECT ${fields} FROM delivery_points
+      WHERE store_slug=? AND active=0 AND ${owner} ORDER BY kind,code COLLATE NOCASE,id LIMIT 26 OFFSET ?`)
+      .bind(scope.slug,...auth(scope),(page-1)*25).all<DeliveryPoint>();
+    return {points:results.slice(0,25),hasNext:results.length>25};
+  },
+  restore(scope:Scope,id:string) {
+    return db.prepare(`UPDATE OR IGNORE delivery_points SET active=1
+      WHERE store_slug=? AND id=? AND active=0 AND ${owner} RETURNING ${fields}`)
+      .bind(scope.slug,id,...auth(scope)).first<DeliveryPoint>();
+  },
+  purge(scope:Scope,id:string) {
+    return db.prepare(`DELETE FROM delivery_points
+      WHERE store_slug=? AND id=? AND active=0 AND ${owner} RETURNING id`)
+      .bind(scope.slug,id,...auth(scope)).first<{id:string}>();
   },
   publicPoint(slug:string,id:string) {
     return db.prepare(`SELECT ${fields} FROM delivery_points WHERE store_slug=? AND id=? AND active=1`)

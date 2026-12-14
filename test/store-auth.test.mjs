@@ -233,13 +233,13 @@ test('el propietario puede editar, borrar y recuperar sin perder la foto',async(
   assert.doesNotMatch(await (await get(shop)).text(),/Producto editado/);
   const trash=await get(bin);
   assert.equal(trash.headers.get('Referrer-Policy'),'same-origin');
-  assert.match(await trash.text(),/Producto editado.*4,25.*Recuperar.*<\/ul>\s*<p class="product-back"><a class="back-link" href="\/tiendas\/noctiva#catalog-heading">.*<span>Volver a productos<\/span>/s);
-  assert.match(await (await get(bin+'?pagina=2')).text(), /<nav[^>]*>.*Anterior.*<\/nav>\s*<p class="product-back">/s);
+  assert.match(await trash.text(),/Producto editado.*4,25.*Recuperar.*<\/ul>\s*<section[^>]*>.*?<\/section>\s*<p class="product-back"><a class="back-link" href="\/tiendas\/noctiva#catalog-heading">.*<span>Volver a productos<\/span>/s);
+  assert.match(await (await get(bin+'?pagina=2')).text(), /<nav[^>]*>.*Anterior.*<\/nav>\s*<section[^>]*>.*?<\/section>\s*<p class="product-back">/s);
   assert.equal(raw.prepare('SELECT count(*) n FROM store_products').get().n,1);
   assert.equal((await post(path+'/recuperar')).status,303);
   assert.equal((await post(path+'/recuperar')).status,404);
   assert.match(await (await get(shop)).text(),/Producto editado/);
-  assert.match(await (await get(bin)).text(),/No hay productos borrados en esta página\.<\/p>\s*<p class="product-back">/);
+  assert.match(await (await get(bin)).text(),/No hay productos borrados en esta página\.<\/p>\s*<section[^>]*>.*?<\/section>\s*<p class="product-back">/s);
   assert.deepEqual(Buffer.from(await (await get(path+'/foto')).arrayBuffer()),photo);
   const editedNoPhoto=productForm({name:'Producto editado',photo:''});
   editedNoPhoto.set('removePhoto','1');
