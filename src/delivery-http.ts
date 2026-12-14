@@ -47,7 +47,10 @@ export const deliveryCss=`
 .point-dialog .point-qr-image{margin:0 auto 16px;width:min(100%,320px);height:auto;border-radius:4px}
 .point-toast{box-sizing:border-box;position:fixed;z-index:20;inset:auto 16px 16px auto;width:max-content;max-width:calc(100% - 32px);max-width:min(24rem,calc(100% - 32px));margin:0;padding:12px 16px;border:1px solid #317354;border-radius:12px;background:#edf8ef;color:#194930;box-shadow:0 6px 22px #0003;transition:opacity .24s ease,transform .24s ease;pointer-events:none}
 .point-toast-leaving{opacity:0;transform:translateX(12px)}
-@media(prefers-reduced-motion:reduce){.point-toast{transition:none}}
+.order-trash-toast{inset:auto max(16px,env(safe-area-inset-right)) calc(76px + env(safe-area-inset-bottom)) auto;animation:order-trash-toast-in .24s ease-out both}
+@keyframes order-trash-toast-in{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+.order-trash-toast.point-toast-leaving{animation:none}
+@media(prefers-reduced-motion:reduce){.point-toast{transition:none}.order-trash-toast{animation:none}}
 .point-fields input,.point-fields select{max-width:none!important}.point-fields input[name=code]{text-transform:uppercase}
 html.point-poster{color-scheme:only light}
 .point-card-page{background:#fffcf8;color:#242422;margin:0}
@@ -181,7 +184,7 @@ export async function merchantPoints(req:Request,db:Database,shop:Merchant,token
       }
       if(!post){
         const body=trashConfirmPage(requestUrl.pathname,trash,pointPurgeWarning(labelPoint(p)));
-        return reply(merchantPage(shop.name,pointPurgeTitle,body,{nav:{slug:shop.slug,active:'products',canManage:true}}),200,panelHeaders);
+        return reply(merchantPage(shop.name,pointPurgeTitle,body,{nav:{slug:shop.slug,active:'trash',canManage:true}}),200,panelHeaders);
       }
       const invalid=await readTrashConfirmation(req);
       if(invalid)return reply(null,invalid);

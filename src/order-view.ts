@@ -66,7 +66,7 @@ export async function merchantOrderPage(req:Request,db:Database,scope:Scope,name
   const {orders,next}=await repo.list(scope,page);
   return merchantPage(name,'Pedidos de '+name,`${liveOrderTools(base,count?.count??0,{refreshList:page===1,lifetime:count?.lifetime,revision:count?.revision})}
     <section class="inventory" aria-label="Lista de pedidos">
-    ${new URL(req.url).searchParams.get('pedido')==='borrado'?'<p class="notice success" role="status">Pedido enviado a la papelera.</p>':''}
+    ${new URL(req.url).searchParams.get('pedido')==='borrado'?'<p class="point-toast order-trash-toast" role="status" data-order-trash-toast>Pedido enviado a la papelera.</p>':''}
     <template data-order-trash-icon>${trashIcon}</template>
     <ul class="inventory-list"${page===1?' data-live-order-list':''}${orders.length?'':' hidden'}>${orders.map(o=>`<li data-order-id="${o.id}"><span>
     <a href="${base}/pedidos/${o.id}">Pedido ${orderRef(o.id)}</a><br>${meta(o)}${deliveryLabel(o)?`<br><small>${escape(deliveryLabel(o)!)}</small>`:''}</span><div class="order-row-actions"><strong>${money(o.total_cents)}</strong>${moveOrder(base+'/pedidos/'+o.id,orderRef(o.id))}</div></li>`).join('')}</ul>

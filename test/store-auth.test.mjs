@@ -241,7 +241,7 @@ test('el propietario puede editar, borrar y recuperar sin perder la foto',async(
   assert.equal((await post(path+'/recuperar')).status,303);
   assert.equal((await post(path+'/recuperar')).status,404);
   assert.match(await (await get(shop)).text(),/Producto editado/);
-  assert.match(await (await get(bin)).text(),/No hay productos borrados en esta página\./);
+  assert.match(await (await get(bin)).text(),/No hay productos borrados\./);
   assert.deepEqual(Buffer.from(await (await get(path+'/foto')).arrayBuffer()),photo);
   const editedNoPhoto=productForm({name:'Producto editado',photo:''});
   editedNoPhoto.set('removePhoto','1');
@@ -488,6 +488,7 @@ test('la barra común abre una vista por opción y reserva ajustes al propietari
       ['/pedidos','Pedidos', /class="inventory" aria-label="Lista de pedidos"/],
       ['/puntos','Puntos de entrega', /Todavía no hay puntos registrados/],
       ['/puntos?vista=nuevo','Punto Entrega+', /class="point-fields"/],
+      ['/productos/papelera','Papelera', /<h2 class="merchant-title sr-only">Papelera<\/h2>/],
       ['?vista=ajustes','Ajustes', /data-order-volume/],
     ];
     for(const [suffix,active,content] of cases){
@@ -498,6 +499,12 @@ test('la barra común abre una vista por opción y reserva ajustes al propietari
       assert.ok(nav,suffix);
       assert.deepEqual([...nav.matchAll(/aria-label="([^"]+)" aria-current="page"/g)].map(m=>m[1]),[active]);
       assert.match(html,content);
+      assert.match(nav,/aria-label="Papelera"/);
+      assert.doesNotMatch(html.match(/<footer[^>]*>.*?<\/footer>/s)?.[0]??'',/Papelera/);
+      if(active==='Papelera'){
+        assert.doesNotMatch(html,/Al recuperar un producto/);
+        assert.match(html,/<h2 id="product-trash-title">Productos borrados<\/h2>\s*<p>No hay productos borrados\.<\/p>/);
+      }
       if(active!=='Ajustes')assert.doesNotMatch(html,/data-order-volume/);
       if(active!=='Productos')assert.doesNotMatch(html,/id="catalog-heading"/);
     }
