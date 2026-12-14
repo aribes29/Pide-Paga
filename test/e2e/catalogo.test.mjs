@@ -86,7 +86,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await page.getByRole('heading',{name:'Café de prueba',exact:true}).waitFor();
     await page.getByRole('link',{name:'Volver a Mis tiendas'}).click();
     await page.getByRole('link',{name:'NOCTIVA',exact:true}).click();
-    const newProduct=page.getByRole('link',{name:'Añadir producto',exact:true});
+    const newProduct=page.getByRole('link',{name:'Producto+',exact:true});
     const shopBack=page.getByRole('link',{name:'Volver a Mis tiendas',exact:true});
     const [shopBackBox,initialInventoryBox]=await Promise.all([shopBack.boundingBox(),page.getByRole('region',{name:'Productos',exact:true}).boundingBox()]);
     assert.ok(shopBackBox && initialInventoryBox && shopBackBox.y>=initialInventoryBox.y+initialInventoryBox.height);
@@ -176,43 +176,35 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     const compressed=raw.prepare('SELECT photo,length(photo) bytes FROM store_products').get();
     assert.equal(compressed.bytes,uploadedBytes);
     await page.getByRole('link',{name:'Volver a productos'}).click();
-    const consult=page.getByRole('group',{name:'Consulta:'});
-    const addGroup=page.getByRole('group',{name:'Añadir:'});
-    const pointList=consult.getByRole('link',{name:'Lista de puntos de entrega'});
-    const pointAdd=addGroup.getByRole('link',{name:'Añadir punto de entrega'});
-    const avisos=page.locator('.merchant-ops [data-bell-state]');
-    const orderCount=page.getByRole('link',{name:'Lista de pedidos',exact:true});
-    assert.equal((await pointList.innerText()).trim(),'Puntos de entrega');
-    assert.equal(await orderCount.locator('span').innerText(),'Pedidos');
+    const nav=page.getByRole('navigation',{name:'Opciones de tienda'});
+    const options=nav.getByRole('link');
+    const orderCount=nav.getByRole('link',{name:'Pedidos',exact:true});
+    const settings=nav.getByRole('link',{name:'Ajustes',exact:true});
+    assert.equal(await options.count(),6);
+    assert.equal(await nav.getByRole('link',{name:'Productos',exact:true}).getAttribute('aria-current'),'page');
     assert.equal(await orderCount.locator('[data-live-count]').innerText(),'0');
+    assert.equal(await page.locator('[data-order-sound],[data-order-volume]').count(),0);
     const sameRow=(left,right)=>left&&right&&left.x+left.width<=right.x&&Math.abs(left.y+left.height/2-right.y-right.height/2)<1;
-    await avisos.waitFor();
-    assert.equal((await avisos.locator(':scope > span').last().innerText()).trim(),'Avisos');
-    assert.equal(await avisos.locator('.order-bell-emoji').innerText(),'🔔');
-    assert.equal(await avisos.locator('svg').count(),1);
-    assert.deepEqual(await orderCount.evaluate(el=>[getComputedStyle(el).backgroundColor,getComputedStyle(el).color]),
-      await newProduct.evaluate(el=>[getComputedStyle(el).backgroundColor,getComputedStyle(el).color]));
-    for(const width of [320,390]){
+    for(const width of [320,390,1366]){
       await page.setViewportSize({width,height:844});
-      assert.ok(sameRow(await orderCount.boundingBox(),await pointList.boundingBox()));
-      assert.ok(sameRow(await newProduct.boundingBox(),await pointAdd.boundingBox()));
-      assert.equal(await addGroup.getByRole('link',{name:'Añadir producto',exact:true}).count(),1);
+      assert.ok(sameRow(await options.first().boundingBox(),await settings.boundingBox()));
+      assert.ok(await nav.evaluate(el=>el.scrollWidth===el.clientWidth));
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     }
-    await page.evaluate(()=>scrollTo(0,0));
-    const countBefore=await orderCount.boundingBox(),volume=page.getByRole('slider',{name:'Volumen de avisos'});
+    await page.setViewportSize({width:390,height:844});
+    await settings.click();
+    assert.equal(await settings.getAttribute('aria-current'),'page');
+    assert.equal(await page.locator('.catalog-grid').count(),0);
+    const avisos=page.locator('.merchant-settings [data-bell-state]');
+    const volume=page.getByRole('slider',{name:'Volumen de avisos'});
+    await avisos.waitFor();
     assert.equal(await volume.count(),0);
-    await avisos.locator(':scope > span').last().click();
+    await avisos.click();
     await volume.waitFor();
-    const [toggleBox,sliderBox]=await Promise.all([avisos.boundingBox(),volume.boundingBox()]);
-    assert.ok(sameRow(toggleBox,sliderBox));
-    assert.ok(toggleBox&&countBefore&&toggleBox.y+toggleBox.height<=countBefore.y);
-    assert.deepEqual(await orderCount.boundingBox(),countBefore);
-    assert.equal(await page.locator('.merchant-ops details, .merchant-ops [data-order-preview]').count(),0);
-    if(capture)await page.screenshot({path:join(capture,'noctiva-avisos-en-fila.png')});
-    await avisos.locator('.order-bell-emoji').click();
+    assert.ok(sameRow(await avisos.boundingBox(),await volume.boundingBox()));
+    if(capture)await page.screenshot({path:join(capture,'noctiva-ajustes-avisos.png')});
+    await avisos.click();
     assert.equal(await volume.count(),0);
-    if(capture) await page.screenshot({path:join(capture,'noctiva-panel-acciones-en-linea.png'),fullPage:true});
     await newProduct.click();
     await page.getByLabel('Nombre del producto').fill('Segundo producto de prueba');
     await page.getByLabel('Descripción').fill('Otro producto ficticio para comparar miniaturas.');
@@ -530,8 +522,8 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
         return create.call(this);
       };
     });
-    await page.goto(localOrigin+'/tiendas/noctiva');
-    const soundBell=page.locator('.merchant-ops [data-bell-state]');
+    await page.goto(localOrigin+'/tiendas/noctiva?vista=ajustes');
+    const soundBell=page.locator('.merchant-settings [data-bell-state]');
     const slashVisible=()=>soundBell.locator('.order-bell-slash').evaluate(el=>getComputedStyle(el).visibility==='visible');
     assert.equal(await soundBell.getAttribute('data-bell-state'),'off');
     assert.equal(await slashVisible(),true);
@@ -560,7 +552,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await page.waitForFunction(()=>window.fixtureChimeNotes===18);
     assert.equal(await slashVisible(),false);
     if(capture)await page.screenshot({path:join(capture,'noctiva-campana-activa.png')});
-    await page.getByRole('link',{name:'Lista de pedidos',exact:true}).click();
+    await page.getByRole('link',{name:'Pedidos',exact:true}).click();
     assert.equal(await page.locator('[data-order-volume],[data-order-sound],.orders-live summary').count(),0);
     const merchantTheme=page.locator('#theme');
     await page.locator('img.hero.night').evaluate(img=>img.decode());
@@ -667,17 +659,19 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await board.getByRole('link',{name:'Brasa & Barrio',exact:true}).click();
     await board.getByRole('heading',{name:'Brasa & Barrio',exact:true}).waitFor();
     assert.equal(await board.locator('.catalog-grid li').count(),5);
-    await board.getByRole('link',{name:'Lista de pedidos',exact:true}).waitFor();
-    assert.equal(await board.locator('.merchant-ops [data-order-volume]').count(),1);
+    await board.getByRole('link',{name:'Pedidos',exact:true}).waitFor();
+    assert.equal(await board.locator('[data-order-volume]').count(),0);
     if(capture)await board.screenshot({path:join(capture,'brasa-barrio-panel-tienda.png')});
-    await board.getByRole('link',{name:'Lista de puntos de entrega',exact:true}).click();
+    await board.getByRole('link',{name:'Puntos de entrega',exact:true}).click();
     await board.getByRole('heading',{name:'Mesas registradas'}).waitFor();
+    assert.equal(await board.getByRole('link',{name:'Puntos de entrega',exact:true}).getAttribute('aria-current'),'page');
     assert.equal(await board.getByRole('button',{name:'Guardar y generar QR'}).count(),0);
     const pointsBack=board.getByRole('link',{name:'Volver a la tienda',exact:true});
     await checkBackLink(pointsBack,'/tiendas/brasa-y-barrio');
     await pointsBack.click();
-    await board.getByRole('link',{name:'Añadir punto de entrega',exact:true}).click();
+    await board.getByRole('link',{name:'Punto Entrega+',exact:true}).click();
     assert.equal(await board.getByRole('heading',{name:'Mesas registradas'}).count(),0);
+    assert.equal(await board.getByRole('link',{name:'Punto Entrega+',exact:true}).getAttribute('aria-current'),'page');
     await board.getByLabel('Número o código de mesa').fill('07');
     await board.getByRole('button',{name:'Guardar y generar QR'}).click();
     await board.getByRole('link',{name:'Ver cartel QR'}).waitFor();
@@ -725,9 +719,9 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       try{
         for(const [slug,label] of [['noctiva','NOCTIVA'],['brasa-y-barrio','Brasa & Barrio']]){
           await desktop.goto(localOrigin+'/tiendas/'+slug);
-          const shortcuts=desktop.locator('.merchant-shortcut');
+          const shortcuts=desktop.locator('.merchant-nav-link');
           await shortcuts.first().waitFor();
-          assert.equal(await shortcuts.count(),4,label);
+          assert.equal(await shortcuts.count(),6,label);
           if(slug==='noctiva'){
             const cover=desktop.locator('.client-hero');
             const night=await cover.boundingBox();
@@ -739,13 +733,13 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
           }
           const desktopCard=await desktop.locator('.catalog-grid>li').first().boundingBox();
           assert.ok(desktopCard && desktopCard.width>=192 && desktopCard.width<=224,label);
-          const desktopRow=await desktop.locator('.merchant-shortcut-row').first().boundingBox();
+          const desktopRow=await desktop.locator('.merchant-nav').boundingBox();
           const desktopButton=await shortcuts.first().boundingBox();
-          assert.ok(desktopRow&&desktopRow.width<520,label);
+          assert.ok(desktopRow&&desktopRow.width>520,label);
           assert.ok(desktopButton&&desktopButton.width<200&&desktopButton.height>=44,label);
           await board.setViewportSize({width:390,height:844});
           await board.goto(localOrigin+'/tiendas/'+slug);
-          const mobileRow=board.locator('.merchant-shortcut-row').first();
+          const mobileRow=board.locator('.merchant-nav');
           await mobileRow.waitFor();
           if(slug==='noctiva') assert.ok((await board.locator('.client-hero').boundingBox())?.height>=180,'NOCTIVA: conserva la cabecera móvil');
           const consumed=await mobileRow.evaluate(el=>({right:el.getBoundingClientRect().right,width:document.documentElement.clientWidth}));

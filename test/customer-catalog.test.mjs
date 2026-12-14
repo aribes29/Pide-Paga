@@ -130,7 +130,7 @@ test('realizar pedido guarda líneas y descuenta stock una sola vez; solo la tie
     assert.equal((await request(shop+'/pedidos/'+id,{headers:staff})).status,403);
     assert.equal((await request('/tiendas/otra/pedidos/'+id,{headers:otherOwner})).status,404);
     assert.equal((await request(shop+'/pedidos/'+id,{headers:first})).headers.get('Location'),'/auth/google');
-    assert.match(await (await request(shop,{headers:merchant})).text(),/Pedidos<\/span><strong id="merchant-order-count" data-live-count>1/);
+    assert.match(await (await request(shop,{headers:merchant})).text(),/Pedidos<\/span><strong data-live-count>1/);
     const statusPath=shop+'/pedidos/estado';
     assert.equal((await request(statusPath,{headers:staff})).status,403);
     assert.equal((await request(statusPath,{headers:first})).status,401);

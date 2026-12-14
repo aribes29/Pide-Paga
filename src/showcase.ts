@@ -1,31 +1,40 @@
 import { faviconLink } from './brand.js';
-import { backLink } from './back-link.js';
+import { brasaSlug } from './brasa.js';
+import { merchantNav } from './merchant-nav.js';
+import type { MerchantNavigation } from './merchant-nav.js';
 import { commerceCover, commerceHeader } from './commerce-frame.js';
 
 const escape=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]??c);
 const base='/tiendas/noctiva';
-type Options={dashboard?:boolean;productScript?:boolean;actions?:string};
-function merchantBrandedPage(brasa:boolean,title:string,body:string,{dashboard=false,productScript=false,actions=''}:Options={}) {
+type Options={dashboard?:boolean;productScript?:boolean;actions?:string;nav?:MerchantNavigation;stylesheet?:string};
+function merchantBrandedPage(brasa:boolean,title:string,body:string,{dashboard=false,productScript=false,actions='',nav,stylesheet=''}:Options={}) {
   const name=brasa?'Brasa & Barrio':'NOCTIVA';
   const themeCss=brasa?'/panel-tienda.css':base+'/portada.css';
   const themeScript=brasa?'':`<script type="module" src="${base}/portada.js"></script>`;
-  const cover=brasa?commerceCover(name,'RESTAURANTE DE PRUEBA',dashboard,undefined,dashboard?'Gestiona la carta y los pedidos.':undefined,'brasa')
-    :commerceCover(name,'GESTIÓN · REUS',dashboard,base,dashboard?'Yocool · Fermentos lácteos artesanos':undefined);
+  const lead=dashboard||Boolean(nav);
+  const cover=brasa?commerceCover(name,'RESTAURANTE DE PRUEBA',lead,undefined,lead?'Gestiona la carta y los pedidos.':undefined,'brasa')
+    :commerceCover(name,'GESTIÓN · REUS',lead,base,lead?'Yocool · Fermentos lácteos artesanos':undefined);
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>${faviconLink}
-  <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="${themeCss}">${themeScript}
+  <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="${themeCss}">${themeScript}${stylesheet}
   ${productScript?'<script type="module" src="/comercio-productos.js"></script>':''}</head>
-  <body class="commerce-ui ${brasa?'brasa-ui':'noctiva-ui'} merchant-ui${dashboard?' merchant-home':''}"><a class="client-skip" href="#merchant-main">Saltar al contenido</a>
+  <body class="commerce-ui ${brasa?'brasa-ui':'noctiva-ui'} merchant-ui${lead?' merchant-home':''}${nav?' merchant-workspace':''}"><a class="client-skip" href="#merchant-main">Saltar al contenido</a>
   ${commerceHeader('tienda','/mis-tiendas',!brasa)}<main class="client-shell${actions?' has-shop-actions':''}" id="merchant-main" tabindex="-1">${cover}
-  ${dashboard?'':`<h1 class="merchant-title">${escape(title)}</h1>`}${body}</main>${actions}</body></html>`;
+  ${nav?merchantNav(nav):''}${dashboard?'':`<h2 class="merchant-title">${escape(title)}</h2>`}${body}</main>${actions}</body></html>`;
 }
 export const merchantNoctivaPage=(title:string,body:string,opts:Options={})=>merchantBrandedPage(false,title,body,opts);
 export const merchantBrasaPage=(title:string,body:string,opts:Options={})=>merchantBrandedPage(true,title,body,opts);
-const dashboardBack=backLink('/mis-tiendas','Volver a Mis tiendas');
-export const showcase = (products:string,actions:string)=>merchantNoctivaPage('NOCTIVA',products+dashboardBack,{dashboard:true,actions});
-export const brasaShowcase = (products:string,actions:string)=>merchantBrasaPage('Brasa & Barrio',products+dashboardBack,{dashboard:true,actions});
+export function merchantPage(name:string,title:string,body:string,options:Options & {nav:MerchantNavigation}):string {
+  const {slug}=options.nav;
+  if(slug==='noctiva')return merchantNoctivaPage(title,body,options);
+  if(slug===brasaSlug)return merchantBrasaPage(title,body,options);
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · Pide-Paga</title>${faviconLink}<link rel="stylesheet" href="/comercio-productos.css">${options.stylesheet??''}
+  ${options.productScript?'<script type="module" src="/comercio-productos.js"></script>':''}</head>
+  <body class="merchant-workspace"><main class="${options.actions?'has-shop-actions':''}"><header><h1>${escape(name)}</h1></header>
+  ${merchantNav(options.nav)}${options.dashboard?'':`<h2>${escape(title)}</h2>`}${body}</main>${options.actions??''}</body></html>`;
+}
 
 export const merchantCss=`
-.merchant-ui:not(.merchant-home) .client-shell{width:min(860px,100%);padding-bottom:2rem}
+.merchant-ui:not(.merchant-home):not(.merchant-workspace) .client-shell{width:min(860px,100%);padding-bottom:2rem}
 .merchant-ui .merchant-title{font-size:clamp(1.7rem,5vw,2.9rem);line-height:1.13;letter-spacing:-.04em;overflow-wrap:anywhere;margin:.85rem 0 1rem}
 .merchant-ui #theme{font-size:1.1rem}
 /* Identical cover geometry in both themes; no theme-dependent border or crop. */
@@ -62,25 +71,6 @@ html.noctiva-day:has(.merchant-ui){color-scheme:only light}
 .merchant-ui .orders-live{margin:0 0 1.25rem;padding:.8rem 1rem}
 .merchant-ui .orders-live.orders-live-passive:has([data-order-notice]:empty){margin:0;padding:0;border:0;background:transparent}
 .merchant-ui .orders-live summary{min-height:32px}
-.merchant-ui .merchant-ops{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;margin-bottom:1rem}
-.merchant-ui .merchant-ops .orders-live-compact{grid-area:1/1;min-width:0;margin:0;padding:0;border:0;border-radius:0;background:transparent}
-.merchant-ui .order-audio-row{display:flex;align-items:center;gap:clamp(.65rem,3vw,1.15rem);min-height:44px}
-.merchant-ui .order-audio-toggle{display:inline-flex;align-items:center;gap:.45rem;min-height:44px;padding:.55rem .8rem;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);line-height:1.25;flex:none}
-.merchant-ui .order-inline-volume{flex:1;min-width:0}
-.merchant-ui .order-inline-volume input[type=range]{display:block;width:100%;max-width:none;min-height:30px;margin:0;accent-color:var(--accent)}
-.merchant-ui .order-bell{position:relative;display:inline-grid;place-items:center;inline-size:1.35rem;block-size:1.35rem;flex:none}
-.merchant-ui .order-bell-emoji{font:1.16rem/1 "Apple Color Emoji","Noto Color Emoji","Segoe UI Emoji",sans-serif}
-.merchant-ui .order-bell-slash{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.merchant-ui .order-bell-red-line{stroke:#bc2639;stroke-width:2.4}
-.merchant-ui.noctiva-ui:not(.light) .order-bell-red-line{stroke:#fc6575}
-.merchant-ui .order-bell-knockout{stroke:var(--surface);stroke-width:4.7}
-.merchant-ui [data-bell-state=on] .order-bell-slash{visibility:hidden}
-.merchant-ui .orders-live-compact [data-order-notice]{margin:.55rem 0 0;overflow-wrap:anywhere}
-.merchant-ui .merchant-shortcuts{display:grid;gap:.45rem;margin-bottom:.75rem;padding:.65rem;background:var(--surface);border:1px solid var(--line);border-radius:16px}
-.merchant-ui .merchant-shortcut-row{display:grid;grid-template-columns:clamp(3.55rem,16vw,5.25rem) repeat(2,minmax(0,1fr));align-items:stretch;gap:clamp(.3rem,1.4vw,.65rem)}
-.merchant-ui .merchant-shortcut-row h2{align-self:center;margin:0;font-size:clamp(.78rem,3.55vw,.97rem);line-height:1.2}
-.merchant-ui .merchant-shortcut{display:flex;align-items:center;justify-content:center;gap:.34rem;min-height:44px;padding:.35rem .25rem;border-radius:11px;background:var(--accent);color:var(--action-text);font-weight:760;font-size:clamp(.76rem,3.2vw,.93rem);line-height:1.17;text-align:center;text-decoration:none}
-.merchant-ui .merchant-shortcut [data-live-count]{flex:none;min-width:1.3rem;padding:2px 4px;border-radius:20px;background:var(--surface);color:var(--accent);font-size:.76rem;font-variant-numeric:tabular-nums}
 .merchant-ui .orders-live small{color:var(--muted)}
 .merchant-ui .orders-live [data-order-notice] a,.merchant-ui .inventory-list a{color:var(--accent)}
 .merchant-ui .orders-live input[type=range]{accent-color:var(--accent)}
@@ -102,11 +92,6 @@ html.noctiva-day:has(.merchant-ui){color-scheme:only light}
  min-height:44px;background:var(--soft);color:var(--ink)!important;border:1px solid var(--line);box-shadow:none;border-radius:12px
 }
 .merchant-ui main.has-shop-actions{padding-bottom:calc(6rem + env(safe-area-inset-bottom))!important}
-/* Keep desktop merchant actions grouped instead of spreading them across the dashboard. */
-@media(min-width: 760px){
-  .merchant-ui .merchant-shortcuts{width:fit-content;max-width:100%}
-  .merchant-ui .merchant-shortcut-row{grid-template-columns:5.25rem repeat(2, 11rem)}
-  .merchant-ui .merchant-shortcut{padding-inline:.85rem}
-}
+
 @media(max-width:375px){.merchant-ui .stock-grid{grid-template-columns:4.7rem minmax(2.6rem,1fr) max-content max-content}}
 `;

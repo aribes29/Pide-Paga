@@ -7,7 +7,7 @@ import type { Database } from './d1.js';
 import { labelPoint, merchantNewPointUrl, merchantPointsUrl, pointCartPath } from './delivery-paths.js';
 import { readBody } from './product-http.js';
 import { qrPng, qrSvg } from './qr.js';
-import { merchantBrasaPage, merchantNoctivaPage } from './showcase.js';
+import { merchantPage } from './showcase.js';
 
 const html={'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin'};
 type Reply=(body:BodyInit|null,status?:number,headers?:Record<string,string>)=>Response;
@@ -51,7 +51,7 @@ function pointForm(shop:Merchant,draft:Draft,error?:string,created?:string){
     ${fixed==='table'?'':`<label for="point-name">Nombre del comercio colaborador${fixed?'':' (para recogida)'}</label><input id="point-name" name="name" maxlength="120"${fixed?' required':''} value="${esc(draft.name)}">
     <label for="point-address">Dirección (opcional)</label><input id="point-address" name="address" maxlength="240" value="${esc(draft.address)}">`}
     <div class="actions"><button type="submit">Guardar y generar QR</button></div>
-  </form>`);
+  </form>`,true);
 }
 
 function pointList(shop:Merchant,points:DeliveryPoint[],removed:boolean){
@@ -69,15 +69,11 @@ function pointList(shop:Merchant,points:DeliveryPoint[],removed:boolean){
   return pointScreen(shop,title,notice+content);
 }
 
-function pointScreen(shop:Merchant,title:string,content:string){
-  const body=content+backLink(storeUrl(shop.slug),'Volver a la tienda');
-  const css='<link rel="stylesheet" href="/puntos-entrega.css">';
-  if(shop.slug==='noctiva'||shop.slug===brasaSlug){
-    const frame=shop.slug==='noctiva'?merchantNoctivaPage:merchantBrasaPage;
-    // The points stylesheet is a fixed, same-origin asset.
-    return frame(title,body).replace('</head>',css+'</head>');
-  }
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · ${esc(shop.name)}</title><link rel="stylesheet" href="/comercio-productos.css">${css}</head><body><main><h1>${title}</h1>${body}</main></body></html>`;
+function pointScreen(shop:Merchant,title:string,content:string,creating=false){
+  return merchantPage(shop.name,title,content+backLink(storeUrl(shop.slug),'Volver a la tienda'),{
+    stylesheet:'<link rel="stylesheet" href="/puntos-entrega.css">',
+    nav:{slug:shop.slug,active:creating?'new-point':'points',canManage:true},
+  });
 }
 
 function poster(shop:Merchant, point:DeliveryPoint, publicLink:string) {
