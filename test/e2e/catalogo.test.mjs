@@ -231,8 +231,36 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     if(capture) await page.screenshot({path:join(capture,'noctiva-producto-guardado.png'),fullPage:true});
     await card.click();
     await page.getByRole('heading',{name:'Fermentado de prueba',exact:true}).waitFor();
-    assert.match(await page.locator('main > dl').innerText(),/Producto ficticio.*3,50.*Leche.*250 g/s);
+    assert.match(await page.locator('.merchant-detail-data').innerText(),/Producto ficticio.*3,50.*Leche.*250 g/s);
     if(capture) await page.screenshot({path:join(capture,'noctiva-ficha-producto.png'),fullPage:true});
+    await t.test('mantiene la ficha de tienda completa y sin scroll en el portátil', async()=>{
+      const detail=await context.newPage(),path=page.url();
+      const id=new URL(path).pathname.split('/').at(-1);
+      const original=raw.prepare('SELECT description, ingredients FROM store_products WHERE id=?').get(id);
+      const setCopy=raw.prepare('UPDATE store_products SET description=?, ingredients=? WHERE id=?');
+      try {
+        setCopy.run('Fermento lácteo artesano de textura cremosa y sabor suave. Elaborado con una combinación de cultivos de fermentación. Se presenta en tarro de 400 g; listo para tomar solo o con fruta, cereales o frutos secos. Mantener refrigerado.',
+          'LECHE entera, azúcar de panela y cultivos de fermentación (L. helveticus R0052 y B. longum R0175).',id);
+        for(const [width,height] of [[1280,600],[1366,650]]){
+          await detail.setViewportSize({width,height});
+          await detail.goto(path);
+          const picture=detail.locator('.merchant-detail img');
+          await picture.evaluate(img=>img.decode());
+          const [photo,stock,data,links,bottom]=await Promise.all([picture,detail.locator('.stock-panel'),detail.locator('.merchant-detail-data'),detail.locator('.merchant-detail-footer'),detail.getByRole('contentinfo')].map(e=>e.boundingBox()));
+          assert.ok(photo&&stock&&data&&links&&bottom);
+          assert.ok(photo.height<=130&&photo.x===stock.x&&stock.y>=photo.y+photo.height);
+          assert.ok(data.x>=photo.x+photo.width&&Math.abs(data.y-photo.y)<1);
+          assert.ok(links.y+links.height<=bottom.y,JSON.stringify({width,height,links,bottom}));
+          assert.ok(await detail.evaluate(()=>document.documentElement.scrollHeight<=innerHeight));
+          assert.equal(await detail.locator('.merchant-detail-data dt').count(),4);
+          if(headerCapture)await detail.screenshot({path:join(headerCapture,'noctiva-producto-detalle-'+width+'.png')});
+        }
+      }finally {
+        setCopy.run(original.description,original.ingredients,id);
+        await detail.close();
+      }
+    });
+
     assert.equal(raw.prepare('SELECT count(*) n FROM store_products').get().n,1);
     const compressed=raw.prepare('SELECT photo,length(photo) bytes FROM store_products').get();
     assert.equal(compressed.bytes,uploadedBytes);

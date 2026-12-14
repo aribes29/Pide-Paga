@@ -101,6 +101,34 @@ export const catalogCss=`[hidden]{display:none!important}.orders-live{margin:1re
 .order-row-actions{display:inline-flex;align-items:center;gap:.55rem;flex:none}
 .order-trash-form .point-delete{min-width:44px;min-height:44px;padding:.4rem;display:grid;place-items:center}
 .order-trash-form .point-delete svg{width:20px;height:20px}
+
+.merchant-detail{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"photo" "info" "stock" "actions"}
+.merchant-detail-left,.merchant-detail-right{display:contents}
+.merchant-detail .product-photo{grid-area:photo}
+.merchant-detail .stock-panel{grid-area:stock}
+.merchant-detail-data{grid-area:info;overflow-wrap:anywhere}
+.merchant-detail-footer{grid-area:actions}
+.merchant-detail .merchant-detail-data{padding:clamp(.65rem,2vw,1.15rem);border:1px solid var(--line,#d5ddd6);border-radius:16px;background:var(--surface,#fff)}
+.merchant-detail-data dt{font-weight:700}
+.merchant-detail-data dd{margin:0 0 .75rem;white-space:pre-wrap}
+.merchant-detail-data dd:last-child{margin-bottom:0}
+@media(min-width:920px){
+  .merchant-workspace main:has(>.merchant-detail){width:min(1160px,100%);padding-bottom:calc(64px + env(safe-area-inset-bottom))!important}
+  .merchant-workspace main:has(>.merchant-detail)>.merchant-nav{margin-bottom:.4rem}
+  .merchant-workspace main:has(>.merchant-detail)>.merchant-title{font-size:clamp(1.45rem,2.4vw,2rem);margin:.35rem 0 .55rem}
+  .merchant-detail{grid-template-columns:minmax(20rem,24rem) minmax(0,1fr);grid-template-areas:none;gap:.65rem 1rem;align-items:start}
+  .merchant-detail-left,.merchant-detail-right{display:grid;min-width:0;gap:.55rem}
+  .merchant-detail :is(.product-photo,.stock-panel,.merchant-detail-data,.merchant-detail-footer){grid-area:auto}
+  .merchant-workspace .merchant-detail .product-photo:not(.edit-photo){display:block;width:auto;max-width:min(100%,13rem);height:clamp(90px,16vh,160px);object-fit:contain;margin:0;background:transparent}
+  .merchant-detail .merchant-detail-data{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.6rem 1rem;margin:0}
+  .merchant-detail-data dd{margin:0}
+  .merchant-workspace .merchant-detail .stock-panel{margin:0;padding:.5rem .75rem}
+  .merchant-detail .stock-panel h2{display:inline-block;font-size:1.04rem;margin:0 .55rem .35rem 0}
+  .merchant-detail .stock-totals{display:inline-flex;font-size:.9rem;margin:0 0 .4rem}
+  .merchant-detail .stock-grid{grid-template-columns:5.4rem minmax(3.2rem,6rem) max-content max-content}
+  .merchant-detail-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem 1rem}
+  .merchant-detail-footer .actions,.merchant-detail-footer .product-back{margin:0;padding:0;border:0}
+}
 .initial-levels{margin:1rem 0 0;padding:.6rem .8rem;border:1px solid var(--line,#d5ddd6);border-radius:8px;min-width:0}.initial-levels legend{font-weight:700}.initial-levels label{margin-top:0}
 /* Sized by the values, and responsive to the available form width, not the browser width. */
 #product-form.product-create{max-inline-size:60rem;padding:clamp(.65rem,2vw,1.1rem);container-type:inline-size}
@@ -159,11 +187,8 @@ export function productDetail(name:string,base:string,item:ProductDetail,owner:b
   const line=(label:string,value:string)=>`<dt>${label}</dt><dd>${escape(value)}</dd>`;
   const url=productUrl(base,item.id);
   return productScreen(item.name,name,base,`
+  <div class="merchant-detail"><div class="merchant-detail-left">
   ${item.has_photo?`<img class="product-photo" src="${url}/foto" alt="${escape(item.name)}">`:''}
-  <dl>${line('Descripción',item.description)}${line('Precio',eur.format(item.price_cents/100))}
-  ${item.ingredients?line('Ingredientes',item.ingredients):''}
-  ${item.quantity_milli!==null&&item.unit?line('Cantidad por producto',qty.format(item.quantity_milli/1000)+' '+item.unit):''}
-  </dl>
   <section class="stock-panel" aria-labelledby="stock-heading">
     <h2 id="stock-heading">STOCK</h2>
     <dl class="stock-totals">
@@ -172,10 +197,15 @@ export function productDetail(name:string,base:string,item:ProductDetail,owner:b
     </dl>
     ${saleStatus==='anadida'||saleStatus==='retirada'? `<p class="notice success" role="status">${saleStatus==='anadida'?'Unidades añadidas a la venta.':'Unidades retiradas de la venta.'}</p>`:''}
     ${owner?stockForm(url,'stock',feedback)+stockForm(url,'sale',feedback):''}
-  </section>
+  </section></div><div class="merchant-detail-right">
+  <dl class="merchant-detail-data">${line('Descripción',item.description)}${line('Precio',eur.format(item.price_cents/100))}
+  ${item.ingredients?line('Ingredientes',item.ingredients):''}
+  ${item.quantity_milli!==null&&item.unit?line('Cantidad por producto',qty.format(item.quantity_milli/1000)+' '+item.unit):''}
+  </dl>
+  <div class="merchant-detail-footer">
   ${owner?`  <div class="actions"><a class="action-link" href="${url}/editar">Modificar producto</a>
   <form class="compact-form" action="${url}/borrar" method="post"><button type="submit" class="danger-button">Borrar producto</button></form></div>`:''}
-  ${backLink(base+'#catalog-heading','Volver a productos')}
+  ${backLink(base+'#catalog-heading','Volver a productos')}</div></div></div>
   `,owner);
 }
 
