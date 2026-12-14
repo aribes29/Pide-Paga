@@ -407,17 +407,27 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     const nightImage=page.locator('img.hero.night'),dayImage=page.locator('img.hero.day');
     await nightImage.evaluate(img=>img.decode());
     await dayImage.evaluate(img=>img.decode());
+    await page.emulateMedia({colorScheme:'dark'});
     await page.getByRole('button',{name:'Modo claro'}).click();
     assert.equal(await page.getByRole('button',{name:'Modo oscuro'}).getAttribute('aria-pressed'),'true');
+    const checkCustomerDay=async()=>{
+      assert.match(await page.locator('html').evaluate(el=>getComputedStyle(el).colorScheme),/only.*light|light.*only/);
+      assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 253, 249)');
+      assert.equal(await page.locator('.client-hero').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 243, 228)');
+    };
+    await checkCustomerDay();
     assert.equal(await page.getByText('Segundo producto de prueba',{exact:true}).count(),0);
     assert.equal(await page.getByRole('heading',{name:'Inventario',exact:true}).count(),0);
     await page.getByRole('link',{name:/Fermentado de prueba/}).click();
     await page.getByText('250 g',{exact:true}).waitFor();
     assert.equal(await page.getByRole('button',{name:'Modo oscuro'}).getAttribute('aria-pressed'),'true');
     await dayImage.evaluate(img=>img.decode());
+    await checkCustomerDay();
     if(capture) await page.screenshot({path:join(capture,'noctiva-cliente-ficha-dia.png'),fullPage:true});
     await page.getByRole('button',{name:'Modo oscuro'}).click();
     assert.equal(await page.getByRole('button',{name:'Modo claro'}).getAttribute('aria-pressed'),'false');
+    assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(23, 19, 32)');
+    await page.emulateMedia({colorScheme:null});
     const customerBack=page.getByRole('link',{name:'Volver a productos',exact:true});
     await checkBackLink(customerBack,'/comprar/noctiva#customer-products');
     const [customerBackBox,customerDetailBox]=await Promise.all([customerBack.boundingBox(),page.locator('.client-detail').boundingBox()]);

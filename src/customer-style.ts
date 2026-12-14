@@ -12,6 +12,9 @@ body.commerce-ui.brasa-ui{--bg:#f7f5ef;--surface:#fffdf8;--accent:#245841;--soft
 body.commerce-ui.noctiva-ui.light{--bg:#fffdf9;--surface:#fff;--ink:#30243c;--muted:#655971;--accent:#614171;--line:#e6d9e3;--soft:#f4ebf6;--hero:#3a2543}
 body.commerce-ui.noctiva-ui:not(.light){color-scheme:dark;--bg:#171320;--surface:#251e30;--ink:#fff2fb;--muted:#d0bdcf;--accent:#dcb9ef;--action-text:#30203a;--line:#4a3a55;--soft:#3b2b47;--hero:#3a2543;--shadow:0 12px 30px #07040d35}
 html:has(body.commerce-ui){scroll-padding-bottom:calc(6rem + env(safe-area-inset-bottom))}
+/* Keep NOCTIVA's daylight palette even when the browser prefers dark. */
+html.noctiva-day:has(body.noctiva-ui){color-scheme:only light;background:#fffdf9}
+body.commerce-ui.noctiva-ui.light{color-scheme:only light}
 .commerce-ui :focus-visible{outline:3px solid #d18735;outline-offset:3px}
 .commerce-ui a{color:var(--accent)}
 .commerce-ui a,.commerce-ui button{touch-action:manipulation}
@@ -38,6 +41,9 @@ html:has(body.commerce-ui){scroll-padding-bottom:calc(6rem + env(safe-area-inset
 .commerce-ui .client-hero-art .hero{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:72% 45%;transition:opacity .28s ease}
 .commerce-ui .client-hero-art .day,.commerce-ui.light .client-hero-art .night{opacity:0}
 .commerce-ui.light .client-hero-art .day{opacity:1}
+.customer-noctiva.light .client-hero{background:#fff3e4;color:#30243c}
+.customer-noctiva.light .client-hero .client-eyebrow{color:#69456d}
+.customer-noctiva.light .client-hero-art::after{background:linear-gradient(90deg,#fff3e4 0%,#fff3e4fa 20%,#fff3e4c9 47%,#fff3e441 72%,transparent 100%)}
 .commerce-ui .client-layout{display:grid;gap:18px}
 .commerce-ui .client-layout>section{min-width:0}
 .commerce-ui .client-categories{display:flex;align-self:start;gap:4px;flex-wrap:wrap;padding:5px;background:var(--soft);border-radius:14px}
