@@ -28,11 +28,11 @@ export const d1Products=(db:Database)=>({
       .bind(p.name,p.description,p.ingredients,p.quantityMilli,p.unit,p.priceCents,Number(replacePhoto),p.photo,Number(replacePhoto),p.photoType,scope.slug,id,...auth(scope))
       .first<{id:string}>() !== null;
   },
-  async setLevels(scope:Scope,id:string,levels:StockLevels,previous:StockLevels) {
-    return await db.prepare(`UPDATE store_products SET stock_units=?,sale_units=?
-      WHERE store_slug=? AND id=? AND deleted_at IS NULL AND stock_units=? AND sale_units=?
+  async setCatalogValues(scope:Scope,id:string,levels:StockLevels,previous:StockLevels,priceCents:number,previousPriceCents:number) {
+    return await db.prepare(`UPDATE store_products SET stock_units=?,sale_units=?,price_cents=?
+      WHERE store_slug=? AND id=? AND deleted_at IS NULL AND stock_units=? AND sale_units=? AND price_cents=?
       AND ? BETWEEN 0 AND ? AND ? BETWEEN 0 AND ? AND ${membership(true)} RETURNING id`)
-      .bind(levels.stock,levels.sale,scope.slug,id,previous.stock,previous.sale,levels.stock,maxStockUnits,levels.sale,levels.stock,...auth(scope))
+      .bind(levels.stock,levels.sale,priceCents,scope.slug,id,previous.stock,previous.sale,previousPriceCents,levels.stock,maxStockUnits,levels.sale,levels.stock,...auth(scope))
       .first<{id:string}>();
   },
   async adjustStock(scope:Scope,id:string,units:number,direction:'add'|'remove') {
