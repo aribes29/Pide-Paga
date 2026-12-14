@@ -21,8 +21,9 @@ async function checkBackLink(link,href) {
   assert.equal(await link.evaluate(a=>getComputedStyle(a).borderTopLeftRadius),'12px');
 }
 
-test('conserva los datos tras rechazar una foto y guarda una foto grande reducida en móvil', {timeout:30000}, async()=>{
+test('conserva los datos tras rechazar una foto y guarda una foto grande reducida en móvil', {timeout:60000}, async t=>{
   const {request,raw,env}=setup();
+  env.STORE_CREATOR_EMAIL=owner;
   const start=await request('/auth/google');
   const state=new URL(start.headers.get('Location')).searchParams.get('state');
   const flowCookie=start.headers.getSetCookie()[0].split(';')[0];
@@ -71,6 +72,19 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     const page=await context.newPage();
     page.setDefaultTimeout(7500);
     await page.goto(localOrigin+'/mis-tiendas');
+    const createStore=page.getByRole('link',{name:'Crear tienda',exact:true});
+    const heading=await page.getByRole('heading',{name:'Mis tiendas',exact:true}).boundingBox();
+    const createBox=await createStore.boundingBox();
+    assert.ok(heading&&createBox&&createBox.x>heading.x&&createBox.height>=44);
+    await createStore.click();
+    await page.getByRole('textbox',{name:'Nombre de la tienda'}).fill('Café de prueba');
+    await page.getByRole('button',{name:'Guardar tienda'}).click();
+    await page.waitForURL(localOrigin+'/tiendas/cafe-de-prueba');
+    assert.equal(await page.getByRole('heading',{name:'Café de prueba',exact:true}).count(),1);
+    await page.getByRole('link',{name:'Volver a Mis tiendas'}).click();
+    await page.getByRole('link',{name:'Pide-Paga · Administración',exact:true}).click();
+    await page.getByRole('heading',{name:'Café de prueba',exact:true}).waitFor();
+    await page.getByRole('link',{name:'Volver a Mis tiendas'}).click();
     await page.getByRole('link',{name:'NOCTIVA',exact:true}).click();
     const newProduct=page.getByRole('link',{name:'Añadir producto',exact:true});
     const shopBack=page.getByRole('link',{name:'Volver a Mis tiendas',exact:true});
@@ -670,6 +684,30 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await board.getByRole('status').getByText(/Punto borrado/).waitFor();
     assert.equal(await board.getByRole('heading',{name:'Mesa 07',exact:true}).count(),0);
     assert.equal((await preview.goto(localOrigin+fromQR.pathname+fromQR.search)).status(),404);
+
+    await t.test('agrupa las acciones de tienda en móvil y escritorio',async()=>{
+      const desktop=await context.newPage();
+      await desktop.setViewportSize({width:1366,height:768});
+      try{
+        for(const [slug,label] of [['noctiva','NOCTIVA'],['brasa-y-barrio','Brasa & Barrio']]){
+          await desktop.goto(localOrigin+'/tiendas/'+slug);
+          const shortcuts=desktop.locator('.merchant-shortcut');
+          await shortcuts.first().waitFor();
+          assert.equal(await shortcuts.count(),4,label);
+          const desktopRow=await desktop.locator('.merchant-shortcut-row').first().boundingBox();
+          const desktopButton=await shortcuts.first().boundingBox();
+          assert.ok(desktopRow&&desktopRow.width<520,label);
+          assert.ok(desktopButton&&desktopButton.width<200&&desktopButton.height>=44,label);
+          await board.setViewportSize({width:390,height:844});
+          await board.goto(localOrigin+'/tiendas/'+slug);
+          const mobileRow=board.locator('.merchant-shortcut-row').first();
+          await mobileRow.waitFor();
+          const consumed=await mobileRow.evaluate(el=>({right:el.getBoundingClientRect().right,width:document.documentElement.clientWidth}));
+          assert.ok(consumed.right<=consumed.width&&consumed.right>=consumed.width-50,label);
+          if(capture)await desktop.screenshot({path:join(capture,slug+'-panel-escritorio.png'),fullPage:true});
+        }
+      }finally{await desktop.close();}
+    });
 
   } finally {await browser?.close();server.closeAllConnections();server.close();raw.close();await rm(certDir,{recursive:true,force:true});}
 });
