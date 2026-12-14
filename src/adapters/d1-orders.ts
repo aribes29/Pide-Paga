@@ -1,0 +1,58 @@
+import type { DeliveryPointKind } from './d1-delivery-points.js';
+import type { Database } from '../d1.js';
+
+export const orderIdPattern='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
+export const validOrderId=new RegExp('^'+orderIdPattern+'$');
+export type Order = {id:string;created_at:number;total_cents:number;delivery_point_id:string|null;
+  delivery_point_kind:DeliveryPointKind|null;delivery_point_code:string|null;delivery_point_name:string|null;delivery_point_address:string|null};
+type Line={name:string;unit_cents:number;units:number;extras_label:string};
+type Scope={slug:string;tokenHash:string;now:number};
+const owner=`EXISTS (SELECT 1 FROM merchant_account_sessions a
+  JOIN store_memberships m ON m.google_subject=a.google_subject
+  WHERE m.store_slug=customer_orders.store_slug AND m.access_role='owner'
+  AND a.token_hash=? AND a.idle>? AND a.absolute>?)`;
+const merchantArgs=(scope:Scope)=>[scope.slug,scope.tokenHash,scope.now,scope.now] as const;
+const publicFields='id,created_at,total_cents,delivery_point_id,delivery_point_kind,delivery_point_code,delivery_point_name,delivery_point_address';
+export const d1Orders=(db:Database)=>({
+  async place(session:string,slug:string,id:string,total:number,now:number,pointId:string|null=null) {
+    // One SQLite statement; the trigger snapshots prices, deducts units and clears the cart atomically.
+    await db.prepare(`WITH candidate AS (
+      SELECT count(*) AS size,sum(c.units*c.price_cents) AS total,
+        sum(CASE WHEN c.available=1 THEN 0 ELSE 1 END) AS invalid
+      FROM customer_cart_priced c WHERE c.session_hash=? AND c.store_slug=?
+    ), selected_point AS (
+      SELECT id,kind,code,name,address FROM delivery_points WHERE store_slug=? AND id=? AND active=1
+    )
+    INSERT INTO customer_orders(id,store_slug,customer_subject,created_at,total_cents,checkout_source,
+      delivery_point_id,delivery_point_kind,delivery_point_code,delivery_point_name,delivery_point_address)
+      SELECT ?,?,s.google_subject,?,candidate.total,s.token_hash,p.id,p.kind,p.code,p.name,p.address
+      FROM candidate CROSS JOIN customer_sessions s LEFT JOIN selected_point p ON 1=1
+      WHERE s.token_hash=? AND s.idle>? AND s.absolute>? AND size>0 AND invalid=0 AND candidate.total=?
+        AND (? IS NULL OR p.id IS NOT NULL)
+    ON CONFLICT(id) DO NOTHING RETURNING id`).bind(session,slug,slug,pointId,id,slug,now,session,now,now,total,pointId).first<{id:string}>();
+    return this.receipt(session,slug,id,now);
+  },
+  receipt(session:string,slug:string,id:string,now:number) {
+    return db.prepare(`SELECT ${publicFields} FROM customer_orders WHERE store_slug=? AND id=? AND EXISTS (
+      SELECT 1 FROM customer_sessions s WHERE s.token_hash=? AND s.google_subject=customer_orders.customer_subject
+        AND s.idle>? AND s.absolute>?)`).bind(slug,id,session,now,now).first<Order>();
+  },
+  count(scope:Scope) {
+    return db.prepare(`SELECT count(*) AS count FROM customer_orders WHERE store_slug=? AND ${owner}`)
+      .bind(...merchantArgs(scope)).first<{count:number}>();
+  },
+  async list(scope:Scope,page:number) {
+    const {results}=await db.prepare(`SELECT ${publicFields} FROM customer_orders WHERE store_slug=? AND ${owner}
+      ORDER BY created_at DESC,id DESC LIMIT 25 OFFSET ?`).bind(...merchantArgs(scope),(page-1)*24).all<Order>();
+    return {orders:results.slice(0,24),next:results.length>24};
+  },
+  async detail(scope:Scope,id:string) {
+    const order=await db.prepare(`SELECT ${publicFields} FROM customer_orders WHERE store_slug=? AND ${owner} AND id=?`)
+      .bind(...merchantArgs(scope),id).first<Order>();
+    if(!order)return null;
+    const {results}=await db.prepare(`SELECT l.name,l.unit_cents,l.units,l.extras_label FROM customer_order_lines l JOIN customer_orders ON customer_orders.id=l.order_id
+      WHERE customer_orders.store_slug=? AND ${owner} AND l.order_id=? ORDER BY l.name COLLATE NOCASE,l.product_id,l.variant`)
+      .bind(...merchantArgs(scope),id).all<Line>();
+    return results.length?{...order,lines:results}:null;
+  }
+});
