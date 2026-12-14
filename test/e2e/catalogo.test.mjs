@@ -882,6 +882,37 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       }finally{await shop.close();}
     });
 
+    await t.test('agrupa el QR, los datos y las acciones en la tarjeta de recogida',async()=>{
+      const point=await context.newPage();
+      try{
+        await point.goto(localOrigin+'/tiendas/noctiva/puntos?vista=nuevo');
+        await point.getByLabel('Código del punto',{exact:true}).fill('PUNTO-PRUEBA');
+        await point.getByLabel('Nombre del comercio colaborador',{exact:true}).fill('Comercio de prueba');
+        await point.getByLabel('Dirección (opcional)',{exact:true}).fill('Calle de prueba, 123');
+        await point.getByRole('button',{name:'Guardar y generar QR'}).click();
+        await point.getByRole('status').getByText('Punto guardado.').waitFor();
+        await point.getByRole('link',{name:'Puntos de entrega',exact:true}).click();
+        const card=point.locator('.point-item-pickup');
+        const print=card.getByRole('link',{name:'Imprimir QR',exact:true});
+        await print.waitFor();
+        assert.equal(await card.getByRole('link',{name:'Descargar QR',exact:true}).count(),1);
+        for(const width of [320,390,1366]){
+          await point.setViewportSize({width,height:820});
+          const [row,list,qr,info,actions,trash]=await Promise.all([
+            card,point.locator('.point-list'),card.locator('.point-thumb'),card.locator('.point-info'),
+            card.locator('.point-actions'),card.getByRole('button',{name:/^Borrar/}),
+          ].map(el=>el.boundingBox()));
+          assert.ok(row&&list&&qr&&info&&actions&&trash);
+          assert.ok(qr.x+qr.width<=info.x && row.width<=list.width);
+          if(width>=1366){
+            assert.ok(info.x+info.width<=actions.x && actions.x-info.x-info.width<=15);
+            assert.ok(row.x+row.width-trash.x-trash.width<=15 && row.width<list.width*.8);
+          }else assert.ok(actions.y>=qr.y+qr.height);
+          assert.ok(await point.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        }
+      }finally{await point.close();}
+    });
+
     await t.test('agrupa las acciones de tienda en móvil y escritorio',async()=>{
       const desktop=await context.newPage();
       await desktop.setViewportSize({width:1366,height:768});
