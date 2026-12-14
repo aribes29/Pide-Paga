@@ -1,3 +1,6 @@
+import { readTrashConfirmation } from './trash-confirm.js';
+import { d1Orders } from './adapters/d1-orders.js';
+import { orderTrashSection } from './order-view.js';
 import { readBody } from './read-body.js';
 import { d1DeliveryPoints } from './adapters/d1-delivery-points.js';
 import { pointTrashSection } from './delivery-http.js';
@@ -5,7 +8,7 @@ import { maxStockUnits, parseStockLevels, parseStockUnits } from './application/
 import type { Database } from './d1.js';
 import { d1Products } from './adapters/d1-products.js';
 import { maxPhotoBytes, parseProductPrice, validateProduct } from './application/product.js';
-import { catalogSection, productDetail, productsPage, trashPage } from './product-view.js';
+import { catalogSection, productDetail, productPurgePage, productsPage, trashPage } from './product-view.js';
 
 const limit=maxPhotoBytes+64*1024;
 type Reply=(body:BodyInit|null,status?:number,headers?:Record<string,string>)=>Response;
@@ -19,8 +22,8 @@ async function readForm(req:Request):Promise<FormData|413|415|400> {
   catch {return 400;}
 }
 const uuid = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const productPath=new RegExp('^/tiendas/([a-z0-9]+(?:-[a-z0-9]+)*)/productos/(?:(nuevo|papelera)|('+uuid+')(?:/(foto|editar|borrar|recuperar|stock|quitar-stock|poner-a-la-venta|retirar-de-la-venta|ajustar-existencias))?)$');
-type ProductAction='nuevo'|'papelera'|'detalle'|'foto'|'editar'|'borrar'|'recuperar'|'stock'|'quitar-stock'|'poner-a-la-venta'|'retirar-de-la-venta'|'ajustar-existencias';
+export const productPath=new RegExp('^/tiendas/([a-z0-9]+(?:-[a-z0-9]+)*)/productos/(?:(nuevo|papelera)|('+uuid+')(?:/(foto|editar|borrar|recuperar|eliminar|stock|quitar-stock|poner-a-la-venta|retirar-de-la-venta|ajustar-existencias))?)$');
+type ProductAction='nuevo'|'papelera'|'detalle'|'foto'|'editar'|'borrar'|'recuperar'|'eliminar'|'stock'|'quitar-stock'|'poner-a-la-venta'|'retirar-de-la-venta'|'ajustar-existencias';
 const html={'Content-Type':'text/html; charset=utf-8'};
 const localForm={...html,'Referrer-Policy':'same-origin'};
 const json={'Content-Type':'application/json; charset=utf-8'};
@@ -68,13 +71,26 @@ export async function productRoute(
   const levelsAction=action==='ajustar-existencias';
   if(levelsAction && shop.slug!=='noctiva')return reply(null,404);
   const mutation=action==='borrar'||action==='recuperar'||stockAction||saleAction||levelsAction;
-  const allowed=formAction ? ['GET','POST'] : mutation ? ['POST'] : ['GET'];
+  const allowed=formAction || action==='eliminar' ? ['GET','POST'] : mutation ? ['POST'] : ['GET'];
   if (!allowed.includes(req.method)) return reply(null,405,{Allow:allowed.join(', ')});
   if (action==='papelera') {
     const page=pageNumber(url);
     const pointPage=pageNumber(url,'pagina-puntos');
     const [{items,hasNext},pointTrash]=await Promise.all([repo.trash(scope,page),d1DeliveryPoints(db).trash(scope,pointPage)]);
-    return reply(trashPage(shop.name,base,items,page,hasNext,pointTrashSection(shop.slug,pointTrash.points,url.searchParams.get('punto'),pointPage,pointTrash.hasNext)),200,localForm);
+    const orderPage=pageNumber(url,'pagina-pedidos');
+    const {orders,next}=await d1Orders(db).list(scope,orderPage,true);
+    return reply(trashPage(shop.name,base,items,page,hasNext,pointTrashSection(shop.slug,pointTrash.points,url.searchParams.get('punto'),pointPage,pointTrash.hasNext)+orderTrashSection(shop.slug,orders,url.searchParams.get('pedido'),orderPage,next)),200,localForm);
+  }
+  if(action==='eliminar'&&id){
+    if(req.method==='GET'){
+      const archived=await repo.archived(scope,id);
+      return archived?reply(productPurgePage(shop.name,base,id,archived.name),200,localForm):reply(null,404);
+    }
+    const site=req.headers.get('Sec-Fetch-Site');
+    if(req.headers.get('Origin')!==url.origin||(site!==null&&site!=='same-origin'))return reply(null,403);
+    const invalid=await readTrashConfirmation(req);
+    if(invalid)return reply(null,invalid);
+    return await repo.purge(scope,id)?reply(null,303,{Location:base+'/productos/papelera'}):reply(null,404);
   }
   if (action==='foto' && id) {
     const result=await repo.photo(scope,id);

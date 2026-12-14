@@ -105,7 +105,7 @@ test('el QR lleva a la mesa tras Google y los pedidos guardan un punto válido d
     assert.equal(confirmation.status,200);
     assert.match(await confirmation.text(),/¿Eliminar el punto definitivamente\?/);
     assert.equal((await post(request,merchant,pointRoute+'/eliminar',{})).status,400);
-    assert.equal((await post(request,merchant,pointRoute+'/eliminar',{confirmar:'1'})).headers.get('Location'),trash+'?punto=eliminado');
+    assert.equal((await post(request,merchant,pointRoute+'/eliminar',{confirmar:'1'})).headers.get('Location'),trash);
     assert.equal(raw.prepare('SELECT count(*) n FROM delivery_points WHERE id=?').get(id).n,0);
     const order=raw.prepare('SELECT delivery_point_id, delivery_point_code FROM customer_orders WHERE id=?').get(tableOrder);
     assert.equal(order.delivery_point_id,null);

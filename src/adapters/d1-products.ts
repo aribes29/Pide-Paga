@@ -53,6 +53,16 @@ export const d1Products=(db:Database)=>({
     return await db.prepare(`UPDATE store_products SET deleted_at=? WHERE store_slug=? AND id=? AND ${condition} AND ${membership(true)} RETURNING id`)
       .bind(trashed?scope.now:null,scope.slug,id,...auth(scope)).first<{id:string}>() !== null;
   },
+  archived(scope:Scope,id:string) {
+    return db.prepare(`SELECT name FROM store_products
+      WHERE store_slug=? AND id=? AND deleted_at IS NOT NULL AND ${membership(true)}`)
+      .bind(scope.slug,id,...auth(scope)).first<{name:string}>();
+  },
+  async purge(scope:Scope,id:string) {
+    // Order lines are historical snapshots, not foreign keys to the product.
+    return await db.prepare(`DELETE FROM store_products WHERE store_slug=? AND id=? AND deleted_at IS NOT NULL
+      AND ${membership(true)} RETURNING id`).bind(scope.slug,id,...auth(scope)).first<{id:string}>() !== null;
+  },
   async trash(scope:Scope,page:number) {
     const {results}=await db.prepare(`SELECT id,name,price_cents FROM store_products
       WHERE store_slug=? AND deleted_at IS NOT NULL AND ${membership(true)}

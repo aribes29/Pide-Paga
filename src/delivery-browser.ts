@@ -93,9 +93,9 @@ mountPoints();
 
 document.addEventListener('click',event=>{
   if(event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||!(event.target instanceof Element))return;
-  const trigger=event.target.closest<HTMLAnchorElement>('[data-point-purge]');
-  if(!trigger?.dataset.pointPurge)return;
-  const dialog=document.getElementById(trigger.dataset.pointPurge);
+  const trigger=event.target.closest<HTMLAnchorElement>('[data-trash-confirm]');
+  if(!trigger?.dataset.trashConfirm)return;
+  const dialog=document.getElementById(trigger.dataset.trashConfirm);
   if(!(dialog instanceof HTMLDialogElement)||typeof dialog.showModal!=='function')return;
   dialog.showModal();
   event.preventDefault();

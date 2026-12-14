@@ -43,3 +43,18 @@ punto eliminado.
 Las pruebas de integración cubren el QR antes y después, los códigos repetidos,
 los permisos y el historial de pedidos. Playwright cubre enviar a la papelera,
 recuperar, cancelar la confirmación y confirmar el borrado.
+
+## Papelera de pedidos
+
+El titular puede archivar un pedido desde su fila y recuperarlo en la papelera
+de su tienda. No es una cancelación: no modifica existencias, el histórico ni
+el recibo del cliente. El contador visible solo incluye pedidos activos; el
+aviso sonoro se basa en los pedidos registrados en total, por lo que recuperar
+un pedido no genera otro aviso. La primera página solo recibe las filas si cambia el total histórico o la
+revisión de archivo de su tienda, incluso si el contador visible no cambia.
+
+La confirmación de borrado definitivo es común para productos y puntos.
+Tras confirmar, la fila desaparece sin añadir un mensaje de éxito. Si se borra
+un producto archivado, su ficha, foto y opciones se eliminan; los pedidos ya
+realizados conservan sus líneas históricas. La pestaña Productos sigue accesible
+desde la barra de opciones de la papelera.

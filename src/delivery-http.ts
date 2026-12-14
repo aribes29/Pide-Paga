@@ -1,3 +1,4 @@
+import { readTrashConfirmation, trashConfirmDialog, trashConfirmPage, trashConfirmTrigger } from './trash-confirm.js';
 import { backLink } from './back-link.js';
 import { orderIdPattern } from './adapters/d1-orders.js';
 import { d1DeliveryPoints } from './adapters/d1-delivery-points.js';
@@ -38,10 +39,10 @@ export const deliveryCss=`
   .point-item-pickup{grid-template-columns:auto minmax(0,max-content) max-content;grid-template-areas:"qr info actions"}
 }
 .point-dialog{box-sizing:border-box;width:min(30rem,calc(100% - 24px));max-height:calc(100% - 24px);margin:auto;padding:20px;text-align:center;border:1px solid var(--line,#d5ddd6);border-radius:18px;background:var(--surface,#fff);color:inherit;overflow:auto}
-.trash-list .point-trash-actions{display:flex;align-items:center;gap:.45rem}
-.trash-list .point-purge{display:grid;place-items:center;box-sizing:border-box;width:44px;height:44px;border:1px solid currentColor;border-radius:10px;text-decoration:none}
-.point-purge svg{width:20px;height:20px}
-.point-purge-buttons{display:flex;flex-wrap:wrap;justify-content:center;gap:.55rem}
+.trash-list .trash-actions{display:flex;align-items:center;gap:.45rem}
+.trash-list .trash-purge{display:grid;place-items:center;box-sizing:border-box;width:44px;height:44px;border:1px solid currentColor;border-radius:10px;text-decoration:none}
+.trash-purge svg{width:20px;height:20px}
+.trash-purge-buttons{display:flex;flex-wrap:wrap;justify-content:center;gap:.55rem}
 .point-dialog::backdrop{background:#121019b8}.point-dialog h2{margin:0 0 12px;font-size:1.3rem;overflow-wrap:anywhere}
 .point-dialog .point-qr-image{margin:0 auto 16px;width:min(100%,320px);height:auto;border-radius:4px}
 .point-toast{box-sizing:border-box;position:fixed;z-index:20;inset:auto 16px 16px auto;width:max-content;max-width:calc(100% - 32px);max-width:min(24rem,calc(100% - 32px));margin:0;padding:12px 16px;border:1px solid #317354;border-radius:12px;background:#edf8ef;color:#194930;box-shadow:0 6px 22px #0003;transition:opacity .24s ease,transform .24s ease;pointer-events:none}
@@ -116,26 +117,21 @@ function pointScreen(shop:Merchant,title:string,content:string,fragment:boolean,
   });
 }
 
-const pointPurgeForm=(action:string)=>`<form class="compact-form" action="${action}" method="post">
-  <input type="hidden" name="confirmar" value="1"><button type="submit" class="danger-button">Eliminar definitivamente</button></form>`;
-const pointPurgeWarning=(label:string)=>`<p>Vas a eliminar «${label}» y su QR. No podrás recuperarlo. Los pedidos anteriores conservarán los datos del punto.</p>`;
+const pointPurgeTitle='¿Eliminar el punto definitivamente?';
+const pointPurgeWarning=(label:string)=>`Vas a eliminar «${label}» y su QR. No podrás recuperarlo. Los pedidos anteriores conservarán los datos del punto.`;
 
 export function pointTrashSection(slug:string,points:readonly DeliveryPoint[],status:string|null,page:number,hasNext:boolean){
   const base=merchantTrashUrl(slug);
-  const notices:Readonly<Record<string,string>>={recuperado:'Punto recuperado. Su QR original vuelve a funcionar.',eliminado:'Punto eliminado definitivamente.',duplicado:'No se pudo recuperar el punto: ya hay otro activo con ese código.'};
+  const notices:Readonly<Record<string,string>>={recuperado:'Punto recuperado. Su QR original vuelve a funcionar.',duplicado:'No se pudo recuperar el punto: ya hay otro activo con ese código.'};
   const notice=status && Object.hasOwn(notices,status)?`<p class="notice ${status==='duplicado'?'error':'success'}" role="${status==='duplicado'?'alert':'status'}">${notices[status]}</p>`:'';
   const rows=points.map(point=>{
-    const route=merchantPointsUrl(slug)+'/'+point.id,label=esc(labelPoint(point)),dialogId='point-purge-'+point.id;
-    return `<li><div><strong>${label}</strong>${point.kind==='pickup'?`<span class="trash-price">Código: ${esc(point.code)}</span>`:''}</div>
-      <div class="point-trash-actions">
-        <form class="compact-form" action="${route}/recuperar" method="post"><button type="submit">Recuperar<span class="sr-only"> ${label}</span></button></form>
-        <a class="point-purge" href="${route}/eliminar" data-point-purge="${dialogId}" aria-label="Eliminar definitivamente ${label}" title="Eliminar definitivamente"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></a>
-      </div>
-      <dialog id="${dialogId}" class="point-dialog" aria-labelledby="${dialogId}-title" aria-describedby="${dialogId}-description">
-        <h2 id="${dialogId}-title">¿Eliminar el punto definitivamente?</h2>
-        <div id="${dialogId}-description">${pointPurgeWarning(label)}</div>
-        <div class="point-purge-buttons"><form method="dialog" class="compact-form"><button type="submit" autofocus>Cancelar</button></form>${pointPurgeForm(route+'/eliminar')}</div>
-      </dialog></li>`;
+    const route=merchantPointsUrl(slug)+'/'+point.id,label=labelPoint(point);
+    const purge={action:route+'/eliminar',dialogId:'point-purge-'+point.id,label,title:pointPurgeTitle,warning:pointPurgeWarning(label)};
+    return `<li><div><strong>${esc(label)}</strong>${point.kind==='pickup'?`<span class="trash-price">Código: ${esc(point.code)}</span>`:''}</div>
+      <div class="trash-actions">
+        <form class="compact-form" action="${route}/recuperar" method="post"><button type="submit">Recuperar<span class="sr-only"> ${esc(label)}</span></button></form>
+        ${trashConfirmTrigger(purge)}
+      </div>${trashConfirmDialog(purge)}</li>`;
   }).join('');
   return `<section class="inventory" aria-labelledby="point-trash-title"><h2 id="point-trash-title">Puntos de entrega borrados</h2>${notice}
     ${rows?`<ul class="trash-list">${rows}</ul>`:'<p>No hay puntos de entrega borrados en esta página.</p>'}
@@ -184,16 +180,12 @@ export async function merchantPoints(req:Request,db:Database,shop:Merchant,token
         return restored||conflict?reply(null,303,{Location:trash+'?punto='+(restored?'recuperado':'duplicado')}):reply(null,404);
       }
       if(!post){
-        const body=pointPurgeWarning(esc(labelPoint(p)))+
-          `<div class="actions">${pointPurgeForm(requestUrl.pathname)}<a href="${trash}">Cancelar</a></div>`;
-        return reply(merchantPage(shop.name,'¿Eliminar el punto definitivamente?',body,{nav:{slug:shop.slug,active:'products',canManage:true}}),200,panelHeaders);
+        const body=trashConfirmPage(requestUrl.pathname,trash,pointPurgeWarning(labelPoint(p)));
+        return reply(merchantPage(shop.name,pointPurgeTitle,body,{nav:{slug:shop.slug,active:'products',canManage:true}}),200,panelHeaders);
       }
-      if(req.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='application/x-www-form-urlencoded')return reply(null,415);
-      const confirmation=await readBody(req,128);
-      if(typeof confirmation==='number')return reply(null,confirmation);
-      const values=new URLSearchParams(await confirmation.text()).getAll('confirmar');
-      if(values.length!==1||values[0]!=='1')return reply(null,400);
-      return await repo.purge(scope,id)?reply(null,303,{Location:trash+'?punto=eliminado'}):reply(null,404);
+      const invalid=await readTrashConfirmation(req);
+      if(invalid)return reply(null,invalid);
+      return await repo.purge(scope,id)?reply(null,303,{Location:trash}):reply(null,404);
     }
     if(!p?.active)return reply(null,404);
     const link=new URL(pointCartPath(shop.slug,p.id),requestUrl.origin).href;

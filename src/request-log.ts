@@ -17,14 +17,14 @@ export function routeLabel(path: string): string {
   if(/^\/comprar\/noctiva\/(portada\.(js|css)|(dia|noche)\.webp)$/.test(path))return 'asset';
   if(/^\/comprar\/[a-z0-9-]+\/realizar-pedido$/.test(path))return '/comprar/:slug/realizar-pedido';
   if(/^\/tiendas\/[a-z0-9-]+\/pedidos\/estado$/.test(path))return '/tiendas/:slug/pedidos/estado';
-  const merchantOrder=/^\/tiendas\/[a-z0-9-]+\/pedidos(\/[0-9a-f-]+)?$/.exec(path);
-  if(merchantOrder)return '/tiendas/:slug/pedidos'+(merchantOrder[1]?'/:id':'');
+  const merchantOrder=/^\/tiendas\/[a-z0-9-]+\/pedidos(\/[0-9a-f-]+)?(?:\/(borrar|recuperar))?$/.exec(path);
+  if(merchantOrder)return '/tiendas/:slug/pedidos'+(merchantOrder[1]?'/:id':'')+(merchantOrder[2]?'/'+merchantOrder[2]:'');
   const customerProduct=/^\/comprar\/[a-z0-9-]+\/productos\/[0-9a-f-]+(?:\/(foto|anadir|quitar))?$/.exec(path);
   if(customerProduct) return '/comprar/:slug/productos/:id'+(customerProduct[1]?'/'+customerProduct[1]:'');
   if(/^\/comprar\/[a-z0-9-]+$/.test(path))return '/comprar/:slug';
   const shopProductList=/^\/tiendas\/[a-z0-9-]+\/productos\/(nuevo|papelera)$/.exec(path);
   if(shopProductList) return '/tiendas/:slug/productos/'+shopProductList[1];
-  const shopProductAction=/^\/tiendas\/[a-z0-9-]+\/productos\/[0-9a-f-]+\/(editar|borrar|recuperar|stock|quitar-stock|poner-a-la-venta|retirar-de-la-venta)$/.exec(path);
+  const shopProductAction=/^\/tiendas\/[a-z0-9-]+\/productos\/[0-9a-f-]+\/(editar|borrar|recuperar|eliminar|stock|quitar-stock|poner-a-la-venta|retirar-de-la-venta)$/.exec(path);
   if(shopProductAction) return '/tiendas/:slug/productos/:id/'+shopProductAction[1];
   if (/^\/tiendas\/[a-z0-9-]+\/productos\/[0-9a-f-]+\/foto$/.test(path)) return '/tiendas/:slug/productos/:id/foto';
   if (/^\/tiendas\/[a-z0-9-]+\/productos\/[0-9a-f-]+$/.test(path)) return '/tiendas/:slug/productos/:id';
