@@ -67,11 +67,14 @@ export async function merchantOrderPage(req:Request,db:Database,scope:Scope,name
   if(id) {
     const [detail,count]=await Promise.all([repo.detail(scope,id),repo.count(scope)]);
     if(!detail)return null;
-    return merchantPage(name,'Pedido '+orderRef(id),`${liveOrderTools(base,count?.count??0,{lifetime:count?.lifetime,revision:count?.revision})}<section class="inventory" aria-label="Resumen del pedido"><p>${escape(name)} · ${meta(detail)}</p><p>Pedido de prueba. Sin pago registrado.</p>
+    return merchantPage(name,'Pedido '+orderRef(id),`${liveOrderTools(base,count?.count??0,{lifetime:count?.lifetime,revision:count?.revision})}<section class="inventory order-detail-summary" aria-label="Resumen del pedido"><p>${escape(name)} · ${meta(detail)}</p><p>Pedido de prueba. Sin pago registrado.</p>
     ${detail.home_delivery_address?`<p><strong>A domicilio</strong> · ${escape(detail.home_delivery_address)}</p>`:''}
     ${!detail.home_delivery_address&&deliveryLabel(detail)?`<p><strong>${escape(deliveryLabel(detail)!)}</strong>${detail.delivery_point_address?' · '+escape(detail.delivery_point_address):''}</p>`:''}
-    <ul class="inventory-list">${detail.lines.map(l=>`<li><span><strong>${escape(l.name)}</strong><br>${l.extras_label?`<small>Extras: ${escape(l.extras_label)}</small><br>`:''}${l.units} × ${money(l.unit_cents)}</span>
-    <strong>${money(l.units*l.unit_cents)}</strong></li>`).join('')}</ul>
+    <ul class="inventory-list">${detail.lines.map(l=>`<li class="order-detail-line">
+      <div class="order-line-product"><strong class="order-line-name">${escape(l.name)}</strong>
+      ${l.extras_label?`<small class="order-line-extras" title="Extras: ${escape(l.extras_label)}">Extras: ${escape(l.extras_short_label??l.extras_label)}</small>`:''}</div>
+      <span class="order-line-quantity">${l.units} × ${money(l.unit_cents)}</span>
+      <strong class="order-line-total">${money(l.units*l.unit_cents)}</strong></li>`).join('')}</ul>
     <p class="cart-total"><span>Total</span><strong>${money(detail.total_cents)}</strong></p></section>
     ${backLink(base+'/pedidos','Volver a pedidos')}`,{nav:{slug:scope.slug,active:'orders',canManage:true,count:count?.count??0}});
   }

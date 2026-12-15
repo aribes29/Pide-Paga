@@ -5,7 +5,7 @@ export const orderIdPattern='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 export const validOrderId=new RegExp('^'+orderIdPattern+'$');
 export type Order = {id:string;created_at:number;total_cents:number;delivery_point_id:string|null;
   home_delivery_address:string|null;delivery_point_kind:DeliveryPointKind|null;delivery_point_code:string|null;delivery_point_name:string|null;delivery_point_address:string|null};
-type Line={name:string;unit_cents:number;units:number;extras_label:string};
+type Line={name:string;unit_cents:number;units:number;extras_label:string;extras_short_label:string|null};
 type Scope={slug:string;tokenHash:string;now:number};
 const owner=`EXISTS (SELECT 1 FROM merchant_account_sessions a
   JOIN store_memberships m ON m.google_subject=a.google_subject
@@ -70,7 +70,16 @@ export const d1Orders=(db:Database)=>({
     const order=await db.prepare(`SELECT ${publicFields} FROM customer_orders WHERE store_slug=? AND merchant_trashed_at IS NULL AND ${owner} AND id=?`)
       .bind(...merchantArgs(scope),id).first<Order>();
     if(!order)return null;
-    const {results}=await db.prepare(`SELECT l.name,l.unit_cents,l.units,l.extras_label FROM customer_order_lines l JOIN customer_orders ON customer_orders.id=l.order_id
+    const {results}=await db.prepare(`SELECT l.name,l.unit_cents,l.units,l.extras_label,
+      (SELECT group_concat(label,', ') FROM (
+        SELECT coalesce(e.label,j.value ->> 'name') AS label
+        FROM json_each(l.extras_snapshot) j
+        LEFT JOIN store_extras e ON e.store_slug=customer_orders.store_slug
+          AND e.id=(j.value ->> 'id') AND e.name=(j.value ->> 'name')
+        WHERE j.type='object'
+        ORDER BY CAST(j.key AS INTEGER)
+      )) AS extras_short_label
+      FROM customer_order_lines l JOIN customer_orders ON customer_orders.id=l.order_id
       WHERE customer_orders.store_slug=? AND customer_orders.merchant_trashed_at IS NULL AND ${owner} AND l.order_id=? ORDER BY l.name COLLATE NOCASE,l.product_id,l.variant`)
       .bind(...merchantArgs(scope),id).all<Line>();
     return results.length?{...order,lines:results}:null;
