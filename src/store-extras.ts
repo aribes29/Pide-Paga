@@ -143,7 +143,7 @@ export const merchantExtrasCss=`
 .extras-manager li small{display:block}
 .extra-list-price{white-space:nowrap;font-variant-numeric:tabular-nums}
 @media(min-width:800px){
-  .extras-manager:has(.extras-list-layout){max-width:49rem}
+  .extras-manager:has(.extras-list-layout){max-width:54rem}
   .extras-list-layout li{background:var(--surface,#fff)}
   .extras-list-layout .extra-description{display:grid;grid-template-columns:minmax(0,1fr) 8.5rem 4.65rem;flex:1;align-items:center;column-gap:.6rem}
   .extras-list-layout .extra-description strong{min-width:0;overflow-wrap:anywhere}

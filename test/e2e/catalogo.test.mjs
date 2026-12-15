@@ -1499,7 +1499,8 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
           assert.ok(await firstExtra.locator('.extra-description strong').evaluate(el=>{
             const text=document.createRange();text.selectNodeContents(el);
             const rects=Array.from(text.getClientRects());const cell=el.getBoundingClientRect();
-            return rects.length===1&&rects[0].right<=cell.right+1&&getComputedStyle(el).textOverflow!=='ellipsis';
+            return rects.length>0&&rects.every(r=>Math.abs(r.top-rects[0].top)<2&&r.right<=cell.right+1)
+              &&getComputedStyle(el).textOverflow!=='ellipsis';
           }));
 
         }else assert.ok(price.y>=label.y+label.height-1);
