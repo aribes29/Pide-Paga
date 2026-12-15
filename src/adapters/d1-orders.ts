@@ -4,7 +4,7 @@ import type { Database } from '../d1.js';
 export const orderIdPattern='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 export const validOrderId=new RegExp('^'+orderIdPattern+'$');
 export type Order = {id:string;created_at:number;total_cents:number;delivery_point_id:string|null;
-  delivery_point_kind:DeliveryPointKind|null;delivery_point_code:string|null;delivery_point_name:string|null;delivery_point_address:string|null};
+  home_delivery_address:string|null;delivery_point_kind:DeliveryPointKind|null;delivery_point_code:string|null;delivery_point_name:string|null;delivery_point_address:string|null};
 type Line={name:string;unit_cents:number;units:number;extras_label:string};
 type Scope={slug:string;tokenHash:string;now:number};
 const owner=`EXISTS (SELECT 1 FROM merchant_account_sessions a
@@ -12,9 +12,13 @@ const owner=`EXISTS (SELECT 1 FROM merchant_account_sessions a
   WHERE m.store_slug=customer_orders.store_slug AND m.access_role='owner'
   AND a.token_hash=? AND a.idle>? AND a.absolute>?)`;
 const merchantArgs=(scope:Scope)=>[scope.slug,scope.tokenHash,scope.now,scope.now] as const;
-const publicFields='id,created_at,total_cents,delivery_point_id,delivery_point_kind,delivery_point_code,delivery_point_name,delivery_point_address';
+const publicFields='id,created_at,total_cents,delivery_point_id,delivery_point_kind,delivery_point_code,delivery_point_name,delivery_point_address,home_delivery_address';
 export const d1Orders=(db:Database)=>({
-  async place(session:string,slug:string,id:string,total:number,now:number,pointId:string|null=null) {
+  async homeDeliveryAvailable(slug:string){
+    return (await db.prepare('SELECT home_delivery FROM store_operating_settings WHERE store_slug=? AND home_delivery=1')
+      .bind(slug).first<{home_delivery:number}>())!==null;
+  },
+  async place(session:string,slug:string,id:string,total:number,now:number,pointId:string|null=null,homeAddress:string|null=null) {
     // One SQLite statement; the trigger snapshots prices, deducts units and clears the cart atomically.
     await db.prepare(`WITH candidate AS (
       SELECT count(*) AS size,sum(c.units*c.price_cents) AS total,
@@ -24,12 +28,13 @@ export const d1Orders=(db:Database)=>({
       SELECT id,kind,code,name,address FROM delivery_points WHERE store_slug=? AND id=? AND active=1
     )
     INSERT INTO customer_orders(id,store_slug,customer_subject,created_at,total_cents,checkout_source,
-      delivery_point_id,delivery_point_kind,delivery_point_code,delivery_point_name,delivery_point_address)
-      SELECT ?,?,s.google_subject,?,candidate.total,s.token_hash,p.id,p.kind,p.code,p.name,p.address
+      delivery_point_id,delivery_point_kind,delivery_point_code,delivery_point_name,delivery_point_address,home_delivery_address)
+      SELECT ?,?,s.google_subject,?,candidate.total,s.token_hash,p.id,p.kind,p.code,p.name,p.address,?
       FROM candidate CROSS JOIN customer_sessions s LEFT JOIN selected_point p ON 1=1
       WHERE s.token_hash=? AND s.idle>? AND s.absolute>? AND size>0 AND invalid=0 AND candidate.total=?
         AND (? IS NULL OR p.id IS NOT NULL)
-    ON CONFLICT(id) DO NOTHING RETURNING id`).bind(session,slug,slug,pointId,id,slug,now,session,now,now,total,pointId).first<{id:string}>();
+        AND (? IS NULL OR (p.id IS NULL AND EXISTS (SELECT 1 FROM store_operating_settings WHERE store_slug=? AND home_delivery=1)))
+    ON CONFLICT(id) DO NOTHING RETURNING id`).bind(session,slug,slug,pointId,id,slug,now,homeAddress,session,now,now,total,pointId,homeAddress,slug).first<{id:string}>();
     return this.receipt(session,slug,id,now);
   },
   receipt(session:string,slug:string,id:string,now:number) {

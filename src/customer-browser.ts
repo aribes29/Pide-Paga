@@ -10,6 +10,43 @@ function mountCustomerControls() {
   const close=document.querySelectorAll<HTMLAnchorElement>('[data-close-cart]');
   const status=document.querySelector<HTMLElement>('[data-cart-message]');
   const cartBody=dialog?.querySelector<HTMLElement>('[data-cart-body]');
+  function updateHomeAddress(){
+    const delivery=cartBody?.querySelector<HTMLSelectElement>('#checkout-point');
+    const address=cartBody?.querySelector<HTMLInputElement>('#checkout-address');
+    if(!delivery||!address)return;
+    address.required=delivery.value==='domicilio';
+    address.disabled=!address.required;
+    const field=address.closest<HTMLElement>('[data-home-address]');
+    if(field)field.hidden=!address.required;
+    const missing=address.required&&!address.value.trim();
+    address.setCustomValidity(missing?'Indica la dirección para la entrega a domicilio.':'');
+    if(!missing){
+      field?.querySelector('[data-address-error]')?.remove();
+      address.removeAttribute('aria-invalid');
+      address.setAttribute('aria-describedby','home-address-help');
+    }
+  }
+  cartBody?.addEventListener('change',updateHomeAddress,options);
+  cartBody?.addEventListener('input',updateHomeAddress,options);
+  cartBody?.addEventListener('invalid',event=>{
+    const address=event.target;
+    if(!(address instanceof HTMLInputElement)||address.id!=='checkout-address'||!address.required||address.value.trim())return;
+    const field=address.closest<HTMLElement>('[data-home-address]');
+    if(!field)return;
+    event.preventDefault();
+    field.querySelector('[data-address-error]')?.remove();
+    const error=document.createElement('p');
+    error.id='checkout-address-error';
+    error.className='notice error';
+    error.dataset.addressError='';
+    error.setAttribute('role','alert');
+    error.textContent='Indica la dirección para la entrega a domicilio.';
+    address.after(error);
+    address.setAttribute('aria-invalid','true');
+    address.setAttribute('aria-describedby','home-address-help checkout-address-error');
+    address.focus();
+  },{...options,capture:true});
+  updateHomeAddress();
   function showCart(){
     if(!dialog?.showModal)return false;
     if(dialog.open){
@@ -50,6 +87,7 @@ function mountCustomerControls() {
       if(typeof data.cart==='string' && typeof data.count==='string' && typeof data.total==='string'){
         // Same-origin, server-rendered markup with all customer/catalog text escaped.
         cartBody.innerHTML=data.cart;
+        updateHomeAddress();
         for(const node of document.querySelectorAll('[data-cart-count]'))node.textContent=data.count;
         for(const node of document.querySelectorAll('[data-cart-total]'))node.textContent=data.total;
       }

@@ -10,7 +10,7 @@ const escape=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const base='/tiendas/noctiva';
 type Options={dashboard?:boolean;quietHeading?:boolean;nav:MerchantNavigation};
 const merchantAssets='<link rel="stylesheet" href="/puntos-entrega.css">'+
-  ['/comercio-productos.js','/puntos-entrega.js','/pedidos-en-directo.js','/espacio-dinamico.js'].map(src=>`<script type="module" src="${src}"></script>`).join('');
+  ['/comercio-productos.js','/puntos-entrega.js','/pedidos-en-directo.js','/espacio-dinamico.js','/ajustes-tienda.js'].map(src=>`<script type="module" src="${src}"></script>`).join('');
 function merchantBrandedPage(brasa:boolean,title:string,body:string,{dashboard=false,quietHeading=false,nav}:Options) {
   const name=brasa?'Brasa & Barrio':'NOCTIVA';
   const themeCss=brasa?'/panel-tienda.css':base+'/portada.css';

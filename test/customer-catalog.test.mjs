@@ -289,3 +289,36 @@ test('el botón rápido y los extras usan precios del servidor y no dividen el s
     assert.match(sold,/Natural.*Agotado/s);assert.doesNotMatch(sold,/aria-label="Añadir Natural"/);
   }finally{raw.close();}
 });
+
+test('domicilio es explícito, preserva el recibo y solo se guarda en tiendas activadas',async()=>{
+  const {request,raw}=setup();
+  try{
+    raw.exec(`INSERT INTO store_products(id,store_slug,name,description,price_cents,created_at,stock_units,sale_units)
+      VALUES ('${a}','noctiva','Fermentado','Descripción',350,1,7,5);`);
+    const base='/comprar/noctiva', shop='/tiendas/noctiva';
+    const customer={Cookie:cookie(await login(request,'cliente-domicilio'))}, other={Cookie:cookie(await login(request,'otro-domicilio'))};
+    const merchant={Cookie:cookie(await login(request,'owner','/auth/google'))};
+    const post=(path,body,h=customer)=>request(path,{method:'POST',headers:{...h,Origin:origin},body:new URLSearchParams(body)});
+    const id=crypto.randomUUID(),address='Calle <Luz>, 12, 43201 Reus';
+    const payload={pedido:id,total:'350',punto:'domicilio',direccion:address};
+    assert.equal((await post(base+'/productos/'+a+'/anadir',{quantity:'1'})).status,303);
+    assert.doesNotMatch(await(await request(base+'?ver=pedido',{headers:customer})).text(),/value="domicilio"/);
+    assert.equal((await post(base+'/realizar-pedido',payload)).status,409);
+    raw.exec("INSERT INTO store_operating_settings (store_slug,address,latitude,longitude,home_delivery) VALUES ('noctiva','Reus',41.15,1.10,1)");
+    const menu=await(await request(base+'?ver=pedido',{headers:customer})).text();
+    assert.match(menu,/value="domicilio">A domicilio/);
+    assert.match(menu,/Entrega sujeta a confirmación/);
+    assert.equal((await post(base+'/realizar-pedido',{...payload,direccion:' '})).status,409);
+    assert.equal(raw.prepare('SELECT count(*) n FROM customer_orders').get().n,0);
+    const result=await post(base+'/realizar-pedido',payload);
+    assert.equal(result.status,303);
+    assert.equal(raw.prepare('SELECT home_delivery_address FROM customer_orders').get().home_delivery_address,address);
+    assert.match(await(await request(base+'?pedido='+id,{headers:customer})).text(),/A domicilio<\/strong> · Calle &lt;Luz&gt;/);
+    assert.doesNotMatch(await(await request(base+'?pedido='+id,{headers:other})).text(),/Calle &lt;Luz&gt;/);
+    assert.match(await(await request(shop+'/pedidos/'+id,{headers:merchant})).text(),/A domicilio<\/strong> · Calle &lt;Luz&gt;/);
+    assert.doesNotMatch(await(await request(shop+'/pedidos/estado?lista=1',{headers:merchant})).text(),/Calle/);
+    raw.exec("UPDATE store_operating_settings SET home_delivery=0 WHERE store_slug='noctiva'");
+    assert.equal((await post(base+'/realizar-pedido',payload)).headers.get('Location'),result.headers.get('Location'));
+    assert.equal(raw.prepare('SELECT sale_units FROM store_products WHERE id=?').get(a).sale_units,4);
+  }finally{raw.close();}
+});

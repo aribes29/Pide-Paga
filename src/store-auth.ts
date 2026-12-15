@@ -1,6 +1,8 @@
 import { readTrashConfirmation } from './trash-confirm.js';
 import { noticeAssets, noticeCss } from './platform-notices.js';
-import { noticesScript } from './browser-asset.js';
+import { noticesScript, storeSettingsScript, storeMapScript } from './browser-asset.js';
+import { loadStoreSettings, mapsBrowserKey, parseStoreSettings, saveStoreSettings, settingsCss, storeSettingsForm } from './store-settings.js';
+import { readBody } from './read-body.js';
 import { faviconLink } from './brand.js';
 import { backLink, backLinkCss } from './back-link.js';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
@@ -26,7 +28,7 @@ import { productScript, orderScript, customerScript, deliveryScript, workspaceSc
 import { catalogCss, productCss } from './product-view.js';
 
 type Credentials = { id: string; secret: string; owner?: string; returnUri: string };
-export type StoreEnv = { DB: Database; APP_ORIGIN?: string; GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string; NOCTIVA_OWNER_EMAIL?: string; STORE_CREATOR_EMAIL?: string };
+export type StoreEnv = { DB: Database; APP_ORIGIN?: string; GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string; NOCTIVA_OWNER_EMAIL?: string; STORE_CREATOR_EMAIL?: string; GOOGLE_MAPS_BROWSER_KEY?: string };
 type Flow = { state: string; nonce: string; verifier: string };
 type AccessMode='store'|'customer'|'remembered_customer';
 export type Exchange = (code:string, flow:Flow, credentials:Credentials) => Promise<VerifiedIdentity>;
@@ -59,7 +61,7 @@ const credentials = (e:StoreEnv,returnUri:string):Credentials|null => {
   return id && secret ? {id,secret,returnUri,owner:owner?.endsWith('@gmail.com') ? owner : undefined} : null;
 };
 function respond(body:BodyInit|null,status=200,extra:Record<string,string>={},cookies:string[]=[]){
-  const h=new Headers({'Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',...extra});
+  const h=new Headers({'Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',...extra});
   for(const c of cookies)h.append('Set-Cookie',c);
   return new Response(body,{status,headers:h});
 }
@@ -113,6 +115,17 @@ export const exchangeGoogle:Exchange=async(code, flow, cfg)=>{
 
 export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), exchange:Exchange=exchangeGoogle):Promise<Response|null>{
   const url=new URL(req.url),path=url.pathname,db=env.DB;
+  if(path==='/ajustes-tienda.js'&&req.method==='GET')return respond(storeSettingsScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
+  if(path==='/mapa-ajustes.js'&&req.method==='GET')return respond(storeMapScript,200,{'Content-Type':'text/javascript; charset=utf-8','Access-Control-Allow-Origin':'*'});
+  if(path==='/mapa-ajustes.css'&&req.method==='GET')return respond('html,body,#store-map{height:100%;margin:0}body{font:16px system-ui}',200,{'Content-Type':'text/css; charset=utf-8'});
+  if(path==='/mapa-ajustes'&&req.method==='GET'){
+    const key=mapsBrowserKey(env.GOOGLE_MAPS_BROWSER_KEY),expected=configuredOrigin(env.APP_ORIGIN);
+    if(!key||url.origin!==expected)return respond(null,404);
+    // Keep Google scripts in a sandboxed document, never in the merchant workspace.
+    const mapPolicy="default-src 'none'; sandbox allow-scripts; script-src 'self' https://maps.googleapis.com https://maps.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com; font-src https://fonts.gstatic.com; connect-src https://*.googleapis.com https://*.gstatic.com https://*.google.com; worker-src blob:; frame-ancestors 'self'; form-action 'none'; base-uri 'none'";
+    return respond(`<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mapa de la tienda</title><link rel="stylesheet" href="/mapa-ajustes.css"><main id="store-map" data-google-map="${key}"></main><script type="module" src="/mapa-ajustes.js"></script></html>`,200,
+      {'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'origin','Content-Security-Policy':mapPolicy});
+  }
   if(path==='/avisos.css'&&req.method==='GET')return respond(noticeCss,200,{'Content-Type':'text/css; charset=utf-8'});
   if(path==='/avisos.js'&&req.method==='GET')return respond(noticesScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
   if(path==='/puntos-entrega.css'&&req.method==='GET')return respond(deliveryCss,200,{'Content-Type':'text/css; charset=utf-8'});
@@ -120,7 +133,7 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
   if(path==='/puntos-entrega.js'&&req.method==='GET')return respond(deliveryScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
   if(path==='/comercio-productos.js' && req.method==='GET')return respond(productScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
   if(path==='/pedidos-en-directo.js' && req.method==='GET')return respond(orderScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
-  if(path==='/comercio-productos.css' && req.method==='GET')return respond(productCss+catalogCss+backLinkCss+merchantNavCss,200,{'Content-Type':'text/css; charset=utf-8'});
+  if(path==='/comercio-productos.css' && req.method==='GET')return respond(productCss+catalogCss+backLinkCss+merchantNavCss+settingsCss,200,{'Content-Type':'text/css; charset=utf-8'});
   if(path==='/carta-cliente.js' && req.method==='GET')return respond(customerScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
   if(path==='/panel-tienda.css' && req.method==='GET')return respond(customerCss+merchantCss,200,{'Content-Type':'text/css; charset=utf-8'});
   if(path==='/carta-cliente.css' && req.method==='GET')return respond(customerCss,200,{'Content-Type':'text/css; charset=utf-8'});
@@ -163,7 +176,8 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
     return redirect('/',[cook(sessionCookie,'',0)]);
   }
   const catalog=productPath.exec(path),orderPage=merchantOrderPath.exec(path),orderCheck=merchantOrderStatusPath.exec(path),points=deliveryPath.exec(path);
-  if(req.method!=='GET'&&!catalog&&!points&&!orderPage?.[3]&&!createStorePath&&!adminPath)return respond(null,405,{Allow:'GET'});
+  const operatingPath=/^\/tiendas\/([a-z0-9]+(?:-[a-z0-9]+)*)\/ajustes$/.exec(path);
+  if(req.method!=='GET'&&!catalog&&!points&&!orderPage?.[3]&&!createStorePath&&!adminPath&&!operatingPath)return respond(null,405,{Allow:'GET'});
   const cfg=credentials(env,origin+'/auth/google/callback');
   if(path==='/auth/google'||path==='/auth/google/callback'){
     if(!cfg)return message('El inicio de sesión con Google todavía no está activado.',503,[clearFlow]);
@@ -214,13 +228,13 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
     '/tiendas/noctiva/dia.webp':'day','/tiendas/noctiva/noche.webp':'night'
   } as Record<string,string>)[path];
   const storeSlug=/^\/tiendas\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(path)?.[1];
-  if(!asset&&!storeSlug&&!catalog&&!orderPage&&!orderCheck&&!points&&path!=='/mis-tiendas'&&!createStorePath&&!adminPath)return respond(null,404);
+  if(!asset&&!storeSlug&&!operatingPath&&!catalog&&!orderPage&&!orderCheck&&!points&&path!=='/mis-tiendas'&&!createStorePath&&!adminPath)return respond(null,404);
   if(!cfg)return message('El inicio de sesión con Google todavía no está activado.',503);
   const t=fromCookie(req,sessionCookie);
   const tokenHash=t ? await hash(t) : undefined;
   const stores=tokenHash ? await sessions.listBySession(tokenHash,now) : null;
   if(!stores) {
-    if(orderCheck||((createStorePath||adminPath||orderPage)&&req.method!=='GET'))return respond(null,401);
+    if(orderCheck||((createStorePath||adminPath||orderPage||operatingPath)&&req.method!=='GET'))return respond(null,401);
     if(asset||catalog?.[4]==='foto'||points?.[3]==='qr'||points?.[3]==='qr-png') return respond(null,401);
     if((catalog||points)&&req.method!=='GET') return message('Tu sesión de tienda ha caducado. Vuelve a entrar para guardar el producto.',401);
     return redirect('/auth/google',t?[cook(sessionCookie,'',0)]:[]);
@@ -277,7 +291,7 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
     }
     return redirect('/tiendas/'+encodeURIComponent(candidate.slug));
   }
-  const selected=stores.find(store=>store.slug===(asset?'noctiva':catalog?.[1]??orderPage?.[1]??orderCheck?.[1]??points?.[1]??storeSlug));
+  const selected=stores.find(store=>store.slug===(asset?'noctiva':catalog?.[1]??orderPage?.[1]??orderCheck?.[1]??points?.[1]??operatingPath?.[1]??storeSlug));
   if(!selected||!tokenHash)return respond(null,404);
   if(orderCheck) {
     if(req.method!=='GET')return respond(null,405,{Allow:'GET'});
@@ -314,17 +328,37 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
   if(catalog) return productRoute(req,db,selected,tokenHash,now,catalog,respond);
   if(!asset){
     const canManage=selected.accessRole==='owner';
-    const settings=url.searchParams.get('vista')==='ajustes';
+    const settings=!!operatingPath||url.searchParams.get('vista')==='ajustes';
     if(settings&&!canManage)return respond(null,403);
-    const [products,orders]=await Promise.all([settings?'':catalogForShop(url,db,selected.slug,tokenHash,now,canManage),
-      canManage?d1Orders(db).count({slug:selected.slug,tokenHash,now}):null]);
+    if(operatingPath&&req.method!=='POST')return respond(null,405,{Allow:'POST'});
+    if(!operatingPath&&req.method!=='GET')return respond(null,405,{Allow:'GET'});
     const base='/tiendas/'+encodeURIComponent(selected.slug);
+    let parsed:ReturnType<typeof parseStoreSettings>|undefined;
+    if(operatingPath){
+      const site=req.headers.get('Sec-Fetch-Site');
+      if(req.headers.get('Origin')!==url.origin||(site!==null&&site!=='same-origin'))return respond(null,403);
+      if(req.headers.get('Content-Type')?.split(';')[0]?.toLowerCase()!=='application/x-www-form-urlencoded')return respond(null,415);
+      const body=await readBody(req,4096);
+      if(typeof body==='number')return respond(null,body);
+      parsed=parseStoreSettings(new URLSearchParams(await body.text()));
+      if(!parsed.error){
+        if(!await saveStoreSettings(db,{slug:selected.slug,tokenHash,now},parsed.data))return respond(null,403);
+        return redirect(base+'?vista=ajustes&guardado=1');
+      }
+    }
+    const [products,orders,operating]=await Promise.all([
+      settings?'':catalogForShop(url,db,selected.slug,tokenHash,now,canManage),
+      canManage?d1Orders(db).count({slug:selected.slug,tokenHash,now}):null,
+      settings?(parsed?.data??loadStoreSettings(db,selected.slug)):null,
+    ]);
     const count=canManage?orders?.count??0:undefined;
     const tools=count===undefined?'':liveOrderTools(base,count,{settings,lifetime:orders?.lifetime,revision:orders?.revision});
-    const body=settings?`<section class="merchant-settings" aria-label="Ajustes de avisos"><h2>Avisos de pedidos</h2>${tools}</section>`:tools+products;
+    const feedback=parsed?.error?{error:parsed.error}:url.searchParams.get('guardado')==='1'?{saved:true as const}:undefined;
+    const body=operating?`<section class="merchant-settings" aria-label="Ajustes de avisos"><h2>Avisos de pedidos</h2>${tools}</section>`
+      +storeSettingsForm(base,operating,!!mapsBrowserKey(env.GOOGLE_MAPS_BROWSER_KEY),feedback):tools+products;
     return respond(merchantPage(selected.name,selected.name,body,{
       dashboard:true,nav:{slug:selected.slug,active:settings?'settings':'products',canManage,count},
-    }),200,{'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin'});
+    }),parsed?.error?422:200,{'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin'});
   }
   if(asset==='css')return respond(customerCss+merchantCss,200,{'Content-Type':'text/css; charset=utf-8'});
   if(asset==='js')return respond(showcaseScript,200,{'Content-Type':'application/javascript; charset=utf-8'});

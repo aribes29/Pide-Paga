@@ -27,7 +27,7 @@ const withPoint=(href:string,point:DeliveryPoint|null)=>{
   return path+(path.includes('?')?'&':'?')+'punto='+encodeURIComponent(point.id)+(fragment?'#'+fragment:'');
 };
 const pointBanner=(p:DeliveryPoint|null)=>p?`<p class="notice client-delivery"><strong>${escape(labelPoint(p))}</strong>${p.address?' · '+escape(p.address):''}</p>`:'';
-type DeliveryContext={point:DeliveryPoint|null;pickup:readonly DeliveryPoint[]};
+type DeliveryContext={point:DeliveryPoint|null;pickup:readonly DeliveryPoint[];home:boolean;homeAddress?:string};
 
 const identifier=orderIdPattern;
 const itemPath=new RegExp('^/comprar/([a-z0-9]+(?:-[a-z0-9]+)*)/productos/('+identifier+')(?:/(foto|anadir|quitar))?$');
@@ -85,7 +85,7 @@ const checkoutUrl=(base:string,category:string|null,page:number,removed=false)=>
 };
 const dockTotal=(cart:Cart)=>cart.some(row=>!row.available)?'Por revisar':money(cartTotal(cart));
 const cartDock=(href:string,cart:Cart)=>`<footer class="client-dock" aria-label="Resumen del pedido"><div class="client-dock-inner"><div><strong data-cart-count>${countLabel(cart)}</strong><small>Revisa antes de confirmar</small></div><a class="client-order-link" data-open-cart aria-haspopup="dialog" href="${escape(href)}">Ver pedido <strong data-cart-total>${dockTotal(cart)}</strong></a></div></footer>`;
-function cartContents(base:string,cart:Cart,{point,pickup}:DeliveryContext,receipt?:Order|null,error?:string,removed=false){
+function cartContents(base:string,cart:Cart,{point,pickup,home,homeAddress}:DeliveryContext,receipt?:Order|null,error?:string,removed=false){
   const shortages=cart.filter(row=>!row.available);
   const total=cartTotal(cart);
   const lines=cart.map(row=>{
@@ -95,14 +95,15 @@ function cartContents(base:string,cart:Cart,{point,pickup}:DeliveryContext,recei
       <div class="cart-line-actions"><strong class="cart-line-price">${row.available?money(row.units*row.price_cents):row.sale_units===0?'Agotado':row.units>row.sale_units?'Quedan '+row.sale_units:'Revisar'}</strong>
       <form class="compact-form" action="${escape(withPoint(base+'/productos/'+encodeURIComponent(row.id)+'/quitar',point))}" method="post"><input type="hidden" name="variant" value="${escape(row.variant)}"><button class="remove-line" type="submit" aria-label="Quitar ${name} del carrito" title="Quitar del carrito"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/></svg></button></form></div></li>`;
   }).join('');
-  return `${receipt?`<p class="notice success" role="status" tabindex="-1" autofocus data-order-receipt>Pedido de prueba ${orderRef(receipt.id)} recibido. No se ha realizado ningún cobro.${receipt.delivery_point_kind&&receipt.delivery_point_code?` <strong>${escape(labelPoint({kind:receipt.delivery_point_kind,code:receipt.delivery_point_code,name:receipt.delivery_point_name}))}</strong>${receipt.delivery_point_address?' · '+escape(receipt.delivery_point_address):''}.`:''}</p>`:''}
+  return `${receipt?`<p class="notice success" role="status" tabindex="-1" autofocus data-order-receipt>Pedido de prueba ${orderRef(receipt.id)} recibido. No se ha realizado ningún cobro.${receipt.home_delivery_address?` <strong>A domicilio</strong> · ${escape(receipt.home_delivery_address)}. Entrega sujeta a confirmación de la tienda.`:receipt.delivery_point_kind&&receipt.delivery_point_code?` <strong>${escape(labelPoint({kind:receipt.delivery_point_kind,code:receipt.delivery_point_code,name:receipt.delivery_point_name}))}</strong>${receipt.delivery_point_address?' · '+escape(receipt.delivery_point_address):''}.`:''}</p>`:''}
     ${error?`<div class="notice error" role="alert"><p>${escape(error)}</p>${shortages.length?`<ul>${shortages.map(row=>`<li><strong>${escape(row.name??'Producto ya no disponible')}:</strong> ${row.sale_units===0?'no quedan unidades.':row.units>row.sale_units?`pediste ${row.units}; quedan ${row.sale_units}.`:'revisa la cantidad o los extras seleccionados.'}</li>`).join('')}</ul>`:''}</div>`:''}
     ${removed?'<p class="notice success" role="status" data-notice-query="quitado">Producto eliminado.</p>':''}
     ${lines?`<ul class="inventory-list">${lines}</ul>`:'<p>Tu carrito está vacío.</p>'}
     <p class="cart-total"><span>Total a pagar:</span><strong>${money(total)}</strong></p>
     ${shortages.length?'<p>Retira del carrito las líneas no disponibles para continuar.</p>':''}
     <div class="client-order-actions"><form class="compact-form" action="${escape(withPoint(base+'/realizar-pedido',point))}" method="post"><input type="hidden" name="pedido" value="${crypto.randomUUID()}"><input type="hidden" name="total" value="${total}">
-    ${!cart.length?'':point?.kind==='table'?`<p><strong>Mesa:</strong> ${escape(point.code)}</p>`:pickup.length?`<label for="checkout-point">Punto de recogida</label><select id="checkout-point" name="punto"><option value="">Sin punto seleccionado</option>${pickup.map(p=>`<option value="${p.id}"${p.id===point?.id?' selected':''}>${escape(p.name??p.code)}${p.address?' · '+escape(p.address):''}</option>`).join('')}</select>`:''}
+    ${!cart.length?'':point?.kind==='table'?`<p><strong>Mesa:</strong> ${escape(point.code)}</p>`:pickup.length||home?`<label for="checkout-point">${home?'Opción de entrega':'Punto de recogida'}</label><select id="checkout-point" name="punto"><option value="">Sin punto seleccionado</option>${pickup.map(p=>`<option value="${p.id}"${!homeAddress&&p.id===point?.id?' selected':''}>${escape(p.name??p.code)}${p.address?' · '+escape(p.address):''}</option>`).join('')}${home?`<option value="domicilio"${homeAddress!==undefined?' selected':''}>A domicilio</option>`:''}</select>
+    ${home?`<div data-home-address><label for="checkout-address">Dirección para entrega</label><input id="checkout-address" name="direccion" autocomplete="street-address" maxlength="240" aria-describedby="home-address-help" value="${escape(homeAddress??'')}"><small id="home-address-help">Solo para «A domicilio». Entrega sujeta a confirmación de la tienda.</small></div>`:''}`:''}
     <button type="submit"${!cart.length||shortages.length?' disabled':''}>Realizar pedido</button></form>
     <small>Pedido de prueba. No se cobrará ningún importe.</small></div>`;
 }
@@ -151,25 +152,36 @@ export async function customerRoute(req:Request,db:Database,session:string,now:n
   let point=rawPoint&&validOrderId.test(rawPoint)?await pointRepo.publicPoint(slug,rawPoint):null;
   if(rawPoint!==null&&(url.searchParams.getAll('punto').length!==1||!point))return reply(screen('Punto de entrega no disponible',
     '<p>Este punto ya no está disponible. Pide un QR actualizado en la tienda.</p>'+backLink(base,'Volver a la carta')),404,html);
-  let checkoutError:string|undefined;
+  const homeAvailable=point?.kind!=='table'&&await orders.homeDeliveryAvailable(slug);
+  let checkoutError:string|undefined, homeAddress:string|undefined;
   if(checkout) {
     if(req.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='application/x-www-form-urlencoded')return reply(null,415);
-    const body=await readBody(req,512);
+    const body=await readBody(req,4096);
     if(typeof body==='number')return reply(null,body);
     const form=new URLSearchParams(await body.text()),id=form.get('pedido')??'',raw=form.get('total')??'';
     const total=Number(raw);
     if(form.getAll('pedido').length!==1||form.getAll('total').length!==1||!validOrderId.test(id)||!/^\d{1,16}$/.test(raw)||!Number.isSafeInteger(total))return reply(null,422);
     const chosen=form.get('punto');
-    if(form.getAll('punto').length>1)return reply(null,422);
-    if(chosen){
+    if(form.getAll('punto').length>1||form.getAll('direccion').length>1)return reply(null,422);
+    if(chosen==='domicilio'){
+      const previous=await orders.receipt(session,slug,id,now);
+      if(previous)return reply(null,303,{Location:base+'?pedido='+previous.id});
+      const address=(form.get('direccion')??'').trim();
+      homeAddress=address.slice(0,240);
+      if(!homeAvailable)checkoutError='Esta tienda no admite pedidos a domicilio desde esta pantalla.';
+      else if(!address||address.length>240||/[\x00-\x1f\x7f]/.test(address))checkoutError='Escribe una dirección válida para la entrega a domicilio.';
+      else point=null;
+    }else if(chosen){
       const selected=validOrderId.test(chosen)?await pointRepo.publicPoint(slug,chosen):null;
       if(!selected||selected.kind!=='pickup'||point?.kind==='table')checkoutError='Ese punto de recogida no está disponible en esta tienda.';
       else point=selected;
     }
     if(!checkoutError){
-      const order=await orders.place(session,slug,id,total,now,point?.id??null);
+      const order=await orders.place(session,slug,id,total,now,point?.id??null,homeAddress??null);
       if(order)return reply(null,303,{Location:base+'?pedido='+order.id});
-      checkoutError=point&&!await pointRepo.publicPoint(slug,point.id)
+      checkoutError=homeAddress!==undefined&&!await orders.homeDeliveryAvailable(slug)
+        ?'La tienda acaba de desactivar la entrega a domicilio. Selecciona otra opción.'
+        :point&&!await pointRepo.publicPoint(slug,point.id)
         ?'Este punto de entrega ya no está disponible. Pide un QR actualizado en la tienda.'
         :'El carrito ha cambiado o ya no hay suficientes unidades. Revisa las cantidades y el total antes de realizar el pedido.';
     }
@@ -207,7 +219,7 @@ export async function customerRoute(req:Request,db:Database,session:string,now:n
     const feedback=message??(added?'Producto añadido al carrito.':'No se pudo añadir esa cantidad. Comprueba las unidades a la venta y las que ya tienes en el carrito.');
     if(json){
       const cart=await repo.cart(session,slug);
-      return reply(JSON.stringify({message:feedback,cart:cartContents(base,cart,{point,pickup:point?.kind==='table'?[]:await pointRepo.pickupPoints(slug)}),count:countLabel(cart),total:dockTotal(cart),soldOut:!added&&((await repo.detail(slug,id))?.sale_units??0)===0}),
+      return reply(JSON.stringify({message:feedback,cart:cartContents(base,cart,{point,pickup:point?.kind==='table'?[]:await pointRepo.pickupPoints(slug),home:homeAvailable}),count:countLabel(cart),total:dockTotal(cart),soldOut:!added&&((await repo.detail(slug,id))?.sale_units??0)===0}),
         added?200:message?422:409,{'Content-Type':'application/json; charset=utf-8'});
     }
     if(!added){
@@ -230,7 +242,7 @@ export async function customerRoute(req:Request,db:Database,session:string,now:n
   const [items,cart,receipt]=await Promise.all([repo.list(slug,page,category),repo.cart(session,slug),
     validOrderId.test(confirmed)?orders.receipt(session,slug,confirmed,now):null]);
   if(!point&&receipt?.delivery_point_id)point=await pointRepo.publicPoint(slug,receipt.delivery_point_id);
-  const delivery={point,pickup:point?.kind==='table'?[]:await pointRepo.pickupPoints(slug)};
+  const delivery={point,pickup:point?.kind==='table'?[]:await pointRepo.pickupPoints(slug),home:homeAvailable,homeAddress};
   if(checkoutError&&cart.some(row=>!row.available))checkoutError='No se ha podido realizar el pedido. Revisa los productos o extras que ya no están disponibles.';
   const show=url.searchParams.get('ver')==='pedido'||!!checkoutError||!!receipt;
   return reply(screen(store.name,pointBanner(point)+catalog(base,items.products,page,items.next,categories,category,point)+
