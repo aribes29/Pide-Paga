@@ -76,15 +76,16 @@ type Cart=Awaited<ReturnType<ReturnType<typeof customerCatalog>['cart']>>;
 const safePage=(raw:string|null)=>raw!==null&&/^[1-9][0-9]{0,3}$/.test(raw)?Number(raw):1;
 const countLabel=(cart:Cart)=>{const n=cart.reduce((sum,row)=>sum+row.units,0);return `${n} ${n===1?'artículo':'artículos'}`;};
 const cartTotal=(cart:Cart)=>cart.reduce((sum,row)=>sum+(row.available?row.units*row.price_cents:0),0);
-const checkoutUrl=(base:string,category:string|null,page:number)=>{
+const checkoutUrl=(base:string,category:string|null,page:number,removed=false)=>{
   const q=new URLSearchParams({ver:'pedido'});
+  if(removed)q.set('quitado','1');
   if(category!==null)q.set('categoria',category);
   if(page>1)q.set('pagina',String(page));
   return base+'?'+q.toString()+'#customer-cart';
 };
 const dockTotal=(cart:Cart)=>cart.some(row=>!row.available)?'Por revisar':money(cartTotal(cart));
 const cartDock=(href:string,cart:Cart)=>`<footer class="client-dock" aria-label="Resumen del pedido"><div class="client-dock-inner"><div><strong data-cart-count>${countLabel(cart)}</strong><small>Revisa antes de confirmar</small></div><a class="client-order-link" data-open-cart aria-haspopup="dialog" href="${escape(href)}">Ver pedido <strong data-cart-total>${dockTotal(cart)}</strong></a></div></footer>`;
-function cartContents(base:string,cart:Cart,{point,pickup}:DeliveryContext,receipt?:Order|null,error?:string){
+function cartContents(base:string,cart:Cart,{point,pickup}:DeliveryContext,receipt?:Order|null,error?:string,removed=false){
   const shortages=cart.filter(row=>!row.available);
   const total=cartTotal(cart);
   const lines=cart.map(row=>{
@@ -96,6 +97,7 @@ function cartContents(base:string,cart:Cart,{point,pickup}:DeliveryContext,recei
   }).join('');
   return `${receipt?`<p class="notice success" role="status" tabindex="-1" autofocus data-order-receipt>Pedido de prueba ${orderRef(receipt.id)} recibido. No se ha realizado ningún cobro.${receipt.delivery_point_kind&&receipt.delivery_point_code?` <strong>${escape(labelPoint({kind:receipt.delivery_point_kind,code:receipt.delivery_point_code,name:receipt.delivery_point_name}))}</strong>${receipt.delivery_point_address?' · '+escape(receipt.delivery_point_address):''}.`:''}</p>`:''}
     ${error?`<div class="notice error" role="alert"><p>${escape(error)}</p>${shortages.length?`<ul>${shortages.map(row=>`<li><strong>${escape(row.name??'Producto ya no disponible')}:</strong> ${row.sale_units===0?'no quedan unidades.':row.units>row.sale_units?`pediste ${row.units}; quedan ${row.sale_units}.`:'revisa la cantidad o los extras seleccionados.'}</li>`).join('')}</ul>`:''}</div>`:''}
+    ${removed?'<p class="notice success" role="status" data-notice-query="quitado">Producto eliminado.</p>':''}
     ${lines?`<ul class="inventory-list">${lines}</ul>`:'<p>Tu carrito está vacío.</p>'}
     <p class="cart-total"><span>Total a pagar:</span><strong>${money(total)}</strong></p>
     ${shortages.length?'<p>Retira del carrito las líneas no disponibles para continuar.</p>':''}
@@ -184,8 +186,8 @@ export async function customerRoute(req:Request,db:Database,session:string,now:n
     if(typeof body==='number')return reply(null,body);
     const form=new URLSearchParams(await body.text()),variant=form.get('variant')??undefined;
     if(form.getAll('variant').length>1||variant!==undefined&&variant.length>300)return reply(null,422);
-    await repo.remove(session,slug,id,now,variant);
-    return reply(null,303,{Location:withPoint(checkoutUrl(base,null,1),point)});
+    const removed=await repo.remove(session,slug,id,now,variant);
+    return reply(null,303,{Location:withPoint(checkoutUrl(base,null,1,!!removed),point)});
   }
   if(id) {
     const item=await repo.detail(slug,id);
@@ -234,6 +236,6 @@ export async function customerRoute(req:Request,db:Database,session:string,now:n
   return reply(screen(store.name,pointBanner(point)+catalog(base,items.products,page,items.next,categories,category,point)+
     `<p data-cart-message role="status">${url.searchParams.get('anadido')==='1'?'Producto añadido al carrito.':''}</p>
     <div class="client-utility client-store-utility">`+backLink('/comprar','Volver a tiendas')+logout+'</div>'+
-    cartDialog(withPoint(categoryUrl(base,category,page),point),cartContents(base,cart,delivery,receipt,checkoutError),show),
+    cartDialog(withPoint(categoryUrl(base,category,page),point),cartContents(base,cart,delivery,receipt,checkoutError,show&&url.searchParams.get('quitado')==='1'),show),
     {store,hero:true,dock:cartDock(withPoint(checkoutUrl(base,category,page),point),cart)}),checkoutError?409:200,html);
 }

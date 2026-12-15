@@ -71,7 +71,10 @@ function show(source:HTMLElement) {
   entry.timer=window.setTimeout(()=>leave(entry),reduce.matches?2000:1760);
 }
 function scan() {
-  for(const entry of active)if(!entry.source.isConnected||entry.source.closest('[hidden],dialog:not([open])'))stop(entry,false);
+  for(const entry of active){
+    if(!entry.source.isConnected)stop(entry,false);
+    else if(entry.source.closest('[hidden],dialog:not([open])'))stop(entry,entry.temporary&&entry.query!==undefined);
+  }
   for(const source of document.querySelectorAll<HTMLElement>(candidate)){
     if(!source.textContent?.trim()){
       const entry=seen.get(source);

@@ -130,7 +130,8 @@ body.commerce-ui:has(.client-cart:modal){overflow:hidden}
 .commerce-ui .client-delivery{background:var(--soft);border-color:var(--line);color:var(--ink)}
 .commerce-ui .client-cart #checkout-point{display:block;width:100%;margin:.3rem 0 .65rem;background:var(--surface);color:var(--ink);border-color:var(--line);min-height:44px}
 .commerce-ui .client-cart .cart-line-info{min-width:0;overflow-wrap:anywhere}
-.commerce-ui .client-cart .cart-line-actions{display:grid;justify-items:end;gap:2px;flex:none;text-align:right}
+.commerce-ui .client-cart .inventory-list>li{align-items:center}
+.commerce-ui .client-cart .cart-line-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:none;text-align:right;white-space:nowrap}
 .commerce-ui .client-cart .cart-line-actions .compact-form{margin:0;padding:0;border:0;background:transparent}
 .commerce-ui .client-cart .remove-line{display:grid;place-items:center;min-width:44px;min-height:44px;margin:0;padding:0;background:var(--soft);color:var(--accent);border:1px solid var(--line);border-radius:11px}
 .commerce-ui .client-cart .remove-line:hover{border-color:currentColor}
