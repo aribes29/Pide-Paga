@@ -96,7 +96,10 @@ body.commerce-ui.noctiva-ui.light{color-scheme:only light}
   .commerce-ui .client-order-link .client-cart-icon{width:21px;height:21px}
 }
 @media(max-width:420px){
-  .commerce-ui .client-order-link{display:grid;grid-template-columns:max-content auto;gap:0 .4rem;justify-content:center;justify-items:center;padding:.3rem .6rem}
+  .commerce-ui .client-dock-inner{grid-template-columns:minmax(0,1.1fr) auto minmax(0,1fr)}
+  .commerce-ui .client-dock-left{gap:3px}
+  .commerce-ui .client-dock [data-cart-count]{min-width:0;overflow-wrap:anywhere}
+  .commerce-ui .client-order-link{display:grid;grid-template-columns:max-content auto;gap:0 .4rem;justify-content:center;justify-items:center;padding:.3rem .4rem}
   .commerce-ui .client-order-link>span{grid-column:1/-1}
 }
 .commerce-ui .client-detail h1{font-size:clamp(1.7rem,5vw,2.9rem);overflow-wrap:anywhere}
