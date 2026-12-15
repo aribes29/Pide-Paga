@@ -166,7 +166,7 @@ export const catalogCss=`[hidden]{display:none!important}.orders-live{margin:1re
 .commerce-ui .catalog-grid .card-stock input::-webkit-inner-spin-button,.commerce-ui .catalog-grid .card-stock input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 @media(max-width:899px){
   .commerce-ui .catalog-grid .card-stock label,.commerce-ui .catalog-grid .card-stock>span{
-    grid-template-columns:minmax(min(52%,3.8rem),1.5fr) minmax(2.6rem,31%) minmax(0,1fr);gap:4px;overflow-wrap:anywhere}
+    grid-template-columns:minmax(min(54%,3.95rem),1.5fr) minmax(2.6rem,31%) minmax(0,1fr);gap:4px;font-size:.77rem;overflow-wrap:anywhere}
   .commerce-ui .catalog-grid .card-stock input{padding-inline:3px}
 }
 @media(min-width:900px){
