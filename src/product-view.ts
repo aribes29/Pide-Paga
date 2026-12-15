@@ -164,6 +164,11 @@ export const catalogCss=`[hidden]{display:none!important}.orders-live{margin:1re
 .commerce-ui .catalog-grid .card-stock input{display:block;width:100%;margin:0;padding:4px;min-height:36px}
 .commerce-ui .catalog-grid .card-stock input[type=number]{appearance:textfield}
 .commerce-ui .catalog-grid .card-stock input::-webkit-inner-spin-button,.commerce-ui .catalog-grid .card-stock input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+@media(max-width:899px){
+  .commerce-ui .catalog-grid .card-stock label,.commerce-ui .catalog-grid .card-stock>span{
+    grid-template-columns:minmax(min(52%,3.8rem),1.5fr) minmax(2.6rem,31%) minmax(0,1fr);gap:4px;overflow-wrap:anywhere}
+  .commerce-ui .catalog-grid .card-stock input{padding-inline:3px}
+}
 @media(min-width:900px){
   .commerce-ui .catalog-grid .card-stock label,.commerce-ui .catalog-grid .card-stock>span{grid-template-columns:minmax(0,1.6fr) minmax(3.2rem,32%) minmax(0,1fr)}
 }
