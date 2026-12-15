@@ -181,12 +181,9 @@ export async function productRoute(
   }
   const result=await validateProduct(form);
   if ('error' in result) return formPage(422,{...result,levels:levels?{stock:String(levels.stock),sale:String(levels.sale)}:undefined});
-  const remove=form.getAll('removePhoto');
-  if (remove.length && (action!=='editar'||remove.length!==1||remove[0]!=='1'||result.product.photo))
-    return formPage(422,{error:'Elige una nueva foto o marca «Quitar la foto actual», pero no ambas opciones.'});
   let location:string;
   if(action==='editar'&&id) {
-    if(!await repo.update(scope,id,result.product,!!result.product.photo||remove.length===1,levels,previous)) {
+    if(!await repo.update(scope,id,result.product,levels,previous)) {
       const current=await repo.detail(scope,id);
       return formPage(409,{error:!current?'El producto ya no está disponible.':
         'El inventario o las unidades a la venta han cambiado. Vuelve a abrir la ficha y revisa las cantidades antes de guardar.'});

@@ -46,7 +46,7 @@ export function productsPage(name:string, base:string, feedback?:FormError, item
         <div class="product-edit-identity">
           <div><label for="name">Nombre del producto</label><input id="name" name="name" maxlength="120" required value="${val('name')}"></div>
           <div><label for="photo">Foto (opcional)</label><input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="photo-formats"><small id="photo-formats">JPEG, PNG o WebP.</small>
-          ${item?.has_photo?`<div class="product-current-photo"><img class="product-photo edit-photo" src="${detail}/foto" alt="Foto actual"><label class="photo-check"><input type="checkbox" name="removePhoto" value="1"> Quitar la foto actual</label></div>`:''}</div>
+          </div>
         </div>
         <div><label for="description">Descripción</label><textarea id="description" name="description" rows="2" maxlength="1000" required>${val('description')}</textarea></div>
         <div><label for="ingredients">Ingredientes (opcional)</label><textarea id="ingredients" name="ingredients" rows="2" maxlength="1000">${val('ingredients')}</textarea></div>
@@ -63,15 +63,16 @@ export function productsPage(name:string, base:string, feedback?:FormError, item
             <label for="initial-sale">A la venta</label><input id="initial-sale" name="saleUnits" type="number" min="0" max="${maxStockUnits}" step="1" inputmode="numeric" required value="${level('sale')}">
           </div>
         </fieldset>
+        <div class="product-edit-actions">
+          <button form="product-form" type="submit">${item?'Modificar producto':'Guardar producto'}</button>
+          <a href="${back}">Cancelar</a>
+          ${item?`<button form="product-trash-form" type="submit" class="danger-button product-edit-trash" aria-label="Borrar producto" title="Borrar producto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/></svg></button>`:''}
+        </div>
       </div>
     </div>
     <p id="product-progress" role="status"></p>
   </form>
-  <div class="product-edit-actions">
-    <button form="product-form" type="submit">${item?'Modificar producto':'Guardar producto'}</button>
-    <a href="${back}">Cancelar</a>
-    ${item?`<form class="compact-form" action="${detail}/borrar" method="post"><button type="submit" class="danger-button product-edit-trash" aria-label="Borrar producto" title="Borrar producto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/></svg></button></form>`:''}
-  </div></div>`,true,item?'products':'new-product',true);
+  ${item?`<form id="product-trash-form" class="compact-form" action="${detail}/borrar" method="post" hidden></form>`:''}</div>`,true,item?'products':'new-product',true);
 }
 
 const pagination=(base:string,page:number,hasNext:boolean,anchor='')=>page>1||hasNext?
@@ -172,9 +173,6 @@ export const catalogCss=`[hidden]{display:none!important}.orders-live{margin:1re
 .merchant-workspace .product-edit-grid :is(input,textarea,select){min-inline-size:0;max-inline-size:100%;width:100%}
 .product-edit-grid :is(input:not([type=checkbox]),select){min-block-size:44px}
 .product-edit-copy textarea{display:block;min-block-size:44px;block-size:46px;line-height:1.28}
-.merchant-workspace .product-current-photo .photo-check input{width:auto;min-block-size:0}
-.product-current-photo{display:flex;align-items:center;gap:.45rem;margin-top:.35rem}
-.merchant-workspace .product-current-photo img.edit-photo{width:2.05rem;height:2.05rem;object-fit:cover;margin:0;flex:none}
 .product-measures{display:grid;grid-template-columns:minmax(0,1fr) clamp(3.2rem,14cqi,4.6rem) minmax(0,7.3rem);gap:.6rem;align-items:end}
 .product-measures>label{align-self:center}
 .product-measures>label:first-child{align-self:end;margin-bottom:.6rem}
@@ -185,19 +183,23 @@ export const catalogCss=`[hidden]{display:none!important}.orders-live{margin:1re
 .product-edit-values .initial-levels{margin:0;padding:0;border:0;min-inline-size:0}
 .product-edit-values .initial-levels legend{font-weight:700;text-align:center;padding:0;margin-bottom:.55rem;text-decoration:underline;text-underline-offset:.25em}
 .product-stock-values{display:grid;grid-template-columns:minmax(0,1fr) clamp(3rem,13cqi,4.6rem) minmax(0,1fr) clamp(3rem,13cqi,4.6rem);gap:.5rem;align-items:center}
-.product-edit-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;align-items:center;justify-items:center;gap:.4rem;margin-top:.7rem}
-.product-edit-actions>button{margin:0;min-height:44px}
-.product-edit-actions .compact-form{justify-self:end;margin:0;padding:0;border:0;background:transparent}
-.product-edit-actions .product-edit-trash{width:44px;height:44px;display:grid;place-items:center;padding:0}
+.product-edit-actions{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;gap:.4rem;margin-top:.2rem}
+.product-edit-actions:has(.product-edit-trash){grid-template-columns:minmax(0,1fr) max-content 44px}
+.product-edit-actions>button{margin:0;min-height:44px;justify-self:start}
+.product-edit-actions>a{min-height:44px;display:inline-flex;align-items:center;justify-self:center;padding-inline:.35rem}
+.product-edit-actions .product-edit-trash{justify-self:end;width:44px;height:44px;display:grid;place-items:center;padding:0}
 .product-edit-trash svg{width:23px;height:23px}
 @container (min-width:28rem){
   .product-edit-identity{grid-template-columns:minmax(0,1fr) minmax(0,1.12fr)}
-  .product-edit-actions{grid-template-columns:minmax(0,1fr) max-content minmax(0,.8fr) 44px}
-  .product-edit-actions>button{grid-column:2}
 }
 @container (min-width:47rem){
   .product-edit-grid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);column-gap:clamp(1.5rem,5cqi,4rem)}
+  .product-edit-copy,.product-edit-values{grid-template-rows:auto auto 1fr}
   .product-edit-copy{row-gap:.4rem}
+  .product-edit-copy>div:last-child,.product-edit-actions{align-self:end}
+  .product-edit-actions:has(.product-edit-trash){grid-template-columns:minmax(0,1fr) minmax(max-content,1fr) 44px}
+  .product-edit-actions{grid-template-columns:minmax(0,1fr) minmax(max-content,1fr)}
+  .product-edit-actions>button{white-space:nowrap}
   .product-stock-values{column-gap:clamp(.35rem,1.2cqi,.85rem)}
 }
 @container (max-width:21rem){

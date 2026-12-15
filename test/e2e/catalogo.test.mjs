@@ -225,7 +225,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await newProduct.click();
     await page.getByRole('heading',{name:'Nuevo producto',exact:true}).waitFor();
     const measureProductForm=async current=>{
-      const selectors=['#name','#photo','#description','#ingredients','#quantity','#unit','#price','#initial-stock','#initial-sale','.product-edit-actions>button','.product-edit-actions>a'];
+      const selectors=['#name','#photo','#description','#ingredients','#quantity','#unit','#price','#initial-stock','#initial-sale','.product-edit-actions>button[form=product-form]','.product-edit-actions>a'];
       const boxes=Object.fromEntries(await Promise.all(selectors.map(async sel=>[sel,await current.locator(sel).boundingBox()])));
       assert.ok(Object.values(boxes).every(Boolean));
       const [name,photo,description,ingredients,quantity,unit,price,stock,sale,save,cancel]=selectors.map(k=>boxes[k]);
@@ -243,8 +243,12 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
         assert.ok(name.x<photo.x&&near(name.y,photo.y),JSON.stringify(boxes));
         assert.ok(quantity.x>description.x+description.width&&near(quantity.x,price.x),JSON.stringify(boxes));
         assert.ok(stock.y>=bottom(price));
+        const actions=await current.locator('.product-edit-actions').boundingBox();
+        assert.ok(actions&&actions.x>=description.x+description.width&&save.x>=actions.x);
+        assert.ok(Math.abs(center(save)-center(ingredients))<3,JSON.stringify({save,ingredients}));
       }else{
         assert.ok(quantity.y>=bottom(ingredients));
+        assert.ok(save.y>=bottom(sale));
       }
       return {save,cancel};
     };
@@ -340,7 +344,8 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
         for(const [width,height] of [[1280,600],[1366,650],[390,844]]){
           await detail.setViewportSize({width,height});
           await detail.goto(page.url());
-          await detail.getByRole('img',{name:'Foto actual'}).evaluate(img=>img.decode());
+          assert.equal(await detail.locator('#product-form img, #product-form input[type=checkbox]').count(),0);
+          assert.equal(await detail.getByLabel('Foto (opcional)',{exact:true}).evaluate(el=>el.files.length),0);
           assert.equal(await detail.getByLabel('En inventario').inputValue(),'0');
           assert.equal(await detail.getByLabel('A la venta').inputValue(),'0');
           const {save,cancel}=await measureProductForm(detail);
@@ -529,7 +534,8 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.equal(await cardStock.inputValue(),'5');
     assert.equal(await cardSale.inputValue(),'1');
     await card.click();
-    await page.getByRole('img',{name:'Foto actual'}).waitFor();
+    await page.getByLabel('Foto (opcional)',{exact:true}).waitFor();
+    assert.deepEqual(raw.prepare('SELECT photo FROM store_products WHERE name=?').get('Fermentado de prueba').photo,compressed.photo);
     await editStock.fill('7');
     await page.getByRole('link',{name:'Cancelar',exact:true}).click();
     await page.waitForURL(localOrigin+'/tiendas/noctiva#catalog-heading');

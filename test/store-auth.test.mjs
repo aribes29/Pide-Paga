@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { merchantRoute } from '../dist/server/index.js';
 import { setup, origin, owner, photo, productForm } from './shop-fixture.mjs';
@@ -243,10 +244,12 @@ test('el propietario puede editar, borrar y recuperar sin perder la foto',async(
   assert.match(await (await get(shop)).text(),/Producto editado/);
   assert.match(await (await get(bin)).text(),/No hay productos borrados\./);
   assert.deepEqual(Buffer.from(await (await get(path+'/foto')).arrayBuffer()),photo);
-  const editedNoPhoto=productForm({name:'Producto editado',photo:''});
-  editedNoPhoto.set('removePhoto','1');
-  assert.equal((await request(path+'/editar',{method:'POST',headers,body:editedNoPhoto})).status,303);
-  assert.equal((await get(path+'/foto')).status,404);
+  const replacement=await readFile(new URL('../assets/noctiva-day.webp',import.meta.url));
+  const editedWithPhoto=productForm({name:'Producto editado',photo:new File([replacement],'foto.webp',{type:'image/webp'})});
+  assert.equal((await request(path+'/editar',{method:'POST',headers,body:editedWithPhoto})).status,303);
+  const newPhoto=await get(path+'/foto');
+  assert.equal(newPhoto.headers.get('Content-Type'),'image/webp');
+  assert.deepEqual(Buffer.from(await newPhoto.arrayBuffer()),replacement);
   raw.close();
 });
 
