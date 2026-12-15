@@ -1088,6 +1088,24 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.equal(new URL(preview.url()).searchParams.get('punto'),fromQR.searchParams.get('punto'));
     await board.goto(localOrigin+'/tiendas/brasa-y-barrio/pedidos');
     await board.getByText('Mesa 07',{exact:true}).waitFor();
+    await board.locator('[data-live-order-list] a').first().click();
+    const orderCard=board.getByRole('region',{name:'Resumen del pedido'});
+    await orderCard.locator('.order-detail-line').first().waitFor();
+    const priorOrderViewport=board.viewportSize();
+    for(const width of [320,390,1366]){
+      await board.setViewportSize({width,height:768});
+      const line=orderCard.locator('.order-detail-line').first();
+      const [name,extra,qty,total]=await Promise.all([
+        line.locator('.order-line-name').boundingBox(),line.locator('.order-line-extras').boundingBox(),
+        line.locator('.order-line-quantity').boundingBox(),line.locator('.order-line-total').boundingBox(),
+      ]);
+      assert.ok(name&&extra&&qty&&total&&qty.x>=name.x+name.width&&total.x>=qty.x+qty.width);
+      assert.ok(Math.abs(name.y-qty.y)<3&&Math.abs(qty.y-total.y)<3);
+      if(width>640)assert.ok(extra.x>=name.x+name.width&&Math.abs(extra.y-name.y)<5);
+      assert.equal(await board.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+      assert.match(await line.innerText(),/Brasa de la casa.*Queso extra.*1 × 9,80.*9,80/s);
+    }
+    await board.setViewportSize(priorOrderViewport);
     await board.goto(localOrigin+'/tiendas/brasa-y-barrio/puntos');
     await board.locator('.merchant-nav').evaluate(nav=>nav.setAttribute('data-e2e-same-document','true'));
     await board.getByRole('button',{name:'Borrar Mesa 07'}).click();

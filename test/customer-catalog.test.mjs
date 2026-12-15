@@ -398,7 +398,13 @@ test('extras de tienda con foto: válidos en productos futuros, aislados por tie
     assert.equal(checkout.status,303);
     const order=raw.prepare('SELECT unit_cents,units,extras_label FROM customer_order_lines WHERE order_id=?').get(id);
     assert.deepEqual({...order},{unit_cents:470,units:2,extras_label:'Semillas de lino'});
+    const detailUrl='/tiendas/noctiva/pedidos/'+id;
+    const compact=await (await request(detailUrl,{headers:merchant})).text();
+    assert.match(compact,/order-line-name">Original<\/strong>\s*<small class="order-line-extras" title="Extras: Semillas de lino">Extras: Lino<\/small>.*order-line-quantity">2 × 4,70.*order-line-total">9,40/s);
     assert.equal((await save('/_lino',form('Lino alternativo','Lino','0,65',false))).status,303);
+    const historical=await (await request(detailUrl,{headers:merchant})).text();
+    assert.match(historical,/Extras: Semillas de lino<\/small>/);
+    assert.doesNotMatch(historical,/Lino alternativo/);
     assert.equal((await request(catalog+picture,{headers:cust})).status,404);
     assert.doesNotMatch(await (await request(p(catalog,b),{headers:cust})).text(),/value="_lino"/);
     assert.equal(raw.prepare('SELECT unit_cents FROM customer_order_lines WHERE order_id=?').get(id).unit_cents,470);
