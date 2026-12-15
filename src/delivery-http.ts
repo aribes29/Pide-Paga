@@ -41,7 +41,7 @@ export const deliveryCss=`
 .point-actions>form{min-inline-size:0;margin:0}
 .point-actions>a{white-space:nowrap}
 @media(min-width:1050px){.point-item{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);grid-template-areas:"info qr actions"}}
-.point-item-pickup{justify-self:start;inline-size:fit-content;max-inline-size:100%;padding:10px;gap:8px 12px;grid-template-columns:max-content minmax(0,max-content);grid-template-areas:"qr info" "actions actions"}
+.point-item-pickup{justify-self:start;inline-size:fit-content;max-inline-size:100%;padding:10px;gap:8px 12px;grid-template-columns:82px minmax(0,1fr);grid-template-areas:"qr info" "actions actions"}
 .point-item-pickup .point-info{min-inline-size:0;max-inline-size:26ch}
 .point-item-pickup .point-info p:last-child{margin-bottom:0}
 .point-item-pickup .point-actions{justify-content:flex-start}
@@ -52,7 +52,7 @@ export const deliveryCss=`
   .point-actions .point-action-label{display:none}
 }
 @media(min-width:740px){
-  .point-item-pickup{grid-template-columns:max-content minmax(0,max-content) max-content;grid-template-areas:"qr info actions"}
+  .point-item-pickup{grid-template-columns:82px minmax(0,max-content) max-content;grid-template-areas:"qr info actions"}
 }
 .point-dialog{box-sizing:border-box;width:min(30rem,calc(100% - 24px));max-height:calc(100% - 24px);margin:auto;padding:20px;text-align:center;border:1px solid var(--line,#d5ddd6);border-radius:18px;background:var(--surface,#fff);color:inherit;overflow:auto}
 .trash-list .trash-actions{display:flex;align-items:center;gap:.45rem}

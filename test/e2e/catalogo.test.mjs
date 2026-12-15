@@ -419,13 +419,18 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
         const fields=[...form.querySelectorAll('input:not([type=hidden])')];
         return fields.map(field=>{
           const rect=field.getBoundingClientRect();
-          return {x:(rect.left+rect.width/2-bounds.left)/bounds.width,align:getComputedStyle(field).textAlign};
+          const range=document.createRange();
+          range.selectNodeContents(field.closest('label').firstChild);
+          const label=range.getBoundingClientRect();
+          return {x:(rect.left+rect.width/2-bounds.left)/bounds.width,align:getComputedStyle(field).textAlign,
+            lineCount:range.getClientRects().length,labelClear:label.right+1<=rect.left,inside:rect.right<=bounds.right};
         });
       });
       assert.equal(layout.length,3);
       assert.ok(layout.every(field=>field.align==='center'&&Math.abs(field.x-layout[2].x)<.005));
-      const maxCenter=width===320?.71:.66;
+      const maxCenter=width>=900?.66:.88;
       assert.ok(layout[2].x>.5&&layout[2].x<maxCenter,JSON.stringify({width,layout}));
+      if(width<900)assert.ok(layout.every(field=>field.lineCount===1&&field.labelClear&&field.inside),JSON.stringify({width,layout}));
       if(headerCapture&&width===390)await inventoryRow.screenshot({path:join(headerCapture,'noctiva-valores-centrados-movil.png')});
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     }
@@ -1134,7 +1139,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
             card.locator('.point-actions'),card.getByRole('button',{name:/^Borrar/}),
           ].map(el=>el.boundingBox()));
           assert.ok(row&&list&&qr&&qrImage&&info&&actions&&trash);
-          assert.ok(qr.x+qr.width<=info.x && row.width<=list.width);
+          assert.ok(qr.x+qr.width<=info.x && info.x-qr.x-qr.width<=13 && row.width<=list.width);
           assert.ok(Math.abs(qr.width-qr.height)<1&&Math.abs(qr.width-qrImage.width-10)<1);
           const controls=await card.locator('.point-actions :is(a,button)').evaluateAll(els=>els.map(el=>{
             const {left,right,top,bottom,width,height}=el.getBoundingClientRect();
