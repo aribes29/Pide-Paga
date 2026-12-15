@@ -150,7 +150,7 @@ export function pointTrashSection(slug:string,points:readonly DeliveryPoint[],st
       </div>${trashConfirmDialog(purge)}</li>`;
   }).join('');
   return `<section class="inventory" aria-labelledby="point-trash-title"><h2 id="point-trash-title">Puntos de entrega borrados</h2>${notice}
-    ${rows?`<ul class="trash-list">${rows}</ul>`:'<p>No hay puntos de entrega borrados en esta página.</p>'}
+    ${rows?`<ul class="trash-list">${rows}</ul>`:'<p>No hay puntos de entrega borrados.</p>'}
     ${page>1||hasNext?`<nav class="catalog-pages" aria-label="Páginas de puntos borrados">${page>1?`<a href="${base}?pagina-puntos=${page-1}">Anteriores</a>`:''}${hasNext?`<a href="${base}?pagina-puntos=${page+1}">Siguientes</a>`:''}</nav>`:''}
   </section>`;
 }

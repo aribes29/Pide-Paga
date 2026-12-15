@@ -57,7 +57,7 @@ export function orderTrashSection(slug:string,orders:readonly Order[],status:str
       return `<li><div><strong>Pedido ${orderRef(o.id)}</strong><br>${meta(o)} · ${money(o.total_cents)}</div>
         <div class="trash-actions"><form class="compact-form" action="${base}/pedidos/${o.id}/recuperar" method="post"><button type="submit">Recuperar<span class="sr-only"> pedido ${orderRef(o.id)}</span></button></form>
         ${trashConfirmTrigger(purge)}</div>${trashConfirmDialog(purge)}</li>`;
-    }).join('')}</ul>`:'<p>No hay pedidos borrados en esta página.</p>'}
+    }).join('')}</ul>`:'<p>No hay pedidos borrados.</p>'}
     ${page>1||next?`<nav class="catalog-pages" aria-label="Páginas de pedidos borrados">${page>1?`<a href="${links(page-1)}">Anteriores</a>`:''}${next?`<a href="${links(page+1)}">Siguientes</a>`:''}</nav>`:''}
   </section>`;
 }
