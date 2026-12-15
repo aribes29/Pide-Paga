@@ -419,13 +419,18 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
         const fields=[...form.querySelectorAll('input:not([type=hidden])')];
         return fields.map(field=>{
           const rect=field.getBoundingClientRect();
-          return {x:(rect.left+rect.width/2-bounds.left)/bounds.width,align:getComputedStyle(field).textAlign};
+          const range=document.createRange();
+          range.selectNodeContents(field.closest('label').firstChild);
+          const label=range.getBoundingClientRect();
+          return {x:(rect.left+rect.width/2-bounds.left)/bounds.width,align:getComputedStyle(field).textAlign,
+            lineCount:range.getClientRects().length,labelClear:label.right+1<=rect.left,inside:rect.right<=bounds.right};
         });
       });
       assert.equal(layout.length,3);
       assert.ok(layout.every(field=>field.align==='center'&&Math.abs(field.x-layout[2].x)<.005));
-      const maxCenter=width===320?.71:.66;
+      const maxCenter=width>=900?.66:.88;
       assert.ok(layout[2].x>.5&&layout[2].x<maxCenter,JSON.stringify({width,layout}));
+      if(width<900)assert.ok(layout.every(field=>field.lineCount===1&&field.labelClear&&field.inside),JSON.stringify({width,layout}));
       if(headerCapture&&width===390)await inventoryRow.screenshot({path:join(headerCapture,'noctiva-valores-centrados-movil.png')});
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     }
@@ -1127,18 +1132,33 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
         const print=card.getByRole('link',{name:'Imprimir QR',exact:true});
         await print.waitFor();
         assert.equal(await card.getByRole('link',{name:'Descargar QR',exact:true}).count(),1);
-        for(const width of [320,390,1366]){
+        for(const width of [320,390,740,1366]){
           await point.setViewportSize({width,height:820});
-          const [row,list,qr,info,actions,trash]=await Promise.all([
-            card,point.locator('.point-list'),card.locator('.point-thumb'),card.locator('.point-info'),
+          const [row,list,qr,qrImage,info,actions,trash]=await Promise.all([
+            card,point.locator('.point-list'),card.locator('.point-thumb'),card.locator('.point-thumb img'),card.locator('.point-info'),
             card.locator('.point-actions'),card.getByRole('button',{name:/^Borrar/}),
           ].map(el=>el.boundingBox()));
-          assert.ok(row&&list&&qr&&info&&actions&&trash);
-          assert.ok(qr.x+qr.width<=info.x && row.width<=list.width);
-          if(width>=1366){
+          assert.ok(row&&list&&qr&&qrImage&&info&&actions&&trash);
+          assert.ok(qr.x+qr.width<=info.x && info.x-qr.x-qr.width<=13 && row.width<=list.width);
+          assert.ok(Math.abs(qr.width-qr.height)<1&&Math.abs(qr.width-qrImage.width-10)<1);
+          const controls=await card.locator('.point-actions :is(a,button)').evaluateAll(els=>els.map(el=>{
+            const {left,right,top,bottom,width,height}=el.getBoundingClientRect();
+            return {left,right,top,bottom,width,height};
+          }));
+          assert.equal(controls.length,4);
+          const cy=r=>(r.top+r.bottom)/2;
+          assert.ok(controls.every(r=>r.height>=44&&Math.abs(cy(r)-cy(controls[0]))<1));
+          assert.ok(controls.slice(1).every((r,i)=>r.left>=controls[i].right));
+          assert.ok(row.x+row.width-trash.x-trash.width<=12.5);
+          if(width>=740){
             assert.ok(info.x+info.width<=actions.x && actions.x-info.x-info.width<=15);
-            assert.ok(row.x+row.width-trash.x-trash.width<=15 && row.width<list.width*.8);
-          }else assert.ok(actions.y>=qr.y+qr.height);
+            assert.equal(await print.locator('.point-action-label').isVisible(),true);
+          }else{
+            assert.ok(actions.y>=qr.y+qr.height&&controls.every(r=>r.width>=44));
+            assert.equal(await print.locator('.point-action-label').isVisible(),false);
+            assert.equal(await print.locator('.point-action-icon').isVisible(),true);
+          }
+          if(headerCapture&&(width===390||width===1366))await card.screenshot({path:join(headerCapture,'noctiva-qr-compacto-'+width+'.png')});
           assert.ok(await point.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         }
       }finally{await point.close();}
