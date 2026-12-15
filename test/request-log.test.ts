@@ -5,6 +5,8 @@ import { observeRequest, routeLabel } from '../src/request-log.ts';
 test('normaliza la ruta y no guarda identificadores ni rutas desconocidas', () => {
   assert.equal(routeLabel('/tiendas/noctiva'), '/tiendas/:slug');
   assert.equal(routeLabel('/tiendas/noctiva/productos/abc/quitar-stock'), '/tiendas/:slug/productos/:id/quitar-stock');
+  assert.equal(routeLabel('/tiendas/noctiva/extras/_lino'), '/tiendas/:slug/extras/:id');
+  assert.equal(routeLabel('/tiendas/noctiva/extras/_lino/foto'), '/tiendas/:slug/extras/:id/foto');
   assert.equal(routeLabel('/tiendas/noctiva/noche.webp'), 'asset');
   assert.equal(routeLabel('/usuario/privado'), 'other');
 });

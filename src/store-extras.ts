@@ -30,6 +30,8 @@ export async function extraPhotoResponse(db:Database,slug:string,id:string,reply
 export async function merchantExtras(req:Request,db:Database,scope:Scope,match:RegExpExecArray,reply:Reply,wrap:(body:string)=>string) {
   const {slug,tokenHash,now}=scope,url=new URL(req.url),base='/tiendas/'+slug+'/extras',key=match[2];
   const html={'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin'};
+  const json={'Content-Type':'application/json; charset=utf-8'};
+  const enhanced=req.method==='POST'&&(req.headers.get('Accept')??'').split(',').some(t=>t.trim()==='application/json');
   if(match[3]==='foto')return key&&key!=='nuevo'&&req.method==='GET'?extraPhotoResponse(db,slug,key,reply,scope):reply(null,404);
   const render=(body:string,status=200)=>reply(wrap(body),status,html);
   if(!key){
@@ -65,9 +67,10 @@ export async function merchantExtras(req:Request,db:Database,scope:Scope,match:R
     return removed?reply(null,303,{Location:base}):reply(null,404);
   }
   const defaults={name:record?.name??'',label:record?.label??'',price:record?(record.price_cents/100).toFixed(2).replace('.',','):'',active:record?.active??1,soldOut:record?.sold_out??0};
-  const formPage=(draft=defaults,error?:string)=>render(`<section class="extras-manager extras-edit"><h3>${editing?'Editar extra':'Nuevo extra'}</h3>
+  const formPage=(draft=defaults,error?:string,status=error?422:200)=>enhanced&&error
+    ?reply(JSON.stringify({error}),status,json):render(`<section class="extras-manager extras-edit"><h3>${editing?'Editar extra':'Nuevo extra'}</h3>
     <form class="extras-editor" method="post" action="${base}/${key}" enctype="multipart/form-data" data-extra-form>
-    ${error?`<p class="notice error" role="alert" tabindex="-1">${escape(error)}</p>`:''}
+    ${error?`<p class="notice error" role="alert" data-notice-only tabindex="-1">${escape(error)}</p>`:''}
     <label>Nombre <input name="name" required maxlength="80" value="${escape(draft.name)}"></label>
     <label>Nombre corto <input name="label" maxlength="24" placeholder="Ej. Calabaza" value="${escape(draft.label)}"></label>
     <label>Precio por unidad (€) <input name="price" inputmode="decimal" required maxlength="9" value="${escape(draft.price)}"></label>
@@ -81,16 +84,16 @@ export async function merchantExtras(req:Request,db:Database,scope:Scope,match:R
       <div data-extra-preview>${record?.has_photo?extraPhoto(base+'/'+key+'/foto',record.name,record.photo_revision):extraPlaceholder}</div>
     </div>
     <div class="extras-actions"><button type="submit">Guardar extra</button><a href="${base}">Cancelar</a></div>
-    </form></section>`,error?422:200);
+    </form></section>`,status);
   if(req.method==='GET')return formPage();
   if(req.method!=='POST')return reply(null,405,{Allow:'GET, POST'});
   const site=req.headers.get('Sec-Fetch-Site'),type=req.headers.get('Content-Type');
   if(req.headers.get('Origin')!==url.origin||(site!==null&&site!=='same-origin'))return reply(null,403);
   if(!type||!/^multipart\/form-data\s*;/i.test(type))return reply(null,415);
   const body=await readBody(req,maxPhotoBytes+8192);
-  if(typeof body==='number')return body===413?formPage(defaults,'La foto no puede superar 1,5 MB.'):reply(null,body);
+  if(typeof body==='number')return body===413?formPage(defaults,'La foto preparada supera el límite de 1,5 MB.',413):reply(null,body);
   let form:FormData;
-  try {form=await new Response(body,{headers:{'Content-Type':type}}).formData();}catch{return reply(null,400);}
+  try {form=await new Response(body,{headers:{'Content-Type':type}}).formData();}catch{return formPage(defaults,'No se pudo leer el formulario. Selecciona de nuevo la foto.',400);}
   const string=(name:string)=>{const a=form.getAll(name);return a.length===1&&typeof a[0]==='string'?a[0].trim():'';};
   const draft={name:string('name').slice(0,81),label:string('label').slice(0,25),price:string('price').slice(0,10),active:Number(string('active')==='1'),soldOut:Number(string('sold_out')==='1')};
   if(!draft.name||draft.name.length>80||draft.label.length>24||['name','label','price','active','sold_out','photo'].some(k=>form.getAll(k).length>1))
@@ -113,7 +116,9 @@ export async function merchantExtras(req:Request,db:Database,scope:Scope,match:R
     :`INSERT INTO store_extras(store_slug,id,name,label,price_cents,active,photo,photo_type,sold_out)
       SELECT ?1,?4,?5,?6,?7,?8,?9,?10,?11 WHERE ${owned} RETURNING id`;
   const result=await db.prepare(write).bind(slug,tokenHash,now,id,draft.name,label,cents,draft.active,photo,mime??null,draft.soldOut).first<{id:string}>();
-  return result?reply(null,303,{Location:base+'?guardado=1'}):reply(null,403);
+  if(!result)return reply(null,403);
+  const location=base+'?guardado=1';
+  return enhanced?reply(JSON.stringify({location}),editing?200:201,json):reply(null,303,{Location:location});
 }
 
 export const merchantExtrasCss=`
