@@ -1242,6 +1242,25 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       const point=await context.newPage();
       try{
         await point.goto(localOrigin+'/tiendas/noctiva/puntos?vista=nuevo');
+        for(const width of [390,1366]){
+          await point.setViewportSize({width,height:820});
+          const [name,code,hint,address,save]=await Promise.all([
+            point.getByLabel('Nombre del comercio colaborador',{exact:true}),point.getByLabel('Código del punto',{exact:true}),
+            point.locator('#point-code-hint'),point.getByLabel('Dirección (opcional)',{exact:true}),
+            point.getByRole('button',{name:'Guardar y generar QR'}),
+          ].map(node=>node.boundingBox()));
+          assert.ok(name&&code&&hint&&address&&save);
+          assert.ok(hint.y>=code.y+code.height-1);
+          if(width>=800){
+            assert.ok(Math.abs(name.y-code.y)<2&&name.x+name.width<code.x&&name.width>code.width*2);
+            assert.ok(Math.abs(address.x-name.x)<2&&Math.abs(save.x-code.x)<2);
+            assert.ok(address.y>name.y+name.height&&Math.abs(address.y+address.height-save.y-save.height)<2);
+          }else{
+            assert.ok(code.y>=name.y+name.height&&address.y>=hint.y+hint.height&&save.y>=address.y+address.height);
+          }
+          assert.ok(await point.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        }
+
         await point.getByLabel('Código del punto',{exact:true}).fill('PUNTO-PRUEBA');
         await point.getByLabel('Nombre del comercio colaborador',{exact:true}).fill('Comercio de prueba');
         await point.getByLabel('Dirección (opcional)',{exact:true}).fill('Calle de prueba, 123');
@@ -1357,6 +1376,19 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
           const positions=()=>meta.evaluate(el=>Array.from(el.children).map(child=>child.getBoundingClientRect().toJSON()));
           const [ref,delivery,date]=await positions();
           assert.ok(ref.x<delivery.x&&delivery.x<date.x&&Math.abs(ref.y-date.y)<6);
+          for(const width of [1366,1920]){
+            await board.setViewportSize({width,height:850});
+            await board.waitForFunction(()=>{
+              const panel=document.querySelector('[data-order-list-panel]'), anchor=document.querySelector('[data-points-width-anchor]');
+              if(!panel||!anchor)return false;
+              return Math.abs(panel.getBoundingClientRect().right-anchor.getBoundingClientRect().right)<2;
+            });
+            const actions=meta.locator('xpath=../div');
+            const total=await actions.locator('strong').boundingBox();
+            const bin=await actions.getByRole('button',{name:/Enviar pedido/}).boundingBox();
+            assert.ok(total&&bin&&bin.x-total.x-total.width>=16);
+          }
+
           await board.setViewportSize({width:390,height:844});
           const [mobileRef,,mobileDate]=await positions();
           assert.ok(mobileDate.y>mobileRef.y);
@@ -1463,6 +1495,14 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
           const center=box=>box.y+box.height/2;
           assert.ok(cells.every(box=>Math.abs(center(box)-center(label))<2));
           assert.ok(cells.slice(1).every((box,i)=>box.x>=cells[i].x+cells[i].width-1));
+          assert.equal(await firstExtra.locator('.extra-description strong').textContent(),'Semillas de calabaza');
+          assert.ok(await firstExtra.locator('.extra-description strong').evaluate(el=>{
+            const text=document.createRange();text.selectNodeContents(el);
+            const rects=Array.from(text.getClientRects());const cell=el.getBoundingClientRect();
+            return rects.length>0&&rects.every(r=>Math.abs(r.top-rects[0].top)<2&&r.right<=cell.right+1)
+              &&getComputedStyle(el).textOverflow!=='ellipsis';
+          }));
+
         }else assert.ok(price.y>=label.y+label.height-1);
 
         assert.equal(await board.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
