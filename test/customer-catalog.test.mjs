@@ -331,6 +331,10 @@ test('domicilio es explícito, preserva el recibo y solo se guarda en tiendas ac
     assert.match(await(await request(base+'?pedido='+id,{headers:customer})).text(),/A domicilio<\/strong> · Calle &lt;Luz&gt;/);
     assert.doesNotMatch(await(await request(base+'?pedido='+id,{headers:other})).text(),/Calle &lt;Luz&gt;/);
     assert.match(await(await request(shop+'/pedidos/'+id,{headers:merchant})).text(),/A domicilio<\/strong> · Calle &lt;Luz&gt;/);
+    const listing=await (await request(shop+'/pedidos',{headers:merchant})).text();
+    assert.match(listing,/class="order-list-meta"><a[^>]+>Pedido [0-9A-F]+<\/a>\s*<small class="order-list-delivery">A domicilio<\/small><time/);
+    assert.doesNotMatch(listing,/Calle &lt;Luz&gt;/);
+
     assert.doesNotMatch(await(await request(shop+'/pedidos/estado?lista=1',{headers:merchant})).text(),/Calle/);
     raw.exec("UPDATE store_operating_settings SET home_delivery=0 WHERE store_slug='noctiva'");
     assert.equal((await post(base+'/realizar-pedido',payload)).headers.get('Location'),result.headers.get('Location'));

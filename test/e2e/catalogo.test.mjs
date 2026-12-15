@@ -1340,6 +1340,33 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
         await receipt.getByText('A domicilio',{exact:true}).waitFor();
         assert.equal(await dialog.isVisible(),false);
         assert.match(await receipt.innerText(),/Calle de prueba, 1, Reus.*Entrega sujeta a confirmación/);
+        const board=await context.newPage();
+        await board.setViewportSize({width:1366,height:850});
+        try {
+          let polls=0;
+          await board.route('**/tiendas/noctiva/pedidos/estado?*',route=>
+            ++polls===1?route.fulfill({status:404,body:''}):route.continue());
+          await board.goto(localOrigin+'/tiendas/noctiva/pedidos');
+          const meta=board.locator('.order-list-meta').filter({hasText:'A domicilio'}).first();
+          const positions=()=>meta.evaluate(el=>Array.from(el.children).map(child=>child.getBoundingClientRect().toJSON()));
+          const [ref,delivery,date]=await positions();
+          assert.ok(ref.x<delivery.x&&delivery.x<date.x&&Math.abs(ref.y-date.y)<6);
+          await board.setViewportSize({width:390,height:844});
+          const [mobileRef,,mobileDate]=await positions();
+          assert.ok(mobileDate.y>mobileRef.y);
+          assert.ok(await board.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+          const error=board.locator('[data-order-check-error].platform-toast[data-platform-toast-tone="error"]');
+          await error.waitFor();
+          assert.equal(await board.locator('[data-order-check-error]').count(),1);
+          assert.equal(await board.locator('[data-order-notice]').innerText(),'');
+          const recovered=board.waitForResponse(r=>r.url().includes('/pedidos/estado?')&&r.status()===200);
+          await board.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+          await recovered;
+          await error.waitFor({state:'detached'});
+          assert.equal(await board.locator('[data-order-check-error]').count(),0);
+          assert.equal(await meta.count(),1);
+        } finally {await board.close();}
+
       }finally{
         await homeContext.close();
         raw.prepare('DELETE FROM store_operating_settings WHERE store_slug=?').run('noctiva');
