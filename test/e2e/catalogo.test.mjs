@@ -1434,30 +1434,33 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       const id=raw.prepare("SELECT id FROM store_products WHERE store_slug='noctiva' AND sale_units>=2 AND deleted_at IS NULL AND catalog_visible=1 LIMIT 1").get().id;
       await preview.setViewportSize({width:390,height:844});
       await preview.goto(localOrigin+'/comprar/noctiva/productos/'+id);
-      const extras=preview.locator('details.client-extra-picker');
-      assert.notEqual(await extras.getAttribute('open'),null);
-      const trigger=extras.locator('summary'),strip=extras.locator('.client-extra-grid');
-      assert.equal(await trigger.innerText(),'Extras');
+      const extras=preview.locator('.client-order-config');
+      const strip=extras.locator('.client-extra-grid'),quantity=extras.getByLabel('Cantidad',{exact:true});
+      const add=extras.getByRole('button',{name:'Añadir al carrito'});
       await strip.waitFor();
-      await trigger.click();
-      assert.equal(await extras.getAttribute('open'),null);
-      await trigger.click();
-      for(const width of [390,1366]){
+      assert.equal(await add.innerText(),'Añadir');
+      for(const width of [320,390,1366]){
         await preview.setViewportSize({width,height:844});
-        const [button,row]=await Promise.all([trigger.boundingBox(),strip.boundingBox()]);
-        assert.ok(button&&row&&row.x>=button.x+button.width-1);
-        assert.ok(Math.abs((row.y+row.height/2)-(button.y+button.height/2))<4);
+        const [qLabel,eLabel,q,rail,button,firstPhoto]=await Promise.all([
+          extras.locator('.client-qty-label').boundingBox(),extras.getByRole('heading',{name:'Extras',exact:true}).boundingBox(),
+          quantity.boundingBox(),strip.boundingBox(),add.boundingBox(),strip.locator('img').first().boundingBox(),
+        ]);
+        assert.ok(qLabel&&eLabel&&q&&rail&&button&&firstPhoto);
+        assert.ok(Math.abs(qLabel.y-eLabel.y)<2,'Cantidad y Extras comparten la línea superior');
+        assert.ok(Math.abs((eLabel.x+eLabel.width/2)-(firstPhoto.x+firstPhoto.width/2))<3,'Extras está justo sobre la primera foto');
+        assert.ok(q.width<=50&&rail.x>q.x+q.width&&button.x>=rail.x+rail.width);
+        assert.ok(Math.abs((q.y+q.height/2)-(button.y+button.height/2))<2,'Añadir queda en la fila de la cantidad');
         const metrics=await strip.evaluate(row=>{
           const [first,second]=row.querySelectorAll('label');
           const spacing=second.getBoundingClientRect().left-first.getBoundingClientRect().right;
           row.scrollLeft=row.scrollWidth;
           const moved=row.scrollLeft;
           row.scrollLeft=0;
-          return {spacing,moved,reduced:getComputedStyle(row).animationName==='none'};
+          return {spacing,moved};
         });
         assert.ok(metrics.spacing>=0&&metrics.spacing<=4);
-        if(width===390)assert.ok(metrics.moved>0,'en móvil permite deslizar la tira');
-        assert.equal(metrics.reduced,true);
+        if(width<=390)assert.ok(metrics.moved>0,'en móvil permite deslizar la tira');
+        assert.equal(await preview.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       }
       await preview.setViewportSize({width:390,height:844});
       const chia=extras.locator('label').filter({hasText:'Chía'}).locator('img');
@@ -1475,7 +1478,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       await f.getByRole('button',{name:'Guardar extra'}).click();
       await board.locator('.extras-manager li').filter({hasText:'Semillas de chía'}).getByText(/Agotado/).waitFor();
       await preview.reload();
-      await preview.locator('details.client-extra-picker .client-extra-grid').waitFor();
+      await preview.locator('.client-extra-grid').waitFor();
       assert.equal(await chia.count(),0);
       const del=board.getByRole('link',{name:'Eliminar definitivamente Coco rallado'});
       await del.click();
@@ -1488,7 +1491,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       await del.waitFor({state:'detached'});
       assert.equal(raw.prepare("SELECT count(*) n FROM store_extras WHERE name='Coco rallado'").get().n,0);
       await preview.reload();
-      await preview.locator('details.client-extra-picker .client-extra-grid').waitFor();
+      await preview.locator('.client-extra-grid').waitFor();
       assert.equal(await preview.locator('.client-extra-tile').filter({hasText:'Coco'}).count(),0);
     });
 

@@ -125,18 +125,19 @@ function detail(store:CustomerStore,item:CustomerDetail,extras:readonly Extra[],
     ${line('Unidades a la venta',String(item.sale_units))}</dl>
     ${item.sale_units===0?`<p class="notice muted">${error?escape(error):'Agotado por ahora.'}</p>`:`<form action="${escape(withPoint(url+'/anadir',point))}" method="post" data-detail-form data-unit-cents="${item.price_cents}">
     ${legacy.length?`<fieldset><legend>Personaliza tu producto · extras opcionales</legend>${legacy.map(e=>`<label class="client-extra">${check(e)}<span>${escape(e.name)}</span><strong>+${money(e.price_cents)}</strong></label>`).join('')}</fieldset>`:''}
-    ${local.length?`<details class="client-extra-picker" open><summary>Extras</summary>
-    <div role="group" aria-label="Extras opcionales, lista horizontal" class="client-extra-grid" tabindex="0">${local.map(e=>`<label class="client-extra-tile" title="${escape(e.name)}">${check(e)}
-      <span class="client-extra-tile-content">${e.has_photo?extraPhoto(base+'/extras/'+encodeURIComponent(e.id)+'/foto',e.name,e.photo_revision):extraPlaceholder}
-      <span>${escape(e.label)}</span><small>${e.price_cents===0?'Sin coste':'+'+money(e.price_cents)}</small></span></label>`).join('')}</div>
-    ${extras.length>8?'<small>Elige hasta 8 extras por unidad.</small>':''}</details>`:''}
-    <label for="cart-quantity">Cantidad</label><div class="client-qty">
+    <div class="client-order-config${local.length?' with-extras':''}">
+    <label class="client-config-label client-qty-label" for="cart-quantity">Cantidad</label><div class="client-qty">
     <button type="button" data-quantity="-1" aria-label="Reducir cantidad">−</button>
     <input id="cart-quantity" name="quantity" type="number" inputmode="numeric" min="1" max="${item.sale_units}" step="1" required value="${units??1}"${error?' autofocus aria-invalid="true" aria-describedby="cart-error"':''}>
     <button type="button" data-quantity="1" aria-label="Aumentar cantidad">+</button></div>
+    ${local.length?`<h2 class="client-config-label client-extras-label" id="client-extras-title">Extras</h2>
+    <div role="group" aria-labelledby="client-extras-title" class="client-extra-grid" tabindex="0">${local.map(e=>`<label class="client-extra-tile" title="${escape(e.name)}">${check(e)}
+      <span class="client-extra-tile-content">${e.has_photo?extraPhoto(base+'/extras/'+encodeURIComponent(e.id)+'/foto',e.name,e.photo_revision):extraPlaceholder}
+      <span>${escape(e.label)}</span><small>${e.price_cents===0?'Sin coste':'+'+money(e.price_cents)}</small></span></label>`).join('')}</div>
+    ${extras.length>8?'<small class="client-extras-limit">Elige hasta 8 extras por unidad.</small>':''}`:''}
+    <button type="submit" class="client-add-item" aria-label="Añadir al carrito">Añadir</button></div>
     ${error?`<p id="cart-error" class="notice error" role="alert">${escape(error)}</p>`:''}
-    <div class="client-subtotal"><strong>Subtotal</strong><output data-subtotal aria-live="polite">${money(total)}</output></div>
-    <div class="actions"><button type="submit">Añadir al carrito</button></div></form>`}</div></div></article>${backLink(withPoint(base+'#customer-products',point),'Volver a productos')}`,{store});
+    <div class="client-subtotal"><strong>Subtotal</strong><output data-subtotal aria-live="polite">${money(total)}</output></div></form>`}</div></div></article>${backLink(withPoint(base+'#customer-products',point),'Volver a productos')}`,{store});
 }
 export async function customerRoute(req:Request,db:Database,session:string,now:number,reply:Reply):Promise<Response> {
   const url=new URL(req.url),path=url.pathname,repo=customerCatalog(db),orders=d1Orders(db);

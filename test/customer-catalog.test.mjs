@@ -345,8 +345,8 @@ test('extras de tienda con foto: válidos en productos futuros, aislados por tie
     assert.match(manager,/<h2 class="merchant-title sr-only">Extras<\/h2>/);
     const p=(prefix,id)=>prefix+'/productos/'+id;
     const picture='/extras/_lino/foto';
-    for(const id of [a,b])assert.match(await (await request(p(catalog,id),{headers:cust})).text(),/<details class="client-extra-picker" open><summary>Extras<\/summary>.*_lino/s);
-    assert.doesNotMatch(await (await request(p('/comprar/otra',d),{headers:cust})).text(),/client-extra-picker/);
+    for(const id of [a,b])assert.match(await (await request(p(catalog,id),{headers:cust})).text(),/id="client-extras-title">Extras<\/h2>.*class="client-extra-grid".*_lino/s);
+    assert.doesNotMatch(await (await request(p('/comprar/otra',d),{headers:cust})).text(),/client-extra-grid/);
     assert.equal((await request('/comprar/otra'+picture,{headers:cust})).status,404);
     assert.equal((await request(catalog+picture)).status,401);
     const image=await request(catalog+picture,{headers:cust});

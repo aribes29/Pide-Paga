@@ -2,7 +2,7 @@
 
 En modo tienda, **Extras → + Nuevo extra** permite guardar nombre, nombre corto, precio unitario, estado y foto opcional. Editar o desactivar un extra lo actualiza en todos los productos de esa tienda, también en productos nuevos. Al seleccionar la foto, el navegador recorta el centro en cuadrado y guarda una imagen de hasta 320 × 320 px en WebP o JPEG, sin enviar el archivo original. La miniatura se presenta en círculo. Se aceptan JPEG, PNG y WebP; el servidor mantiene su límite de 1,5 MB para el recorte enviado.
 
-En modo cliente, los extras se seleccionan desde la tira **Extras**, visible por defecto en el detalle del producto. Se puede cerrar si se quiere. Cada extra se aplica por unidad y se suma en el subtotal. El servidor comprueba disponibilidad y precio cruzando tienda y producto; retirar un extra deja las líneas que lo usan no disponibles hasta que el cliente corrija el carrito. El pedido conserva el nombre y precio de cada extra en el momento de crearse. Los modificadores históricos por producto se mantienen.
+En modo cliente, los extras se seleccionan desde la tira **Extras**, visible por defecto en el detalle del producto. La cantidad, la tira horizontal y el botón «Añadir» comparten fila. Cada extra se aplica por unidad y se suma en el subtotal. El servidor comprueba disponibilidad y precio cruzando tienda y producto; retirar un extra deja las líneas que lo usan no disponibles hasta que el cliente corrija el carrito. El pedido conserva el nombre y precio de cada extra en el momento de crearse. Los modificadores históricos por producto se mantienen.
 
 ## Datos del piloto de NOCTIVA
 
