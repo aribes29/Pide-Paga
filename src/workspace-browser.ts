@@ -10,7 +10,7 @@ const load = 'pide-paga:workspace-load';
 // sign-out, print, downloads and links out of the store keep normal navigation.
 const id = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 const merchantRead = new RegExp('^/(?:productos/(?:nuevo|papelera|'+id+'(?:/(?:editar|eliminar))?)|pedidos(?:/'+id+'(?:/eliminar)?)?|puntos(?:/'+id+'/eliminar)?)$');
-const merchantWrite = new RegExp('^/(?:productos/'+id+'/(?:stock|quitar-stock|poner-a-la-venta|retirar-de-la-venta|ajustar-existencias|borrar|recuperar|eliminar)|pedidos/'+id+'/(?:borrar|recuperar|eliminar)|puntos(?:/'+id+'/(?:borrar|recuperar|eliminar))?)$');
+const merchantWrite = new RegExp('^/(?:ajustes|productos/'+id+'/(?:stock|quitar-stock|poner-a-la-venta|retirar-de-la-venta|ajustar-existencias|borrar|recuperar|eliminar)|pedidos/'+id+'/(?:borrar|recuperar|eliminar)|puntos(?:/'+id+'/(?:borrar|recuperar|eliminar))?)$');
 const customerRead = new RegExp('^/productos/'+id+'$');
 const customerWrite = new RegExp('^/(?:realizar-pedido|productos/'+id+'/(?:anadir|quitar))$');
 const formError = 'No se pudo confirmar la acción. Comprueba el estado antes de volver a intentarlo.';

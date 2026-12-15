@@ -124,6 +124,61 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await page.getByRole('button',{name:'Guardar tienda'}).click();
     await page.waitForURL(localOrigin+'/tiendas/cafe-de-prueba');
     assert.equal(await page.getByRole('heading',{name:'Café de prueba',exact:true}).count(),1);
+    await t.test('guarda dirección, zona y horario desde Ajustes en móvil',async()=>{
+      env.GOOGLE_MAPS_BROWSER_KEY='test-placeholder-not-a-key';
+      let requests=0;
+      const script='https://maps.googleapis.com/maps/api/js?**';
+      await page.route(script, route=>{
+        requests++;
+        return route.fulfill({contentType:'application/javascript',body:`
+          window.google={maps:{
+            Map:class{setCenter(){} fitBounds(){} addListener(_kind,callback){
+              document.getElementById('store-map').addEventListener('click',()=>callback({latLng:{lat:()=>41.15,lng:()=>1.12}}));
+            }},
+            Marker:class{setPosition(){} setVisible(){}},
+            Circle:class{setCenter(){} setRadius(m){document.getElementById('store-map').dataset.radius=m;}
+              setVisible(v){document.getElementById('store-map').dataset.visible=v;} getBounds(){return {};}}
+          }};
+          window.pidePagaMapsReady();`});
+      });
+      await page.getByRole('link',{name:'Ajustes',exact:true}).click();
+      const form=page.getByRole('region',{name:'Ubicación, reparto y horario'});
+      const range=form.getByRole('slider',{name:'Radio de reparto'});
+      await form.getByLabel('Dirección',{exact:true}).fill('Carrer de prova 22, Reus');
+      assert.equal(await range.isVisible(),false);
+      await form.getByRole('checkbox',{name:'Reparto a domicilio'}).check();
+      await range.waitFor();
+      await range.fill('7');
+      assert.equal(await form.locator('output[for=store-radius]').innerText(),'7 km');
+      await form.getByRole('button',{name:'Guardar ajustes'}).click();
+      await form.getByRole('alert').getByText(/indica la dirección y sitúa/).waitFor();
+      await form.getByLabel('Latitud',{exact:true}).fill('41,1498');
+      await form.getByLabel('Longitud',{exact:true}).fill('1,1055');
+      const monday=form.getByRole('group',{name:'Lunes',exact:true});
+      await monday.getByLabel('Estado').selectOption('open');
+      await monday.getByLabel('Apertura 1').fill('09:00');
+      await monday.getByLabel('Cierre 1').fill('17:00');
+      await page.locator('main[data-workspace]').evaluate(el=>el.setAttribute('data-e2e-same-document','true'));
+      await form.getByRole('button',{name:'Guardar ajustes'}).click();
+      await form.getByRole('status').getByText('Ajustes guardados.').waitFor();
+      assert.equal(await page.locator('main[data-workspace]').getAttribute('data-e2e-same-document'),'true');
+      assert.equal(await form.getByLabel('Dirección',{exact:true}).inputValue(),'Carrer de prova 22, Reus');
+      assert.equal(await range.inputValue(),'7');
+      assert.equal(await monday.getByLabel('Apertura 1').inputValue(),'09:00');
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+      assert.equal(requests,0,'Google solo se carga a petición');
+      await form.getByRole('button',{name:'Cargar Google Maps'}).click();
+      const map=page.frameLocator('iframe[title="Google Maps · Ubicación de la tienda"]').locator('#store-map');
+      await page.frameLocator('iframe[title="Google Maps · Ubicación de la tienda"]').locator('#store-map[data-radius="7000"]').waitFor();
+      assert.equal(requests,1);
+      await map.click();
+      await page.waitForFunction(()=>document.querySelector('[name=latitude]')?.value==='41.1500000');
+      await form.getByRole('checkbox',{name:'Reparto a domicilio'}).uncheck();
+      assert.equal(await range.isVisible(),false);
+      await page.frameLocator('iframe[title="Google Maps · Ubicación de la tienda"]').locator('#store-map[data-visible="false"]').waitFor();
+      await page.unroute(script);
+      delete env.GOOGLE_MAPS_BROWSER_KEY;
+    });
     await page.getByRole('link',{name:'Volver a Mis tiendas'}).click();
     await page.getByRole('link',{name:'Pide-Paga · Administración',exact:true}).click();
     await page.getByRole('heading',{name:'Café de prueba',exact:true}).waitFor();
@@ -282,7 +337,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     }
     await page.setViewportSize({width:390,height:844});
     await settings.click();
-    await page.locator('.merchant-settings').waitFor();
+    await page.getByRole('region',{name:'Ajustes de avisos'}).waitFor();
     assert.equal(await settings.getAttribute('aria-current'),'page');
     assert.equal(await page.locator('.catalog-grid').count(),0);
     const avisos=page.locator('.merchant-settings [data-bell-state]');
@@ -1069,6 +1124,51 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
           assert.ok(await point.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         }
       }finally{await point.close();}
+    });
+
+    await t.test('pide dirección solo si el cliente elige entrega a domicilio',async()=>{
+      const store='/comprar/noctiva',id=crypto.randomUUID();
+      raw.prepare('INSERT INTO store_operating_settings (store_slug,address,latitude,longitude,home_delivery) VALUES (?,?,?,?,1)').run('noctiva','Reus',41.15,1.10);
+      raw.prepare('INSERT INTO store_products(id,store_slug,name,description,price_cents,created_at,stock_units,sale_units) VALUES (?,?,?,?,?,?,?,?)')
+        .run(id,'noctiva','Producto para reparto','Descripción',450,1,2,2);
+      const homeContext=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce',ignoreHTTPSErrors:true,serviceWorkers:'block'});
+      try{
+        const start=await request('/auth/google?modo=cliente');
+        const state=new URL(start.headers.get('Location')).searchParams.get('state');
+        const session=await request('/auth/google/callback?code=fixture&state='+state,
+          {headers:{Cookie:start.headers.getSetCookie()[0].split(';')[0]}},1_000_000,
+          async()=>({subject:'fixture-home-delivery',email:'buyer-home@gmail.com'}));
+        const [name,value]=session.headers.getSetCookie().at(-1).split(';')[0].split('=');
+        await homeContext.addCookies([{name,value,url:localOrigin,secure:true,httpOnly:true,sameSite:'Lax'}]);
+        const client=await homeContext.newPage();
+        await client.goto(localOrigin+store+'/productos/'+id);
+        await client.getByRole('button',{name:'Añadir al carrito'}).click();
+        await client.getByRole('link',{name:/Ver pedido.*4,50/}).click();
+        const dialog=client.getByRole('dialog',{name:'Tu pedido'});
+        const address=dialog.getByLabel('Dirección para entrega');
+        assert.equal(await address.isVisible(),false);
+        await dialog.getByLabel('Opción de entrega').selectOption({label:'A domicilio'});
+        assert.equal(await address.isVisible(),true);
+        assert.equal(await address.evaluate(el=>el.required),true);
+        const before=client.url(),ordersBefore=raw.prepare('SELECT count(*) n FROM customer_orders').get().n;
+        await dialog.getByRole('button',{name:'Realizar pedido'}).click();
+        const toast=dialog.locator('.platform-toast[data-platform-toast-tone="error"]');
+        await toast.waitFor();
+        assert.equal(await toast.innerText(),'Indica la dirección para la entrega a domicilio.');
+        assert.equal(await toast.evaluate(el=>getComputedStyle(el).color),'rgb(153, 27, 27)');
+        assert.equal(await address.evaluate(el=>el===document.activeElement),true);
+        assert.equal(raw.prepare('SELECT count(*) n FROM customer_orders').get().n,ordersBefore);
+        assert.equal(client.url(),before);
+        assert.equal(await dialog.isVisible(),true);
+        await address.fill('Calle de prueba, 1, Reus');
+        await dialog.getByRole('button',{name:'Realizar pedido'}).click();
+        const receipt=client.locator('[data-order-receipt]');
+        await receipt.getByText('A domicilio',{exact:true}).waitFor();
+        assert.match(await receipt.innerText(),/Calle de prueba, 1, Reus.*Entrega sujeta a confirmación/);
+      }finally{
+        await homeContext.close();
+        raw.prepare('DELETE FROM store_operating_settings WHERE store_slug=?').run('noctiva');
+      }
     });
 
     await t.test('agrupa las acciones de tienda en móvil y escritorio',async()=>{

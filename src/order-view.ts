@@ -14,7 +14,7 @@ export const orderRef=(id:string)=>id.slice(0,8).toUpperCase();
 export const merchantOrderPath=new RegExp('^/tiendas/([a-z0-9]+(?:-[a-z0-9]+)*)/pedidos(?:/('+orderIdPattern+')(?:/(borrar|recuperar|eliminar))?)?$');
 export const merchantOrderStatusPath=/^\/tiendas\/([a-z0-9]+(?:-[a-z0-9]+)*)\/pedidos\/estado$/;
 type Scope={slug:string;tokenHash:string;now:number};
-const deliveryLabel=(o:Order):string|null=>o.delivery_point_kind&&o.delivery_point_code
+const deliveryLabel=(o:Order):string|null=>o.home_delivery_address?'A domicilio':o.delivery_point_kind&&o.delivery_point_code
   ?labelPoint({kind:o.delivery_point_kind,code:o.delivery_point_code,name:o.delivery_point_name}):null;
 export async function orderStatus(req:Request,db:Database,scope:Scope) {
   const {searchParams}=new URL(req.url),repo=d1Orders(db);
@@ -68,7 +68,8 @@ export async function merchantOrderPage(req:Request,db:Database,scope:Scope,name
     const [detail,count]=await Promise.all([repo.detail(scope,id),repo.count(scope)]);
     if(!detail)return null;
     return merchantPage(name,'Pedido '+orderRef(id),`${liveOrderTools(base,count?.count??0,{lifetime:count?.lifetime,revision:count?.revision})}<section class="inventory" aria-label="Resumen del pedido"><p>${escape(name)} · ${meta(detail)}</p><p>Pedido de prueba. Sin pago registrado.</p>
-    ${deliveryLabel(detail)?`<p><strong>${escape(deliveryLabel(detail)!)}</strong>${detail.delivery_point_address?' · '+escape(detail.delivery_point_address):''}</p>`:''}
+    ${detail.home_delivery_address?`<p><strong>A domicilio</strong> · ${escape(detail.home_delivery_address)}</p>`:''}
+    ${!detail.home_delivery_address&&deliveryLabel(detail)?`<p><strong>${escape(deliveryLabel(detail)!)}</strong>${detail.delivery_point_address?' · '+escape(detail.delivery_point_address):''}</p>`:''}
     <ul class="inventory-list">${detail.lines.map(l=>`<li><span><strong>${escape(l.name)}</strong><br>${l.extras_label?`<small>Extras: ${escape(l.extras_label)}</small><br>`:''}${l.units} × ${money(l.unit_cents)}</span>
     <strong>${money(l.units*l.unit_cents)}</strong></li>`).join('')}</ul>
     <p class="cart-total"><span>Total</span><strong>${money(detail.total_cents)}</strong></p></section>
