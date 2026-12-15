@@ -143,13 +143,13 @@ export const merchantExtrasCss=`
 .extras-manager li small{display:block}
 .extra-list-price{white-space:nowrap;font-variant-numeric:tabular-nums}
 @media(min-width:800px){
-  .extras-manager:has(.extras-list-layout){max-width:45rem}
+  .extras-manager:has(.extras-list-layout){max-width:49rem}
   .extras-list-layout li{background:var(--surface,#fff)}
   .extras-list-layout .extra-description{display:grid;grid-template-columns:minmax(0,1fr) 8.5rem 4.65rem;flex:1;align-items:center;column-gap:.6rem}
-  .extras-list-layout .extra-description strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .extras-list-layout .extra-description strong{min-width:0;overflow-wrap:anywhere}
   .extras-list-layout li .extra-meta{display:contents}
   .extra-list-price{grid-column:3;grid-row:1;font-size:.95rem;font-weight:650;text-align:end}
-  .extra-state{grid-column:2;grid-row:1;font-size:.85rem;white-space:nowrap;text-align:center}
+  .extra-state{grid-column:2;grid-row:1;font-size:.85rem;white-space:nowrap;justify-self:end;text-align:end}
   .extra-inline-separator{display:none}
 }
 .extra-row-actions{display:flex;align-items:center;gap:.45rem;margin-inline-start:auto;flex:none}

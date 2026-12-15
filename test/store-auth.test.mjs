@@ -487,7 +487,7 @@ test('la barra común abre una vista por opción y reserva ajustes al propietari
       ['/productos/nuevo','Producto+', /id="product-form"/],
       ['/pedidos','Pedidos', /class="inventory" aria-label="Lista de pedidos"/],
       ['/puntos','Puntos de entrega', /Todavía no hay puntos registrados/],
-      ['/puntos?vista=nuevo','Punto Entrega+', /class="point-fields"/],
+      ['/puntos?vista=nuevo','Punto Entrega+', /class="point-fields(?: [^"]*)?"/],
       ['/productos/papelera','Papelera', /<h2 class="merchant-title sr-only">Papelera<\/h2>/],
       ['?vista=ajustes','Ajustes', /data-order-volume/],
     ];

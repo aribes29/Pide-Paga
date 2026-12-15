@@ -59,8 +59,8 @@ export const deliveryCss=`
   .point-item-pickup{grid-template-columns:82px minmax(0,max-content) max-content;grid-template-areas:"qr info actions"}
 }
 @media(min-width:1024px){
-  .point-panel[data-point-width-aligned] .point-item-pickup{box-sizing:border-box;inline-size:var(--point-aligned-width);grid-template-columns:82px minmax(0,1fr) max-content}
-  .point-panel[data-point-width-aligned] .point-item-pickup .point-info{max-inline-size:none}
+  .point-panel[data-merchant-width-aligned] .point-item-pickup{box-sizing:border-box;inline-size:var(--merchant-aligned-width);grid-template-columns:82px minmax(0,1fr) max-content}
+  .point-panel[data-merchant-width-aligned] .point-item-pickup .point-info{max-inline-size:none}
 }
 .point-dialog{box-sizing:border-box;width:min(30rem,calc(100% - 24px));max-height:calc(100% - 24px);margin:auto;padding:20px;text-align:center;border:1px solid var(--line,#d5ddd6);border-radius:18px;background:var(--surface,#fff);color:inherit;overflow:auto}
 .trash-list .trash-actions{display:flex;align-items:center;gap:.45rem}
@@ -70,6 +70,21 @@ export const deliveryCss=`
 .point-dialog::backdrop{background:#121019b8}.point-dialog h2{margin:0 0 12px;font-size:1.3rem;overflow-wrap:anywhere}
 .point-dialog .point-qr-image{margin:0 auto 16px;width:min(100%,320px);height:auto;border-radius:4px}
 .point-fields input,.point-fields select{max-width:none!important}.point-fields input[name=code]{text-transform:uppercase}
+.point-fields.point-fields-pickup{display:grid;max-width:55.5rem;gap:.8rem;padding:clamp(.8rem,2.1vw,1.5rem)}
+.point-pickup-field{display:flex;flex-direction:column;min-width:0;gap:.25rem}
+.point-pickup-field label{margin:0}
+.point-pickup-field input{width:100%;min-width:0;min-height:44px}
+.point-pickup-field small{margin-top:.4rem}
+.point-fields-pickup .point-pickup-submit{align-self:end;margin:0}
+.point-pickup-submit button{min-height:44px}
+@media(min-width:800px){
+  .point-fields.point-fields-pickup{grid-template-columns:minmax(0,2.5fr) minmax(12rem,1fr);column-gap:clamp(1.25rem,3vw,3rem)}
+  .point-pickup-name{grid-area:1/1}
+  .point-pickup-code{grid-area:1/2}
+  .point-pickup-address{grid-area:2/1}
+  .point-pickup-submit{grid-area:2/2;justify-self:start}
+}
+
 html.point-poster{color-scheme:only light}
 .point-card-page{background:#fffcf8;color:#242422;margin:0}
 .point-paper{max-width:560px;margin:12px auto;padding:24px;text-align:center;border:1px solid #d5ddd6;border-radius:20px;background:#fff;color:#161616}
@@ -90,13 +105,20 @@ function pointForm(shop:Merchant,draft:Draft,fragment:boolean,error?:string,crea
   const title=fixed==='table'?'Añadir mesa':fixed==='pickup'?'Añadir punto de recogida':'Añadir punto de entrega';
   const notice=error?`<p class="notice error" role="alert">${esc(error)}</p>`:created
     ?`<p class="point-toast" role="status" data-point-toast data-notice-query="creado">Punto guardado.</p>`:'';
+  const code=`<label for="point-code">${fixed==='table'?'Número o código de mesa':'Código del punto'}</label><input id="point-code" name="code" maxlength="32" required aria-describedby="point-code-hint" value="${esc(draft.code)}" placeholder="${fixed==='table'?'07':'CENTRO'}"><small id="point-code-hint">Letras, números, guion o guion bajo.</small>`;
+  const name=`<label for="point-name">Nombre del comercio colaborador${fixed?'':' (para recogida)'}</label><input id="point-name" name="name" maxlength="120"${fixed?' required':''} value="${esc(draft.name)}">`;
+  const address=`<label for="point-address">Dirección (opcional)</label><input id="point-address" name="address" maxlength="240" value="${esc(draft.address)}">`;
+  const submit='<button type="submit">Guardar y generar QR</button>';
+  const fields=fixed==='pickup'
+    ?`<div class="point-pickup-field point-pickup-name">${name}</div>
+    <div class="point-pickup-field point-pickup-code">${code}</div>
+    <div class="point-pickup-field point-pickup-address">${address}</div>
+    <div class="actions point-pickup-submit">${submit}</div>`
+    :code+(fixed==='table'?'':name+address)+`<div class="actions">${submit}</div>`;
   return pointScreen(shop,title,`${fixed==='pickup'?'':`<p class="point-intro">${fixed==='table'?'Registra el código de cada mesa y coloca su QR impreso en la mesa correspondiente.':'Registra una mesa o un punto de recogida. Cada punto tendrá su propio QR.'}</p>`}${notice}
-  <form class="point-fields" data-point-async action="${merchantNewPointUrl(shop.slug)}" method="post">
+  <form class="point-fields${fixed==='pickup'?' point-fields-pickup':''}" data-point-async action="${merchantNewPointUrl(shop.slug)}" method="post">
     ${fixed?`<input type="hidden" name="kind" value="${fixed}">`:`<label for="point-kind">Tipo de punto</label><select name="kind" id="point-kind"><option value="table"${draft.kind==='table'?' selected':''}>Mesa</option><option value="pickup"${draft.kind==='pickup'?' selected':''}>Recogida</option></select>`}
-    <label for="point-code">${fixed==='table'?'Número o código de mesa':'Código del punto'}</label><input id="point-code" name="code" maxlength="32" required value="${esc(draft.code)}" placeholder="${fixed==='table'?'07':'CENTRO'}"><small>Letras, números, guion o guion bajo.</small>
-    ${fixed==='table'?'':`<label for="point-name">Nombre del comercio colaborador${fixed?'':' (para recogida)'}</label><input id="point-name" name="name" maxlength="120"${fixed?' required':''} value="${esc(draft.name)}">
-    <label for="point-address">Dirección (opcional)</label><input id="point-address" name="address" maxlength="240" value="${esc(draft.address)}">`}
-    <div class="actions"><button type="submit">Guardar y generar QR</button></div>
+    ${fields}
   </form>`,fragment,true);
 }
 

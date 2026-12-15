@@ -116,7 +116,11 @@ export const catalogCss=`[hidden]{display:none!important}.orders-live{margin:1re
 .order-list-meta>time,.order-list-delivery{color:inherit;opacity:.82;font-size:.875rem}
 .order-list-delivery{overflow-wrap:anywhere}
 @media(max-width:620px){.inventory-list li>.order-list-meta{column-gap:.5rem}.order-list-meta>time{flex-basis:100%}}
-.order-row-actions{display:inline-flex;align-items:center;gap:.55rem;flex:none}
+.order-row-actions{display:inline-flex;align-items:center;gap:.72rem;flex:none}
+@media(min-width:740px){.order-row-actions{gap:1.1rem}}
+@media(min-width:1024px){
+  [data-order-list-panel][data-merchant-width-aligned]{box-sizing:border-box;inline-size:var(--merchant-aligned-width);max-inline-size:100%}
+}
 .order-trash-form .point-delete{min-width:44px;min-height:44px;padding:.4rem;display:grid;place-items:center}
 .order-trash-form .point-delete svg{width:20px;height:20px}
 
