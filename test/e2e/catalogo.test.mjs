@@ -613,12 +613,21 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     const removeCartLine=cart.getByRole('button',{name:'Quitar Fermentado de prueba del carrito'});
     const cartPrice=await cart.locator('.cart-line-price').boundingBox();
     const trashBox=await removeCartLine.boundingBox();
-    assert.ok(cartPrice&&trashBox&&trashBox.y>=cartPrice.y+cartPrice.height&&
-      Math.abs(trashBox.x+trashBox.width-cartPrice.x-cartPrice.width)<1&&trashBox.width>=44&&trashBox.height>=44);
+    assert.ok(cartPrice&&trashBox&&cartPrice.x+cartPrice.width<trashBox.x&&
+      Math.abs(cartPrice.y+cartPrice.height/2-trashBox.y-trashBox.height/2)<1&&trashBox.width>=44&&trashBox.height>=44);
     assert.equal(await removeCartLine.locator('svg').count(),1);
     assert.equal(await removeCartLine.innerText(),'');
+    await page.emulateMedia({reducedMotion:'no-preference'});
     await removeCartLine.click();
+    const removedToast=cart.getByRole('status').filter({hasText:'Producto eliminado.'});
+    await removedToast.waitFor();
+    assert.deepEqual(await removedToast.evaluate(el=>{
+      const css=getComputedStyle(el);return [css.position,css.color,css.borderTopColor,css.animationName];
+    }),['fixed','rgb(22, 101, 52)','rgb(21, 128, 61)','platform-toast-in']);
     await cart.getByText('Tu carrito está vacío.',{exact:true}).waitFor();
+    await removedToast.waitFor({state:'detached',timeout:2800});
+    assert.equal(new URL(page.url()).searchParams.has('quitado'),false);
+    await page.emulateMedia({reducedMotion:'reduce'});
     assert.equal(await page.locator('.client-top').getAttribute('data-e2e-same-document'),'true');
     assert.match(await cart.locator('.cart-total').innerText(),/0,00/);
     await cart.getByRole('link',{name:'Volver a la carta',exact:true}).click();

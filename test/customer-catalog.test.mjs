@@ -163,8 +163,15 @@ test('realizar pedido guarda líneas y descuenta stock una sola vez; solo la tie
 
     const stale=await (await request(base,{headers:second})).text();
     assert.match(stale,/Quedan 2.*aria-label="Quitar Cambiado del carrito".*<svg.*Realizar pedido/s);
-    assert.equal((await post(base+'/productos/'+a+'/quitar',{},second)).status,303);
-    assert.match(await (await request(base,{headers:second})).text(),/Tu carrito está vacío/);
+    const removed=await post(base+'/productos/'+a+'/quitar',{},second);
+    assert.equal(removed.status,303);
+    const destination=removed.headers.get('Location');
+    assert.match(destination,/quitado=1/);
+    const emptyWithNotice=await (await request(destination,{headers:second})).text();
+    assert.match(emptyWithNotice,/role="status" data-notice-query="quitado">Producto eliminado\.<\/p>.*Tu carrito está vacío/s);
+    const repeated=await post(base+'/productos/'+a+'/quitar',{},second);
+    assert.equal(repeated.status,303);
+    assert.doesNotMatch(repeated.headers.get('Location'),/quitado=1/);
     const product=shop+'/productos/'+a;
     assert.equal((await post(product+'/eliminar',{confirmar:'1'},merchant)).status,404);
     assert.equal((await post(product+'/borrar',{},merchant)).status,303);
