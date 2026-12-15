@@ -504,6 +504,8 @@ test('la barra común abre una vista por opción y reserva ajustes al propietari
       if(active==='Papelera'){
         assert.doesNotMatch(html,/Al recuperar un producto/);
         assert.match(html,/<h2 id="product-trash-title">Productos borrados<\/h2>\s*<p>No hay productos borrados\.<\/p>/);
+        assert.match(html,/<p>No hay puntos de entrega borrados\.<\/p>/);
+        assert.match(html,/<p>No hay pedidos borrados\.<\/p>/);
       }
       if(active!=='Ajustes')assert.doesNotMatch(html,/data-order-volume/);
       if(active!=='Productos')assert.doesNotMatch(html,/id="catalog-heading"/);
