@@ -19,3 +19,13 @@ La migración 0026 cambia las miniaturas del piloto a primeros planos. Solo reem
 
 - Calabaza: [GREEN PUMPKIN SEEDS](https://commons.wikimedia.org/wiki/File:GREEN_PUMPKIN_SEEDS.jpg), Ranjithkumar Murugesan.
 - Miel: [Honey dripper load](https://commons.wikimedia.org/wiki/File:Honey_dripper_load.jpg), Matankic.
+
+La migración 0027 distingue el lino dorado de la chía moteada y usa una miel más luminosa. Mantiene calabaza y todas las fotos personalizadas. Los recortes WebP provienen de:
+
+- Lino dorado: [Golden Flaxseed, Commodity Image Library, p. 46](https://www.ams.usda.gov/sites/default/files/media/FGISVirtualReferenceImages.pdf#page=345), USDA/Federal Grain Inspection Service, obra federal estadounidense, enero de 2015.
+- Chía moteada: [Salvia hispanica seeds](https://commons.wikimedia.org/wiki/File:Salvia_hispanica_seeds.jpg), MaRoKa, CC0 1.0.
+- Miel: [Honey Drizzle from Wooden Dipper on Yellow Background](https://www.pexels.com/photo/honey-drizzle-from-wooden-dipper-on-yellow-background-28714404/), Liv Rae, [licencia Pexels](https://www.pexels.com/license/). Esta licencia, no la del código, se aplica a la fotografía.
+
+Al sustituir una foto, cambia su versión en los enlaces de la lista, del editor y del cliente. El navegador pide la miniatura nueva sin recargar la página; los cambios de nombre o precio no alteran la versión de la foto. En escritorio el formulario muestra nombre, nombre corto y precio unitario en una fila.
+
+**Agotado** oculta temporalmente el extra en el modo cliente sin cambiar la activación general. Se puede desmarcar al reponerlo. La papelera de la lista pide confirmar y elimina el extra directamente, sin enviarlo a una papelera recuperable. Ninguna de estas acciones modifica pedidos ya realizados.

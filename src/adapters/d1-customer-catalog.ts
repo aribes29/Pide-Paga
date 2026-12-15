@@ -4,7 +4,7 @@ import { brasaSlug } from '../brasa.js';
 export type CustomerStore = {slug:string; name:string};
 export type CustomerProduct = {id:string;name:string;description:string;price_cents:number;sale_units:number;has_photo:number;has_extras:number};
 export type CustomerDetail = CustomerProduct & {ingredients:string|null;quantity_milli:number|null;unit:string|null};
-export type CustomerExtra = {id:string;name:string;label:string;price_cents:number;has_photo:number};
+export type CustomerExtra = {id:string;name:string;label:string;price_cents:number;has_photo:number;photo_revision:number};
 type CartItem = {id:string;name:string|null;price_cents:number;sale_units:number;units:number;variant:string;extras_label:string;available:boolean};
 const available='deleted_at IS NULL AND catalog_visible=1';
 const extraId=/^[a-z0-9_][a-z0-9_-]{0,31}$/;
@@ -47,8 +47,9 @@ export const customerCatalog=(db:Database)=>({
       .first<{photo:Uint8Array|number[]|ArrayBuffer;photo_type:'image/png'|'image/jpeg'|'image/webp'}>();
   },
   async extras(slug:string,id:string) {
-    const {results}=await db.prepare(`SELECT e.id,e.name,e.label,e.price_cents,e.has_photo FROM store_available_product_extras e
-      JOIN store_products p ON p.id=e.product_id WHERE p.store_slug=? AND p.id=? AND e.store_slug=p.store_slug
+    const {results}=await db.prepare(`SELECT e.id,e.name,e.label,e.price_cents,e.has_photo,coalesce(x.photo_revision,1) AS photo_revision FROM store_available_product_extras e
+      JOIN store_products p ON p.id=e.product_id LEFT JOIN store_extras x ON x.store_slug=e.store_slug AND x.id=e.id
+      WHERE p.store_slug=? AND p.id=? AND e.store_slug=p.store_slug
       AND p.deleted_at IS NULL AND p.catalog_visible=1 ORDER BY e.label COLLATE NOCASE,e.id`).bind(slug,id).all<CustomerExtra>();
     return results;
   },

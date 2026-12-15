@@ -743,7 +743,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       const css=getComputedStyle(el);return [css.position,css.color,css.borderTopColor,css.animationName];
     }),['fixed','rgb(22, 101, 52)','rgb(21, 128, 61)','platform-toast-in']);
     await cart.getByText('Tu carrito está vacío.',{exact:true}).waitFor();
-    await removedToast.waitFor({state:'detached',timeout:2800});
+    await removedToast.waitFor({state:'detached',timeout:4500});
     assert.equal(new URL(page.url()).searchParams.has('quitado'),false);
     await page.emulateMedia({reducedMotion:'reduce'});
     assert.equal(await page.locator('.client-top').getAttribute('data-e2e-same-document'),'true');
@@ -752,19 +752,31 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await page.getByRole('button',{name:/Añadir Fermentado de prueba/}).click();
     await page.getByRole('link',{name:/Ver pedido.*3,75/}).click();
     await perform.click();
-    const receipt=cart.getByRole('status').filter({hasText:/Pedido de prueba .* recibido. No se ha realizado ningún cobro/});
+    const receipt=page.locator('[data-order-receipt].platform-toast').filter({hasText:/Pedido de prueba .* recibido. No se ha realizado ningún cobro/});
     await receipt.waitFor();
     assert.equal(await page.locator('.client-top').getAttribute('data-e2e-same-document'),'true');
-    await page.waitForFunction(()=>document.activeElement?.hasAttribute('data-order-receipt')===true);
-    assert.equal(await perform.isDisabled(),true);
+    await page.waitForFunction(()=>document.activeElement?.id==='customer-products');
+    assert.equal(await cart.isVisible(),false);
+    assert.equal(await page.locator('[data-order-receipt]').count(),1);
+    await page.getByRole('heading',{name:'La carta',exact:true}).waitFor();
     const placed=raw.prepare('SELECT id,total_cents FROM customer_orders').get();
     assert.equal(placed.total_cents,375);
     const remaining=raw.prepare("SELECT stock_units,sale_units FROM store_products WHERE name='Fermentado de prueba'").get();
     assert.deepEqual({...remaining},{stock_units:4,sale_units:0});
+    await page.getByText('Agotado',{exact:true}).waitFor();
+    assert.equal(new URL(page.url()).searchParams.has('pedido'),false);
+    await page.getByRole('link',{name:'Fermentado de prueba',exact:true}).click();
+    await page.getByRole('heading',{name:'Fermentado de prueba',exact:true}).waitFor();
+    await page.goBack();
+    await page.getByRole('heading',{name:'La carta',exact:true}).waitFor();
+    assert.equal(await cart.isVisible(),false);
+    assert.equal(await page.locator('[data-order-receipt]').count(),0);
+    assert.equal(new URL(page.url()).searchParams.has('pedido'),false);
+    await page.getByRole('link',{name:/Ver pedido.*0,00/}).click();
+    assert.equal(await cart.isVisible(),true);
     const cartBack=cart.getByRole('link',{name:'Volver a la carta',exact:true});
     await checkBackLink(cartBack,'/comprar/noctiva#customer-products');
     await cartBack.click();
-    await page.getByText('Agotado',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();
     await page.waitForURL(localOrigin+'/');
 
@@ -960,14 +972,31 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await board.getByRole('button',{name:'Guardar y generar QR'}).click();
     const toast=board.getByRole('status').filter({hasText:'Punto guardado'});
     await toast.waitFor();
+    assert.equal(new URL(board.url()).searchParams.has('creado'),false,'el enlace queda limpio antes de desaparecer el aviso');
     assert.deepEqual(await toast.evaluate(el=>{
       const css=getComputedStyle(el);return [css.position,css.color,css.borderTopColor];
     }),['fixed','rgb(22, 101, 52)','rgb(21, 128, 61)']);
     assert.equal(await board.getByRole('heading',{name:'Mesas registradas'}).count(),0);
-    await toast.waitFor({state:'hidden',timeout:2800});
+    const merchantDuration=await toast.evaluate(el=>new Promise(resolve=>{
+      const start=performance.now();
+      const watch=new MutationObserver(()=>{
+        if(!el.isConnected){watch.disconnect();resolve(performance.now()-start);}
+      });
+      watch.observe(el.parentNode,{childList:true});
+    }));
+    assert.ok(merchantDuration>=2450&&merchantDuration<=4300,`duración en modo tienda: ${merchantDuration} ms`);
     assert.equal(new URL(board.url()).searchParams.has('creado'),false);
     assert.equal(await board.locator('.merchant-nav').getAttribute('data-e2e-same-document'),'true');
     assert.equal(await board.getByLabel('Número o código de mesa').inputValue(),'');
+    await board.locator('header.commerce-masthead').evaluate(el=>el.dataset.historySameDocument='true');
+    await board.getByRole('link',{name:'Puntos de entrega',exact:true}).click();
+    await board.getByRole('heading',{name:'Mesa 07',exact:true}).waitFor();
+    await board.goBack();
+    await board.getByLabel('Número o código de mesa').waitFor();
+    assert.equal(await board.getByText('Punto guardado.',{exact:true}).count(),0);
+    assert.equal(new URL(board.url()).searchParams.get('vista'),'nuevo');
+    assert.equal(await board.locator('header.commerce-masthead').getAttribute('data-history-same-document'),'true');
+    await board.locator('.merchant-nav').evaluate(nav=>nav.setAttribute('data-e2e-same-document','true'));
     await board.getByLabel('Número o código de mesa').fill('07');
     await board.getByRole('button',{name:'Guardar y generar QR'}).click();
     await board.getByRole('alert').getByText(/Ese código ya está registrado/).waitFor();
@@ -980,7 +1009,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.equal(await board.getByLabel('Número o código de mesa').inputValue(),'07');
     assert.equal(await board.getByLabel('Número o código de mesa').evaluate(el=>el===document.activeElement),true);
     assert.equal(await board.locator('.merchant-nav').getAttribute('data-e2e-same-document'),'true');
-    await errorToast.waitFor({state:'detached',timeout:2800});
+    await errorToast.waitFor({state:'detached',timeout:4500});
     await board.getByRole('alert').getByText(/Ese código ya está registrado/).waitFor();
     await board.getByRole('link',{name:'Puntos de entrega',exact:true}).click();
     const thumbnail=board.getByRole('link',{name:'Ampliar QR de Mesa 07'});
@@ -1037,7 +1066,9 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await preview.getByText('Mesa 07',{exact:true}).waitFor();
     await preview.getByRole('link',{name:/Ver pedido.*9,80/}).click();
     await preview.getByRole('dialog').getByRole('button',{name:'Realizar pedido'}).click();
-    await preview.locator('[data-order-receipt]').getByText('Mesa 07',{exact:true}).waitFor();
+    await preview.locator('[data-order-receipt].platform-toast').getByText('Mesa 07',{exact:true}).waitFor();
+    assert.equal(await preview.getByRole('dialog',{name:'Tu pedido'}).isVisible(),false);
+    assert.equal(new URL(preview.url()).searchParams.get('punto'),fromQR.searchParams.get('punto'));
     await board.goto(localOrigin+'/tiendas/brasa-y-barrio/pedidos');
     await board.getByText('Mesa 07',{exact:true}).waitFor();
     await board.goto(localOrigin+'/tiendas/brasa-y-barrio/puntos');
@@ -1249,16 +1280,30 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
         await dialog.getByRole('button',{name:'Realizar pedido'}).click();
         const toast=dialog.locator('.platform-toast[data-platform-toast-tone="error"]');
         await toast.waitFor();
-        assert.equal(await toast.innerText(),'Indica la dirección para la entrega a domicilio.');
+        const requiredMessage='Indica la dirección para la entrega a domicilio.';
+        assert.equal(await toast.innerText(),requiredMessage);
+        assert.equal(await dialog.getByText(requiredMessage,{exact:true}).count(),1);
         assert.equal(await toast.evaluate(el=>getComputedStyle(el).color),'rgb(153, 27, 27)');
         assert.equal(await address.evaluate(el=>el===document.activeElement),true);
+        assert.equal(await address.getAttribute('aria-invalid'),'true');
+        const duration=await toast.evaluate(el=>new Promise(resolve=>{
+          const start=performance.now();
+          const watch=new MutationObserver(()=>{
+            if(!el.isConnected){watch.disconnect();resolve(performance.now()-start);}
+          });
+          watch.observe(el.parentNode,{childList:true});
+        }));
+        assert.ok(duration>=2450&&duration<=4300,`el aviso dura cerca de tres segundos: ${duration} ms`);
+        assert.equal(await dialog.getByText(requiredMessage,{exact:true}).count(),0);
+        assert.equal(await address.getAttribute('aria-invalid'),'true');
         assert.equal(raw.prepare('SELECT count(*) n FROM customer_orders').get().n,ordersBefore);
         assert.equal(client.url(),before);
         assert.equal(await dialog.isVisible(),true);
         await address.fill('Calle de prueba, 1, Reus');
         await dialog.getByRole('button',{name:'Realizar pedido'}).click();
-        const receipt=client.locator('[data-order-receipt]');
+        const receipt=client.locator('[data-order-receipt].platform-toast');
         await receipt.getByText('A domicilio',{exact:true}).waitFor();
+        assert.equal(await dialog.isVisible(),false);
         assert.match(await receipt.innerText(),/Calle de prueba, 1, Reus.*Entrega sujeta a confirmación/);
       }finally{
         await homeContext.close();
@@ -1343,7 +1388,25 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       assert.match(saved.photo_type,/^image\/(webp|jpeg)$/);
       assert.ok(saved.size>0&&saved.size<200_000,'el original de más de 1,5 MB no se guarda');
       const originalChia=raw.prepare("SELECT photo FROM store_extras WHERE id='_chia'").get().photo;
+      const chiaThumb=board.locator('.extras-manager li').filter({hasText:'Semillas de chía'}).locator('img');
+      const originalThumb=await chiaThumb.getAttribute('src');
+      assert.match(originalThumb,/\?v=1$/);
+      await chiaThumb.evaluate(img=>img.decode());
+      await board.setViewportSize({width:1366,height:650});
       await board.getByRole('link',{name:'Editar Semillas de chía',exact:true}).click();
+      for(const size of [{width:1366,height:650},{width:1150,height:595}]){
+        await board.setViewportSize(size);
+        await board.evaluate(()=>window.scrollTo(0,0));
+        const [name,short,price,save,footer]=await Promise.all([
+          f.getByLabel('Nombre',{exact:true}).boundingBox(),f.getByLabel('Nombre corto').boundingBox(),
+          f.getByLabel('Precio por unidad').boundingBox(),f.getByRole('button',{name:'Guardar extra'}).boundingBox(),
+          board.getByRole('contentinfo').boundingBox(),
+        ]);
+        assert.ok(name&&short&&price&&save&&footer);
+        assert.ok(name.x+name.width<short.x&&short.x+short.width<price.x);
+        assert.ok(Math.abs(name.y-price.y)<2&&Math.abs(name.y-short.y)<2);
+        assert.ok(price.width<=150&&save.y+save.height<=footer.y,`formulario entero sin bajar en ${size.width}×${size.height}`);
+      }
       await f.getByLabel('Precio por unidad').fill('0,20');
       await uploadPhoto.setInputFiles({name:'dañada.png',mimeType:'image/png',buffer:Buffer.from('no es una foto')});
       await f.getByRole('alert').getByText(/No se pudo abrir la foto/).waitFor();
@@ -1358,6 +1421,15 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       assert.notDeepEqual(edited.photo,originalChia);
       assert.ok(edited.size>0&&edited.size<200_000);
       assert.equal(edited.price_cents,20);
+      const refreshedThumb=await chiaThumb.getAttribute('src');
+      assert.match(refreshedThumb,/\?v=2$/);
+      assert.notEqual(refreshedThumb,originalThumb);
+      assert.deepEqual(await chiaThumb.evaluate(async img=>{
+        await img.decode();return [img.naturalWidth,img.naturalHeight];
+      }),[320,320]);
+      const updatedResponse=await board.request.get(new URL(refreshedThumb,board.url()).href);
+      assert.equal(updatedResponse.status(),200);
+      assert.deepEqual(await updatedResponse.body(),Buffer.from(edited.photo));
       assert.equal(await board.locator('header.commerce-masthead').getAttribute('data-extras-same-document'),'1');
       const id=raw.prepare("SELECT id FROM store_products WHERE store_slug='noctiva' AND sale_units>=2 AND deleted_at IS NULL AND catalog_visible=1 LIMIT 1").get().id;
       await preview.setViewportSize({width:390,height:844});
@@ -1385,6 +1457,8 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
         assert.equal(metrics.reduced,true);
       }
       await preview.setViewportSize({width:390,height:844});
+      const chia=extras.locator('label').filter({hasText:'Chía'}).locator('img');
+      assert.match(await chia.getAttribute('src'),/\?v=2$/);
       const tile=extras.locator('label').filter({hasText:'Coco'});
       await tile.locator('.client-extra-tile-content').click();
       assert.equal(await tile.getByRole('checkbox').isChecked(),true);
@@ -1393,6 +1467,26 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       const base=raw.prepare('SELECT price_cents FROM store_products WHERE id=?').get(id).price_cents;
       const expected=new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format((base+35)/100);
       assert.equal((await preview.locator('[data-subtotal]').innerText()).replace(/\s/g,' '),expected.replace(/\s/g,' '));
+      await board.getByRole('link',{name:'Editar Semillas de chía',exact:true}).click();
+      await f.getByRole('checkbox',{name:'Agotado',exact:true}).check();
+      await f.getByRole('button',{name:'Guardar extra'}).click();
+      await board.locator('.extras-manager li').filter({hasText:'Semillas de chía'}).getByText(/Agotado/).waitFor();
+      await preview.reload();
+      await preview.locator('details.client-extra-picker summary').click();
+      assert.equal(await chia.count(),0);
+      const del=board.getByRole('link',{name:'Eliminar definitivamente Coco rallado'});
+      await del.click();
+      const confirmation=board.getByRole('dialog',{name:'Eliminar extra'});
+      assert.match(await confirmation.innerText(),/no irá a la papelera/);
+      await confirmation.getByRole('button',{name:'Cancelar',exact:true}).click();
+      assert.equal(await del.count(),1);
+      await del.click();
+      await confirmation.getByRole('button',{name:'Eliminar definitivamente',exact:true}).click();
+      await del.waitFor({state:'detached'});
+      assert.equal(raw.prepare("SELECT count(*) n FROM store_extras WHERE name='Coco rallado'").get().n,0);
+      await preview.reload();
+      await preview.locator('details.client-extra-picker summary').click();
+      assert.equal(await preview.locator('.client-extra-tile').filter({hasText:'Coco'}).count(),0);
     });
 
   } finally {await browser?.close();server.closeAllConnections();server.close();raw.close();await rm(certDir,{recursive:true,force:true});}

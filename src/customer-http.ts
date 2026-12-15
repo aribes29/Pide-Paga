@@ -28,7 +28,7 @@ const withPoint=(href:string,point:DeliveryPoint|null)=>{
   return path+(path.includes('?')?'&':'?')+'punto='+encodeURIComponent(point.id)+(fragment?'#'+fragment:'');
 };
 const pointBanner=(p:DeliveryPoint|null)=>p?`<p class="notice client-delivery"><strong>${escape(labelPoint(p))}</strong>${p.address?' · '+escape(p.address):''}</p>`:'';
-type DeliveryContext={point:DeliveryPoint|null;pickup:readonly DeliveryPoint[];home:boolean;homeAddress?:string};
+type DeliveryContext={point:DeliveryPoint|null;pickup:readonly DeliveryPoint[];home:boolean;homeAddress?:string;addressError?:boolean};
 
 const identifier=orderIdPattern;
 const itemPath=new RegExp('^/comprar/([a-z0-9]+(?:-[a-z0-9]+)*)/productos/('+identifier+')(?:/(foto|anadir|quitar))?$');
@@ -68,7 +68,7 @@ function catalog(base:string,products:CustomerProduct[],page:number,next:boolean
     :'<span class="catalog-no-photo" aria-hidden="true"><svg viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M13 21h30l-3 25H16zM22 24V16a6 6 0 0 1 12 0v8"/><path d="M22 35h12"/></svg></span>'}<span class="catalog-caption"><strong>${escape(item.name)}</strong><span class="catalog-price" id="price-${item.id}">${money(item.price_cents)}</span><span class="client-description">${escape(item.description)}</span></span></a>${quick(item)}</li>`).join('');
   const categoryNav=categories.length?`<nav class="client-categories" aria-label="Categorías de productos">${[null,...categories].map(label=>`<a href="${escape(withPoint(categoryUrl(base,label),point))}"${category===label?' aria-current="true"':''}>${label===null?'Todo':escape(label)}</a>`).join('')}</nav>`:'';
   return `<div class="client-layout">${categoryNav}<section aria-labelledby="customer-products">
-  <header class="client-section-head"><div><p class="client-eyebrow">HAZLO A TU GUSTO</p><h2 id="customer-products">${category?escape(category):'La carta'}</h2></div><p class="muted">${products.length} ${products.length===1?'opción':'opciones'}</p></header>
+  <header class="client-section-head"><div><p class="client-eyebrow">HAZLO A TU GUSTO</p><h2 id="customer-products" tabindex="-1">${category?escape(category):'La carta'}</h2></div><p class="muted">${products.length} ${products.length===1?'opción':'opciones'}</p></header>
   ${tiles?`<ul class="catalog-grid">${tiles}</ul>`:'<p class="client-empty">No hay productos a la venta en esta página.</p>'}
   ${page>1||next?`<nav class="catalog-pages" aria-label="Páginas de productos">${page>1?`<a href="${escape(withPoint(categoryUrl(base,category,page-1),point))}">Anterior</a>`:''}${next?`<a href="${escape(withPoint(categoryUrl(base,category,page+1),point))}">Siguiente</a>`:''}</nav>`:''}</section></div>`;
 }
@@ -86,7 +86,8 @@ const checkoutUrl=(base:string,category:string|null,page:number,removed=false)=>
 };
 const dockTotal=(cart:Cart)=>cart.some(row=>!row.available)?'Por revisar':money(cartTotal(cart));
 const cartDock=(href:string,cart:Cart)=>`<footer class="client-dock" aria-label="Resumen del pedido"><div class="client-dock-inner"><div><strong data-cart-count>${countLabel(cart)}</strong><small>Revisa antes de confirmar</small></div><a class="client-order-link" data-open-cart aria-haspopup="dialog" href="${escape(href)}">Ver pedido <strong data-cart-total>${dockTotal(cart)}</strong></a></div></footer>`;
-function cartContents(base:string,cart:Cart,{point,pickup,home,homeAddress}:DeliveryContext,receipt?:Order|null,error?:string,removed=false){
+const orderNotice=(receipt:Order)=>`<p class="notice success" role="status" data-order-receipt data-notice-only data-notice-query="pedido">Pedido de prueba ${orderRef(receipt.id)} recibido. No se ha realizado ningún cobro.${receipt.home_delivery_address?` <strong>A domicilio</strong> · ${escape(receipt.home_delivery_address)}. Entrega sujeta a confirmación de la tienda.`:receipt.delivery_point_kind&&receipt.delivery_point_code?` <strong>${escape(labelPoint({kind:receipt.delivery_point_kind,code:receipt.delivery_point_code,name:receipt.delivery_point_name}))}</strong>${receipt.delivery_point_address?' · '+escape(receipt.delivery_point_address):''}.`:''}</p>`;
+function cartContents(base:string,cart:Cart,{point,pickup,home,homeAddress,addressError}:DeliveryContext,error?:string,removed=false){
   const shortages=cart.filter(row=>!row.available);
   const total=cartTotal(cart);
   const lines=cart.map(row=>{
@@ -96,15 +97,15 @@ function cartContents(base:string,cart:Cart,{point,pickup,home,homeAddress}:Deli
       <div class="cart-line-actions"><strong class="cart-line-price">${row.available?money(row.units*row.price_cents):row.sale_units===0?'Agotado':row.units>row.sale_units?'Quedan '+row.sale_units:'Revisar'}</strong>
       <form class="compact-form" action="${escape(withPoint(base+'/productos/'+encodeURIComponent(row.id)+'/quitar',point))}" method="post"><input type="hidden" name="variant" value="${escape(row.variant)}"><button class="remove-line" type="submit" aria-label="Quitar ${name} del carrito" title="Quitar del carrito"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/></svg></button></form></div></li>`;
   }).join('');
-  return `${receipt?`<p class="notice success" role="status" tabindex="-1" autofocus data-order-receipt>Pedido de prueba ${orderRef(receipt.id)} recibido. No se ha realizado ningún cobro.${receipt.home_delivery_address?` <strong>A domicilio</strong> · ${escape(receipt.home_delivery_address)}. Entrega sujeta a confirmación de la tienda.`:receipt.delivery_point_kind&&receipt.delivery_point_code?` <strong>${escape(labelPoint({kind:receipt.delivery_point_kind,code:receipt.delivery_point_code,name:receipt.delivery_point_name}))}</strong>${receipt.delivery_point_address?' · '+escape(receipt.delivery_point_address):''}.`:''}</p>`:''}
-    ${error?`<div class="notice error" role="alert"><p>${escape(error)}</p>${shortages.length?`<ul>${shortages.map(row=>`<li><strong>${escape(row.name??'Producto ya no disponible')}:</strong> ${row.sale_units===0?'no quedan unidades.':row.units>row.sale_units?`pediste ${row.units}; quedan ${row.sale_units}.`:'revisa la cantidad o los extras seleccionados.'}</li>`).join('')}</ul>`:''}</div>`:''}
+  return `
+    ${error?`<div class="notice error" role="alert"${addressError?' data-notice-only data-address-error':''}><p>${escape(error)}</p>${!addressError&&shortages.length?`<ul>${shortages.map(row=>`<li><strong>${escape(row.name??'Producto ya no disponible')}:</strong> ${row.sale_units===0?'no quedan unidades.':row.units>row.sale_units?`pediste ${row.units}; quedan ${row.sale_units}.`:'revisa la cantidad o los extras seleccionados.'}</li>`).join('')}</ul>`:''}</div>`:''}
     ${removed?'<p class="notice success" role="status" data-notice-query="quitado">Producto eliminado.</p>':''}
     ${lines?`<ul class="inventory-list">${lines}</ul>`:'<p>Tu carrito está vacío.</p>'}
     <p class="cart-total"><span>Total a pagar:</span><strong>${money(total)}</strong></p>
     ${shortages.length?'<p>Retira del carrito las líneas no disponibles para continuar.</p>':''}
     <div class="client-order-actions"><form class="compact-form" action="${escape(withPoint(base+'/realizar-pedido',point))}" method="post"><input type="hidden" name="pedido" value="${crypto.randomUUID()}"><input type="hidden" name="total" value="${total}">
     ${!cart.length?'':point?.kind==='table'?`<p><strong>Mesa:</strong> ${escape(point.code)}</p>`:pickup.length||home?`<label for="checkout-point">${home?'Opción de entrega':'Punto de recogida'}</label><select id="checkout-point" name="punto"><option value="">Sin punto seleccionado</option>${pickup.map(p=>`<option value="${p.id}"${!homeAddress&&p.id===point?.id?' selected':''}>${escape(p.name??p.code)}${p.address?' · '+escape(p.address):''}</option>`).join('')}${home?`<option value="domicilio"${homeAddress!==undefined?' selected':''}>A domicilio</option>`:''}</select>
-    ${home?`<div data-home-address><label for="checkout-address">Dirección para entrega</label><input id="checkout-address" name="direccion" autocomplete="street-address" maxlength="240" aria-describedby="home-address-help" value="${escape(homeAddress??'')}"><small id="home-address-help">Solo para «A domicilio». Entrega sujeta a confirmación de la tienda.</small></div>`:''}`:''}
+    ${home?`<div data-home-address><label for="checkout-address">Dirección para entrega</label><input id="checkout-address" name="direccion" autocomplete="street-address" maxlength="240" aria-describedby="home-address-help"${addressError?' aria-invalid="true" autofocus':''} value="${escape(homeAddress??'')}"><small id="home-address-help">Solo para «A domicilio». Entrega sujeta a confirmación de la tienda.</small></div>`:''}`:''}
     <button type="submit"${!cart.length||shortages.length?' disabled':''}>Realizar pedido</button></form>
     <small>Pedido de prueba. No se cobrará ningún importe.</small></div>`;
 }
@@ -126,7 +127,7 @@ function detail(store:CustomerStore,item:CustomerDetail,extras:readonly Extra[],
     ${legacy.length?`<fieldset><legend>Personaliza tu producto · extras opcionales</legend>${legacy.map(e=>`<label class="client-extra">${check(e)}<span>${escape(e.name)}</span><strong>+${money(e.price_cents)}</strong></label>`).join('')}</fieldset>`:''}
     ${local.length?`<details class="client-extra-picker"${local.some(e=>selected.includes(e.id))?' open':''}><summary>Extras</summary>
     <div role="group" aria-label="Extras opcionales, lista horizontal" class="client-extra-grid" tabindex="0">${local.map(e=>`<label class="client-extra-tile" title="${escape(e.name)}">${check(e)}
-      <span class="client-extra-tile-content">${e.has_photo?extraPhoto(base+'/extras/'+encodeURIComponent(e.id)+'/foto',e.name):extraPlaceholder}
+      <span class="client-extra-tile-content">${e.has_photo?extraPhoto(base+'/extras/'+encodeURIComponent(e.id)+'/foto',e.name,e.photo_revision):extraPlaceholder}
       <span>${escape(e.label)}</span><small>${e.price_cents===0?'Sin coste':'+'+money(e.price_cents)}</small></span></label>`).join('')}</div>
     ${extras.length>8?'<small>Elige hasta 8 extras por unidad.</small>':''}</details>`:''}
     <label for="cart-quantity">Cantidad</label><div class="client-qty">
@@ -163,7 +164,7 @@ export async function customerRoute(req:Request,db:Database,session:string,now:n
   if(rawPoint!==null&&(url.searchParams.getAll('punto').length!==1||!point))return reply(screen('Punto de entrega no disponible',
     '<p>Este punto ya no está disponible. Pide un QR actualizado en la tienda.</p>'+backLink(base,'Volver a la carta')),404,html);
   const homeAvailable=point?.kind!=='table'&&await orders.homeDeliveryAvailable(slug);
-  let checkoutError:string|undefined, homeAddress:string|undefined;
+  let checkoutError:string|undefined, homeAddress:string|undefined, addressError=false;
   if(checkout) {
     if(req.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='application/x-www-form-urlencoded')return reply(null,415);
     const body=await readBody(req,4096);
@@ -179,7 +180,10 @@ export async function customerRoute(req:Request,db:Database,session:string,now:n
       const address=(form.get('direccion')??'').trim();
       homeAddress=address.slice(0,240);
       if(!homeAvailable)checkoutError='Esta tienda no admite pedidos a domicilio desde esta pantalla.';
-      else if(!address||address.length>240||/[\x00-\x1f\x7f]/.test(address))checkoutError='Escribe una dirección válida para la entrega a domicilio.';
+      else if(!address||address.length>240||/[\x00-\x1f\x7f]/.test(address)){
+        addressError=true;
+        checkoutError=address?'Escribe una dirección válida para la entrega a domicilio.':'Indica la dirección para la entrega a domicilio.';
+      }
       else point=null;
     }else if(chosen){
       const selected=validOrderId.test(chosen)?await pointRepo.publicPoint(slug,chosen):null;
@@ -188,7 +192,7 @@ export async function customerRoute(req:Request,db:Database,session:string,now:n
     }
     if(!checkoutError){
       const order=await orders.place(session,slug,id,total,now,point?.id??null,homeAddress??null);
-      if(order)return reply(null,303,{Location:base+'?pedido='+order.id});
+      if(order)return reply(null,303,{Location:withPoint(base+'?pedido='+order.id,point)});
       checkoutError=homeAddress!==undefined&&!await orders.homeDeliveryAvailable(slug)
         ?'La tienda acaba de desactivar la entrega a domicilio. Selecciona otra opción.'
         :point&&!await pointRepo.publicPoint(slug,point.id)
@@ -252,12 +256,12 @@ export async function customerRoute(req:Request,db:Database,session:string,now:n
   const [items,cart,receipt]=await Promise.all([repo.list(slug,page,category),repo.cart(session,slug),
     validOrderId.test(confirmed)?orders.receipt(session,slug,confirmed,now):null]);
   if(!point&&receipt?.delivery_point_id)point=await pointRepo.publicPoint(slug,receipt.delivery_point_id);
-  const delivery={point,pickup:point?.kind==='table'?[]:await pointRepo.pickupPoints(slug),home:homeAvailable,homeAddress};
-  if(checkoutError&&cart.some(row=>!row.available))checkoutError='No se ha podido realizar el pedido. Revisa los productos o extras que ya no están disponibles.';
-  const show=url.searchParams.get('ver')==='pedido'||!!checkoutError||!!receipt;
-  return reply(screen(store.name,pointBanner(point)+catalog(base,items.products,page,items.next,categories,category,point)+
+  const delivery={point,pickup:point?.kind==='table'?[]:await pointRepo.pickupPoints(slug),home:homeAvailable,homeAddress,addressError};
+  if(checkoutError&&!addressError&&cart.some(row=>!row.available))checkoutError='No se ha podido realizar el pedido. Revisa los productos o extras que ya no están disponibles.';
+  const show=url.searchParams.get('ver')==='pedido'||!!checkoutError;
+  return reply(screen(store.name,pointBanner(point)+catalog(base,items.products,page,items.next,categories,category,point)+(receipt?orderNotice(receipt):'')+
     `<p data-cart-message role="status">${url.searchParams.get('anadido')==='1'?'Producto añadido al carrito.':''}</p>
     <div class="client-utility client-store-utility">`+backLink('/comprar','Volver a tiendas')+logout+'</div>'+
-    cartDialog(withPoint(categoryUrl(base,category,page),point),cartContents(base,cart,delivery,receipt,checkoutError,show&&url.searchParams.get('quitado')==='1'),show),
+    cartDialog(withPoint(categoryUrl(base,category,page),point),cartContents(base,cart,delivery,checkoutError,show&&url.searchParams.get('quitado')==='1'),show),
     {store,hero:true,dock:cartDock(withPoint(checkoutUrl(base,category,page),point),cart)}),checkoutError?409:200,html);
 }

@@ -2,6 +2,8 @@ export {};
 
 const candidate='main :is([role="status"],[role="alert"])';
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+const noticeDurationMs=3000;
+const exitMs=240;
 type Notice={
   source:HTMLElement; toast:HTMLElement; temporary:boolean; key:string;
   timer:number; url:string; query?:string;
@@ -33,18 +35,20 @@ function stop(entry:Notice,expired:boolean) {
   }
   if(expired&&entry.query&&location.href===entry.url){
     const url=new URL(entry.url);
-    url.searchParams.delete(entry.query);
-    history.replaceState(history.state,'',url.pathname+url.search+url.hash);
+    if(url.searchParams.has(entry.query)){
+      url.searchParams.delete(entry.query);
+      history.replaceState(history.state,'',url.pathname+url.search+url.hash);
+    }
   }
   position();
 }
 function leave(entry:Notice) {
   if(reduce.matches){stop(entry,true);return;}
   entry.toast.classList.add('platform-toast-leaving');
-  entry.timer=window.setTimeout(()=>stop(entry,true),240);
+  entry.timer=window.setTimeout(()=>stop(entry,true),exitMs);
 }
 function show(source:HTMLElement) {
-  const title=source.matches('[data-order-receipt]')?'Pedido recibido.':source.textContent?.trim().replace(/\s+/g,' ');
+  const title=source.textContent?.trim().replace(/\s+/g,' ');
   if(!title||source.closest('[hidden],dialog:not([open])')||source.id==='product-progress')return;
   const error=source.getAttribute('role')==='alert'||source.dataset.noticeTone==='error';
   const tone=error?'error':'success';
@@ -52,8 +56,9 @@ function show(source:HTMLElement) {
   const previous=seen.get(source);
   if(previous?.key===key)return;
   if(previous)stop(previous,false);
-  // Field errors and receipts must remain available, including to assistive technology.
-  const temporary=source.hasAttribute('data-cart-message')||(!error&&!source.matches('[data-order-receipt],[data-order-notice]')&&!source.querySelector('a,button'));
+  // A lateral-only error uses its original live region; no second visible or announced copy.
+  // Keep the inline detail of other field errors and receipts.
+  const temporary=source.hasAttribute('data-notice-only')||source.hasAttribute('data-cart-message')||(!error&&!source.matches('[data-order-notice]')&&!source.querySelector('a,button'));
   const toast=temporary?source:document.createElement('p');
   if(!temporary){
     toast.setAttribute('aria-hidden','true');
@@ -68,12 +73,12 @@ function show(source:HTMLElement) {
   resize?.observe(toast);
   if(active.size>3)stop(active.values().next().value!,true);
   position();
-  entry.timer=window.setTimeout(()=>leave(entry),reduce.matches?2000:1760);
+  entry.timer=window.setTimeout(()=>leave(entry),noticeDurationMs-(reduce.matches?0:exitMs));
 }
 function scan() {
   for(const entry of active){
     if(!entry.source.isConnected)stop(entry,false);
-    else if(entry.source.closest('[hidden],dialog:not([open])'))stop(entry,entry.temporary&&entry.query!==undefined);
+    else if(entry.source.closest('[hidden],dialog:not([open])'))stop(entry,entry.temporary&&(entry.query!==undefined||entry.source.hasAttribute('data-notice-only')));
   }
   for(const source of document.querySelectorAll<HTMLElement>(candidate)){
     if(!source.textContent?.trim()){

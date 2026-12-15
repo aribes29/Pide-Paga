@@ -66,10 +66,12 @@ desde la barra de opciones de la papelera.
 ## Avisos de respuesta
 
 Un único componente presenta los mensajes de respuesta de tienda y cliente en
-el lateral, sin mover el contenido. Los avisos duran dos segundos, con texto y borde verdes para las confirmaciones
+el lateral, sin mover el contenido. Los avisos laterales duran tres segundos, con texto y borde verdes para las confirmaciones
 y rojos para los errores. Al retirar una línea del carrito se muestra «Producto
-eliminado.» sin cerrar el carrito ni recargar la página. Si el error requiere
-corregir un campo o si el mensaje
-contiene un recibo, se conserva también la información en su lugar original.
+eliminado.» sin cerrar el carrito ni recargar la página. Los errores de otros formularios conservan los detalles que ayudan a corregirlos. Tras confirmar un pedido, el carrito se cierra, la carta se actualiza y la confirmación solo aparece en el lateral.
 Se respeta la preferencia del dispositivo de reducir el movimiento. Sin
 JavaScript se conserva la respuesta visible en la propia página.
+
+Si falta la dirección para reparto, el error se anuncia una sola vez en el aviso lateral. El campo queda enfocado y marcado como inválido hasta que se corrija.
+
+El historial guarda las vistas, no los avisos de una acción. Atrás desde la ficha vuelve a la carta de esa tienda sin abrir el carrito ni repetir la confirmación. Se conservan el punto de entrega, la categoría, la página y la pestaña correspondiente.

@@ -10,7 +10,7 @@ function mountCustomerControls() {
   const close=document.querySelectorAll<HTMLAnchorElement>('[data-close-cart]');
   const status=document.querySelector<HTMLElement>('[data-cart-message]');
   const cartBody=dialog?.querySelector<HTMLElement>('[data-cart-body]');
-  function updateHomeAddress(){
+  function updateHomeAddress(event?:Event){
     const delivery=cartBody?.querySelector<HTMLSelectElement>('#checkout-point');
     const address=cartBody?.querySelector<HTMLInputElement>('#checkout-address');
     if(!delivery||!address)return;
@@ -20,8 +20,8 @@ function mountCustomerControls() {
     if(field)field.hidden=!address.required;
     const missing=address.required&&!address.value.trim();
     address.setCustomValidity(missing?'Indica la dirección para la entrega a domicilio.':'');
-    if(!missing){
-      field?.querySelector('[data-address-error]')?.remove();
+    if(!missing&&(event||!address.hasAttribute('aria-invalid'))){
+      cartBody?.querySelector('[data-address-error]')?.remove();
       address.removeAttribute('aria-invalid');
       address.setAttribute('aria-describedby','home-address-help');
     }
@@ -34,16 +34,15 @@ function mountCustomerControls() {
     const field=address.closest<HTMLElement>('[data-home-address]');
     if(!field)return;
     event.preventDefault();
-    field.querySelector('[data-address-error]')?.remove();
+    cartBody?.querySelector('[data-address-error]')?.remove();
     const error=document.createElement('p');
-    error.id='checkout-address-error';
     error.className='notice error';
     error.dataset.addressError='';
+    error.dataset.noticeOnly='';
     error.setAttribute('role','alert');
     error.textContent='Indica la dirección para la entrega a domicilio.';
     address.after(error);
     address.setAttribute('aria-invalid','true');
-    address.setAttribute('aria-describedby','home-address-help checkout-address-error');
     address.focus();
   },{...options,capture:true});
   updateHomeAddress();
@@ -61,7 +60,7 @@ function mountCustomerControls() {
     close.forEach(link=>link.addEventListener('click',e=>{if(dialog.matches(':modal')){e.preventDefault();dialog.close();}},options));
     dialog.addEventListener('close',()=>open.focus(),options);
     if(dialog.dataset.autoOpen!==undefined&&showCart()){
-      dialog.querySelector<HTMLElement>('[data-order-receipt]')?.focus({preventScroll:true});
+      dialog.querySelector<HTMLElement>('[aria-invalid=true]')?.focus({preventScroll:true});
     }
   }
   let adding=false;
