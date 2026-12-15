@@ -54,7 +54,13 @@ test('cliente Google ve todas las tiendas sin permisos de gestión ni productos 
     assert.doesNotMatch(productPage,/Unidades a la venta/i);
     assert.match(productPage,/name="quantity"[^>]+max="5"/);
     assert.match(shop,/Añadir <svg class="client-cart-icon"/);
-    assert.match(shop,/data-open-cart[^>]*><span>Ver pedido<\/span> <strong data-cart-total>[^<]+<\/strong> <svg class="client-cart-icon"/);
+    const cssPath=shop.match(/href="(\/carta-cliente\.css\?v=[0-9a-f]+)"/)?.[1];
+    assert.ok(cssPath);
+    const stylesheet=await request(cssPath);
+    assert.equal(stylesheet.status,200);
+    assert.match(await stylesheet.text(),/client-dock-inner>\[data-cart-count\]/);
+    assert.match(shop,/Volver a tiendas<\/span>.*data-cart-count>0 artículos<\/strong>.*Ver pedido:.*Cerrar sesión/s);
+    assert.match(shop,/data-open-cart[^>]*><span>Ver pedido:<\/span> <strong data-cart-total>[^<]+<\/strong> <svg class="client-cart-icon"/);
     assert.equal((await request(detail+'/foto',{headers})).headers.get('Content-Type'),'image/png');
     assert.equal(raw.prepare('SELECT count(*) n FROM store_memberships').get().n,1);
   } finally {raw.close();}
