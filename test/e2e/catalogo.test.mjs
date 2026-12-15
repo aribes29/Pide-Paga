@@ -1255,7 +1255,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
         await point.setViewportSize({width:390,height:820});
         await checkQrDownload(point,card.getByRole('link',{name:'Descargar QR',exact:true}),card.locator('.point-thumb img'),
           await card.getByRole('link',{name:'Abrir enlace',exact:true}).getAttribute('href'),'punto-prueba');
-        for(const width of [320,390,740,1366]){
+        for(const width of [320,390,740,1366,1920]){
           await point.setViewportSize({width,height:820});
           const [row,list,qr,qrImage,info,actions,trash]=await Promise.all([
             card,point.locator('.point-list'),card.locator('.point-thumb'),card.locator('.point-thumb img'),card.locator('.point-info'),
@@ -1272,7 +1272,9 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
           const cy=r=>(r.top+r.bottom)/2;
           assert.ok(controls.every(r=>r.height>=44&&Math.abs(cy(r)-cy(controls[0]))<1));
           assert.ok(controls.slice(1).every((r,i)=>r.left>=controls[i].right));
-          assert.ok(row.x+row.width-trash.x-trash.width<=12.5);
+          const endGap=row.x+row.width-trash.x-trash.width;
+          if(width>=740)assert.ok(endGap>=23&&endGap<=26,`margen derecho del grupo de botones: ${endGap}px`);
+          else assert.ok(endGap>=9&&endGap<=12.5);
           if(width>=740){
             assert.ok(info.x+info.width<=actions.x && actions.x-info.x-info.width<=15);
             assert.equal(await print.locator('.point-action-label').isVisible(),true);
@@ -1281,6 +1283,10 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
             assert.equal(await print.locator('.point-action-label').isVisible(),false);
             assert.equal(await print.locator('.point-action-icon').isVisible(),true);
           }
+          if(width>=1366)await point.waitForFunction(()=>{
+            const card=document.querySelector('.point-item-pickup'), anchor=document.querySelector('[data-points-width-anchor]');
+            return card&&anchor&&Math.abs(card.getBoundingClientRect().right-anchor.getBoundingClientRect().right)<2;
+          });
           if(headerCapture&&(width===390||width===1366))await card.screenshot({path:join(headerCapture,'noctiva-qr-compacto-'+width+'.png')});
           assert.ok(await point.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         }
@@ -1433,6 +1439,8 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       await board.getByRole('link',{name:'Extras',exact:true}).click();
       const addExtra=board.getByRole('link',{name:'+ Nuevo extra',exact:true});
       await addExtra.waitFor();
+      const largerTrash=await board.locator('.extras-list-layout .trash-purge svg').first().boundingBox();
+      assert.equal(largerTrash?.width,26);
       assert.equal(await board.locator('main > h2').getAttribute('class'),'merchant-title sr-only');
       assert.equal(await board.getByText('Los extras activos y disponibles',{exact:false}).count(),0);
       const extrasViewport=board.viewportSize();
@@ -1442,11 +1450,37 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
           board.locator('.extras-list-layout li').first().boundingBox(),addExtra.boundingBox(),
         ]);
         assert.ok(first&&create&&create.x>=first.x+first.width&&create.y<first.y+first.height&&create.y+create.height>first.y);
+        const firstExtra=board.locator('.extras-list-layout li').first();
+        const label=await firstExtra.locator('.extra-description strong').boundingBox();
+        const price=await firstExtra.locator('.extra-list-price').boundingBox();
+        assert.ok(label&&price);
+        if(width>=800)assert.ok(price.x>=label.x+label.width&&price.y<label.y+label.height);
+        else assert.ok(price.y>=label.y+label.height-1);
+
         assert.equal(await board.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       }
       await board.setViewportSize(extrasViewport);
       await addExtra.click();
       const f=board.locator('[data-extra-form]');
+      const checkExtraFormLayout=async width=>{
+        await board.setViewportSize({width,height:720});
+        const [photo,preview,toggles,active,sold,save,cancel,price,unit]=await Promise.all([
+          f.getByLabel('Foto (opcional)',{exact:true}).boundingBox(),f.locator('[data-extra-preview]').boundingBox(),
+          f.locator('.extras-toggles').boundingBox(),f.getByLabel('Activo en todos los productos',{exact:true}).boundingBox(),
+          f.getByLabel('Producto agotado',{exact:true}).boundingBox(),f.getByRole('button',{name:'Guardar extra'}).boundingBox(),
+          f.getByRole('link',{name:'Cancelar',exact:true}).boundingBox(),f.getByLabel('Precio por unidad',{exact:true}).boundingBox(),
+          f.getByText('(€)',{exact:true}).boundingBox(),
+        ]);
+        assert.ok(photo&&preview&&toggles&&active&&sold&&save&&cancel&&price&&unit);
+        assert.ok(preview.x>=photo.x+photo.width-1&&unit.x>=price.x+price.width-1);
+        assert.ok(sold.y>active.y&&cancel.x>save.x&&Math.abs(cancel.y-save.y)<=2);
+        if(width>=800)assert.ok(toggles.x>=preview.x+preview.width&&Math.abs(toggles.y+toggles.height/2-photo.y-photo.height/2)<32);
+        else assert.ok(toggles.y>=photo.y+photo.height);
+        assert.ok(await board.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      };
+      for(const width of [1366,390])await checkExtraFormLayout(width);
+      await board.setViewportSize(extrasViewport);
+
       await f.getByLabel('Nombre',{exact:true}).fill('Coco rallado');
       await f.getByLabel('Nombre corto').fill('Coco');
       await f.getByLabel('Precio por unidad').fill('0,35');
@@ -1467,18 +1501,20 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       await chiaThumb.evaluate(img=>img.decode());
       await board.setViewportSize({width:1366,height:650});
       await board.getByRole('link',{name:'Editar Semillas de chía',exact:true}).click();
+      for(const width of [1366,390])await checkExtraFormLayout(width);
       for(const size of [{width:1366,height:650},{width:1150,height:595}]){
         await board.setViewportSize(size);
         await board.evaluate(()=>window.scrollTo(0,0));
-        const [name,short,price,save,footer]=await Promise.all([
+        const [name,short,price,unit,save,footer]=await Promise.all([
           f.getByLabel('Nombre',{exact:true}).boundingBox(),f.getByLabel('Nombre corto').boundingBox(),
-          f.getByLabel('Precio por unidad').boundingBox(),f.getByRole('button',{name:'Guardar extra'}).boundingBox(),
+          f.getByLabel('Precio por unidad',{exact:true}).boundingBox(),f.getByText('(€)',{exact:true}).boundingBox(),f.getByRole('button',{name:'Guardar extra'}).boundingBox(),
           board.getByRole('contentinfo').boundingBox(),
         ]);
-        assert.ok(name&&short&&price&&save&&footer);
+        assert.ok(name&&short&&price&&unit&&save&&footer);
         assert.ok(name.x+name.width<short.x&&short.x+short.width<price.x);
         assert.ok(Math.abs(name.y-price.y)<2&&Math.abs(name.y-short.y)<2);
-        assert.ok(price.width<=150&&save.y+save.height<=footer.y,`formulario entero sin bajar en ${size.width}×${size.height}`);
+        assert.ok(unit.x>=price.x+price.width&&unit.y>=price.y&&unit.y+unit.height<=price.y+price.height);
+        assert.ok(price.width<=110&&save.y+save.height<=footer.y,`formulario entero sin bajar en ${size.width}×${size.height}`);
       }
       await f.getByLabel('Precio por unidad').fill('0,20');
       await uploadPhoto.setInputFiles({name:'dañada.png',mimeType:'image/png',buffer:Buffer.from('no es una foto')});
@@ -1588,7 +1624,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       const expected=new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format((base+35)/100);
       assert.equal((await preview.locator('[data-subtotal]').innerText()).replace(/\s/g,' '),expected.replace(/\s/g,' '));
       await board.getByRole('link',{name:'Editar Semillas de chía',exact:true}).click();
-      await f.getByRole('checkbox',{name:'Agotado',exact:true}).check();
+      await f.getByRole('checkbox',{name:'Producto agotado',exact:true}).check();
       await f.getByRole('button',{name:'Guardar extra'}).click();
       await board.locator('.extras-manager li').filter({hasText:'Semillas de chía'}).getByText(/Agotado/).waitFor();
       await preview.reload();

@@ -20,7 +20,7 @@ export function merchantNav({slug,active,canManage,count}:MerchantNavigation):st
     ['extras','Extras',base+'/extras'],['trash','Papelera',merchantTrashUrl(slug)],['settings','Ajustes',base+'?vista=ajustes']);
   return `<nav class="merchant-nav" aria-label="Opciones de tienda">${items.map(([id,label,href])=>
     `<a class="merchant-nav-link${id==='settings'?' merchant-nav-settings':''}" href="${href}" title="${label}" aria-label="${label}"${active===id?' aria-current="page"':''}>
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${icons[id]}"/></svg><span class="merchant-nav-label">${label}</span>${id==='orders'&&count!==undefined?`<strong data-live-count>${count}</strong>`:''}</a>`).join('')}</nav>`;
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${icons[id]}"/></svg><span class="merchant-nav-label"${id==='trash'?' data-points-width-anchor':''}>${label}</span>${id==='orders'&&count!==undefined?`<strong data-live-count>${count}</strong>`:''}</a>`).join('')}</nav>`;
 }
 
 export const merchantNavCss=`

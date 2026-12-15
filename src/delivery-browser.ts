@@ -3,10 +3,38 @@ const pointPanelHeader = 'X-Pide-Paga-Panel';
 const pointPanelKind = 'delivery-points';
 
 let mountedPanel: HTMLElement | null = null;
+let stopWidthAlignment: (()=>void)|undefined;
+function alignPickupWidth(panel:HTMLElement) {
+  const workspace=panel.closest('[data-workspace]');
+  const anchor=workspace?.querySelector<HTMLElement>('[data-points-width-anchor]');
+  const nav=anchor?.closest('nav');
+  if(!anchor||!nav)return;
+  const align=()=>{
+    if(!panel.isConnected)return;
+    const frame=panel.getBoundingClientRect(),tab=anchor.getBoundingClientRect(),bar=nav.getBoundingClientRect();
+    const available=Math.min(frame.right,bar.right,tab.right)-frame.left;
+    if(tab.width===0||available<640){
+      panel.removeAttribute('data-point-width-aligned');
+      panel.style.removeProperty('--point-aligned-width');
+      return;
+    }
+    panel.style.setProperty('--point-aligned-width',available+'px');
+    panel.setAttribute('data-point-width-aligned','');
+  };
+  align();
+  const observer=typeof ResizeObserver==='function'?new ResizeObserver(align):null;
+  observer?.observe(panel);observer?.observe(nav);observer?.observe(anchor);
+  window.addEventListener('resize',align);
+  nav.addEventListener('scroll',align,{passive:true});
+  return ()=>{observer?.disconnect();window.removeEventListener('resize',align);nav.removeEventListener('scroll',align);};
+}
 function mountPoints() {
   const pointPanel = document.querySelector<HTMLElement>('[data-point-panel]');
-  if (!pointPanel || pointPanel === mountedPanel) return;
+  if (pointPanel === mountedPanel) return;
+  stopWidthAlignment?.();
   mountedPanel = pointPanel;
+  if (!pointPanel) return;
+  stopWidthAlignment=alignPickupWidth(pointPanel);
   pointPanel.addEventListener('click', event => {
     if (!(event.target instanceof Element) || event.defaultPrevented || event.ctrlKey ||
       event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
