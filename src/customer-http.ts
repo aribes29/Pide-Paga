@@ -57,12 +57,14 @@ const categoryUrl=(base:string,category:string|null,page=1)=>{
   if(page>1)q.set('pagina',String(page));
   return base+(q.size?'?'+q.toString():'')+'#customer-products';
 };
+const cartIcon='<svg class="client-cart-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 3h3l3 13h11l3-10H6M9 10h11M13 6l1 10M17 6l-1 10"/><circle cx="9.5" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/></svg>';
+const stepIcon=(up:boolean)=>`<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="${up?'M2.5 10.5 8 5l5.5 5.5z':'M2.5 5.5 8 11l5.5-5.5z'}"/></svg>`;
 function catalog(base:string,products:CustomerProduct[],page:number,next:boolean,categories:readonly string[],category:string|null,point:DeliveryPoint|null) {
   const quick=(item:CustomerProduct)=>`<div class="client-quick">${item.sale_units>0?base===storeUrl(brasaSlug)&&item.has_extras?
     `<a class="brasa-personalize" href="${escape(withPoint(itemUrl(base,item),point))}" aria-label="Personalizar ${escape(item.name)}">Personalizar</a>`:`<form class="compact-form" action="${escape(withPoint(itemUrl(base,item)+'/anadir',point))}" method="post" data-quick-add>
     <input type="hidden" name="quantity" value="1"><input type="hidden" name="quick" value="1">
     ${category===null?'':`<input type="hidden" name="categoria" value="${escape(category)}">`}<input type="hidden" name="pagina" value="${page}">
-    <button type="submit" aria-label="Añadir ${escape(item.name)}">＋ Añadir</button></form>`:'<span class="client-sold-out">Agotado</span>'}</div>`;
+    <button type="submit" aria-label="Añadir ${escape(item.name)}">Añadir ${cartIcon}</button></form>`:'<span class="client-sold-out">Agotado</span>'}</div>`;
   const tiles=products.map(item=>`<li><a href="${escape(withPoint(itemUrl(base,item),point))}" aria-label="${escape(item.name)}" aria-describedby="price-${item.id}">${item.has_photo
     ?`<img src="${itemUrl(base,item)}/foto" alt="" width="360" height="270" loading="lazy" decoding="async">`
     :'<span class="catalog-no-photo" aria-hidden="true"><svg viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M13 21h30l-3 25H16zM22 24V16a6 6 0 0 1 12 0v8"/><path d="M22 35h12"/></svg></span>'}<span class="catalog-caption"><strong>${escape(item.name)}</strong><span class="catalog-price" id="price-${item.id}">${money(item.price_cents)}</span><span class="client-description">${escape(item.description)}</span></span></a>${quick(item)}</li>`).join('');
@@ -85,7 +87,7 @@ const checkoutUrl=(base:string,category:string|null,page:number,removed=false)=>
   return base+'?'+q.toString()+'#customer-cart';
 };
 const dockTotal=(cart:Cart)=>cart.some(row=>!row.available)?'Por revisar':money(cartTotal(cart));
-const cartDock=(href:string,cart:Cart)=>`<footer class="client-dock" aria-label="Resumen del pedido"><div class="client-dock-inner"><div><strong data-cart-count>${countLabel(cart)}</strong><small>Revisa antes de confirmar</small></div><a class="client-order-link" data-open-cart aria-haspopup="dialog" href="${escape(href)}">Ver pedido <strong data-cart-total>${dockTotal(cart)}</strong></a></div></footer>`;
+const cartDock=(href:string,cart:Cart)=>`<footer class="client-dock" aria-label="Resumen del pedido"><div class="client-dock-inner"><div><strong data-cart-count>${countLabel(cart)}</strong><small>Revisa antes de confirmar</small></div><a class="client-order-link" data-open-cart aria-haspopup="dialog" href="${escape(href)}">${cartIcon} Ver pedido <strong data-cart-total>${dockTotal(cart)}</strong></a></div></footer>`;
 const orderNotice=(receipt:Order)=>`<p class="notice success" role="status" data-order-receipt data-notice-only data-notice-query="pedido">Pedido de prueba ${orderRef(receipt.id)} recibido. No se ha realizado ningún cobro.${receipt.home_delivery_address?` <strong>A domicilio</strong> · ${escape(receipt.home_delivery_address)}. Entrega sujeta a confirmación de la tienda.`:receipt.delivery_point_kind&&receipt.delivery_point_code?` <strong>${escape(labelPoint({kind:receipt.delivery_point_kind,code:receipt.delivery_point_code,name:receipt.delivery_point_name}))}</strong>${receipt.delivery_point_address?' · '+escape(receipt.delivery_point_address):''}.`:''}</p>`;
 function cartContents(base:string,cart:Cart,{point,pickup,home,homeAddress,addressError}:DeliveryContext,error?:string,removed=false){
   const shortages=cart.filter(row=>!row.available);
@@ -106,7 +108,7 @@ function cartContents(base:string,cart:Cart,{point,pickup,home,homeAddress,addre
     <div class="client-order-actions"><form class="compact-form" action="${escape(withPoint(base+'/realizar-pedido',point))}" method="post"><input type="hidden" name="pedido" value="${crypto.randomUUID()}"><input type="hidden" name="total" value="${total}">
     ${!cart.length?'':point?.kind==='table'?`<p><strong>Mesa:</strong> ${escape(point.code)}</p>`:pickup.length||home?`<label for="checkout-point">${home?'Opción de entrega':'Punto de recogida'}</label><select id="checkout-point" name="punto"><option value="">Sin punto seleccionado</option>${pickup.map(p=>`<option value="${p.id}"${!homeAddress&&p.id===point?.id?' selected':''}>${escape(p.name??p.code)}${p.address?' · '+escape(p.address):''}</option>`).join('')}${home?`<option value="domicilio"${homeAddress!==undefined?' selected':''}>A domicilio</option>`:''}</select>
     ${home?`<div data-home-address><label for="checkout-address">Dirección para entrega</label><input id="checkout-address" name="direccion" autocomplete="street-address" maxlength="240" aria-describedby="home-address-help"${addressError?' aria-invalid="true" autofocus':''} value="${escape(homeAddress??'')}"><small id="home-address-help">Solo para «A domicilio». Entrega sujeta a confirmación de la tienda.</small></div>`:''}`:''}
-    <button type="submit"${!cart.length||shortages.length?' disabled':''}>Realizar pedido</button></form>
+    <button type="submit"${!cart.length||shortages.length?' disabled':''}>Realizar pedido ${cartIcon}</button></form>
     <small>Pedido de prueba. No se cobrará ningún importe.</small></div>`;
 }
 const cartDialog=(backHref:string,contents:string,show:boolean)=>`<dialog class="client-cart" id="customer-cart" aria-labelledby="cart-title"${show?' open data-auto-open':''}>
@@ -119,25 +121,30 @@ function detail(store:CustomerStore,item:CustomerDetail,extras:readonly Extra[],
   return screen(item.name,pointBanner(point)+`<article class="client-detail"><p class="client-eyebrow">PRODUCTO</p><h1>${escape(item.name)}</h1>
     <div class="client-detail-layout">
     ${item.has_photo?`<img class="product-photo" src="${url}/foto" alt="">`:''}
-    <div class="client-detail-info"><dl class="client-facts">${line('Descripción',item.description)}${line('Precio',money(item.price_cents))}
-    ${item.ingredients?line('Ingredientes',item.ingredients):''}
-    ${item.quantity_milli!==null&&item.unit?line('Cantidad por producto',amount.format(item.quantity_milli/1000)+' '+item.unit):''}
-    ${line('Unidades a la venta',String(item.sale_units))}</dl>
-    ${item.sale_units===0?`<p class="notice muted">${error?escape(error):'Agotado por ahora.'}</p>`:`<form action="${escape(withPoint(url+'/anadir',point))}" method="post" data-detail-form data-unit-cents="${item.price_cents}">
+    <div class="client-detail-info">${item.sale_units===0?`<p class="notice muted">${error?escape(error):'Agotado por ahora.'}</p>`:`<form action="${escape(withPoint(url+'/anadir',point))}" method="post" data-detail-form data-unit-cents="${item.price_cents}">
     ${legacy.length?`<fieldset><legend>Personaliza tu producto · extras opcionales</legend>${legacy.map(e=>`<label class="client-extra">${check(e)}<span>${escape(e.name)}</span><strong>+${money(e.price_cents)}</strong></label>`).join('')}</fieldset>`:''}
     <div class="client-order-config${local.length?' with-extras':''}">
     <label class="client-config-label client-qty-label" for="cart-quantity">Cantidad</label><div class="client-qty">
-    <button type="button" data-quantity="-1" aria-label="Reducir cantidad">−</button>
     <input id="cart-quantity" name="quantity" type="number" inputmode="numeric" min="1" max="${item.sale_units}" step="1" required value="${units??1}"${error?' autofocus aria-invalid="true" aria-describedby="cart-error"':''}>
-    <button type="button" data-quantity="1" aria-label="Aumentar cantidad">+</button></div>
+    <div class="client-qty-steps">
+      <button type="button" data-quantity="1" aria-label="Aumentar cantidad">${stepIcon(true)}</button>
+      <button type="button" data-quantity="-1" aria-label="Reducir cantidad">${stepIcon(false)}</button>
+    </div></div>
     ${local.length?`<h2 class="client-config-label client-extras-label" id="client-extras-title">Extras</h2>
     <div role="group" aria-labelledby="client-extras-title" class="client-extra-grid" tabindex="0">${local.map(e=>`<label class="client-extra-tile" title="${escape(e.name)}">${check(e)}
       <span class="client-extra-tile-content">${e.has_photo?extraPhoto(base+'/extras/'+encodeURIComponent(e.id)+'/foto',e.name,e.photo_revision):extraPlaceholder}
       <span>${escape(e.label)}</span><small>${e.price_cents===0?'Sin coste':'+'+money(e.price_cents)}</small></span></label>`).join('')}</div>
     ${extras.length>8?'<small class="client-extras-limit">Elige hasta 8 extras por unidad.</small>':''}`:''}
-    <button type="submit" class="client-add-item" aria-label="Añadir al carrito">Añadir</button></div>
-    ${error?`<p id="cart-error" class="notice error" role="alert">${escape(error)}</p>`:''}
-    <div class="client-subtotal"><strong>Subtotal</strong><output data-subtotal aria-live="polite">${money(total)}</output></div></form>`}</div></div></article>${backLink(withPoint(base+'#customer-products',point),'Volver a productos')}`,{store});
+    <button type="submit" class="client-add-item" aria-label="Añadir al carrito">Añadir ${cartIcon}</button>
+    <div class="client-subtotal"><strong>Subtotal</strong><output data-subtotal aria-live="polite">${money(total)}</output></div></div>
+    ${error?`<p id="cart-error" class="notice error" role="alert">${escape(error)}</p>`:''}</form>`}</div>
+    <dl class="client-facts client-product-measures">
+      ${item.quantity_milli!==null&&item.unit?line('Cantidad por unidad',amount.format(item.quantity_milli/1000)+' '+item.unit):''}
+      ${line('Precio por unidad',money(item.price_cents))}
+    </dl>
+    <dl class="client-facts client-product-text">${line('Descripción',item.description)}
+      ${item.ingredients?line('Ingredientes',item.ingredients):''}
+    </dl></div></article>${backLink(withPoint(base+'#customer-products',point),'Volver a productos')}`,{store});
 }
 export async function customerRoute(req:Request,db:Database,session:string,now:number,reply:Reply):Promise<Response> {
   const url=new URL(req.url),path=url.pathname,repo=customerCatalog(db),orders=d1Orders(db);
@@ -231,7 +238,7 @@ export async function customerRoute(req:Request,db:Database,session:string,now:n
     const message=units===undefined?'Introduce una cantidad entera de al menos 1 unidad.':
       !valid?'Alguno de los extras seleccionados ya no está disponible.':null;
     const added=message===null&&units!==undefined&&await repo.add(session,slug,id,units,now,chosen);
-    const feedback=message??(added?'Producto añadido al carrito.':'No se pudo añadir esa cantidad. Comprueba las unidades a la venta y las que ya tienes en el carrito.');
+    const feedback=message??(added?'Producto añadido al carrito.':'No se pudo añadir esa cantidad. Prueba con menos unidades o revisa tu carrito.');
     if(json){
       const cart=await repo.cart(session,slug);
       return reply(JSON.stringify({message:feedback,cart:cartContents(base,cart,{point,pickup:point?.kind==='table'?[]:await pointRepo.pickupPoints(slug),home:homeAvailable}),count:countLabel(cart),total:dockTotal(cart),soldOut:!added&&((await repo.detail(slug,id))?.sale_units??0)===0}),

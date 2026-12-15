@@ -49,7 +49,12 @@ test('cliente Google ve todas las tiendas sin permisos de gestión ni productos 
       assert.equal((await request('/comprar/noctiva/productos/'+id+'/foto',{headers})).status,404);
     }
     const detail='/comprar/noctiva/productos/'+a;
-    assert.match(await (await request(detail,{headers})).text(),/Descripción visible.*Cantidad por producto.*250 g/s);
+    const productPage=await (await request(detail,{headers})).text();
+    assert.match(productPage,/Cantidad por unidad<\/dt><dd>250 g<\/dd>.*Precio por unidad.*Descripción visible/s);
+    assert.doesNotMatch(productPage,/Unidades a la venta/i);
+    assert.match(productPage,/name="quantity"[^>]+max="5"/);
+    assert.match(shop,/Añadir <svg class="client-cart-icon"/);
+    assert.match(shop,/data-open-cart[^>]*><svg class="client-cart-icon"/);
     assert.equal((await request(detail+'/foto',{headers})).headers.get('Content-Type'),'image/png');
     assert.equal(raw.prepare('SELECT count(*) n FROM store_memberships').get().n,1);
   } finally {raw.close();}
@@ -81,7 +86,7 @@ test('el carrito aísla sesiones y tiendas, suma enteros sin reservar stock ante
     assert.equal((await add(d,'1','otra')).status,303);
     const cart=await (await request(base,{headers})).text();
     assert.match(cart,/Fermentado.*3 unidades.*10,50.*Yocur.*2 unidades.*2,40.*Total a pagar:.*12,90/s);
-    assert.match(cart,/<button type="submit">Realizar pedido/);
+    assert.match(cart,/<button type="submit">Realizar pedido <svg class="client-cart-icon"/);
     assert.match(await (await request(base,{headers:other})).text(),/Tu carrito está vacío/);
     assert.match(await (await request('/comprar/otra',{headers})).text(),/Total a pagar:.*4,70/);
     assert.equal(raw.prepare('SELECT sale_units FROM store_products WHERE id=?').get(a).sale_units,5);
