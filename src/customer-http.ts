@@ -40,10 +40,16 @@ const cover=(store:CustomerStore,main:boolean)=>store.slug==='noctiva'
   ?commerceCover(store.name,'TIENDA · REUS',main,'/comprar/noctiva','Yocool · Fermentos lácteos artesanos')
   :store.slug===brasaSlug?commerceCover(store.name,'RESTAURANTE DE PRUEBA',main,undefined,main?'Elige, personaliza y pide sin salir de la carta.':undefined,'brasa')
     :commerceCover(store.name,'TIENDA · PIDE-PAGA',main);
+// Keep each HTML version paired with its own stylesheet after deployments.
+const customerStyleRevision=(()=>{
+  let hash=2166136261;
+  for(let i=0;i<customerCss.length;i++)hash=Math.imul(hash^customerCss.charCodeAt(i),16777619);
+  return (hash>>>0).toString(16);
+})();
 const screen=(title:string,body:string,{store,hero=false,dock=''}:ScreenOptions={})=>{
   const branded=store?.slug==='noctiva';
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="color-scheme" content="${branded?'dark':'only light'}"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>${faviconLink}${noticeAssets}
-  <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="/carta-cliente.css"><script type="module" src="/carta-cliente.js"></script>${store?'<script type="module" src="/espacio-dinamico.js"></script>':''}${branded?'<script type="module" src="/comprar/noctiva/portada.js"></script>':''}</head>
+  <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="/carta-cliente.css?v=${customerStyleRevision}"><script type="module" src="/carta-cliente.js"></script>${store?'<script type="module" src="/espacio-dinamico.js"></script>':''}${branded?'<script type="module" src="/comprar/noctiva/portada.js"></script>':''}</head>
   <body class="customer-ui commerce-ui${branded?' customer-noctiva noctiva-ui':store?.slug===brasaSlug?' brasa-ui':''}"><a class="client-skip" href="#client-main">Saltar al contenido</a>
   ${commerceHeader('cliente','/comprar',branded,store?cover(store,hero):'')}
   <main class="client-shell" id="client-main" ${store?`data-workspace="${storeUrl(store.slug)}"`:''} tabindex="-1">${!store?`<h1>${escape(title)}</h1>`:''}${body}</main>${dock}</body></html>`;
@@ -88,8 +94,9 @@ const checkoutUrl=(base:string,category:string|null,page:number,removed=false)=>
 };
 const dockTotal=(cart:Cart)=>cart.some(row=>!row.available)?'Por revisar':money(cartTotal(cart));
 const cartDock=(href:string,cart:Cart)=>`<footer class="client-dock" aria-label="Navegación y pedido"><div class="client-dock-inner">
-  <div class="client-dock-left">${backLink('/comprar','Volver a tiendas')}<strong data-cart-count>${countLabel(cart)}</strong></div>
-  <a class="client-order-link" data-open-cart aria-haspopup="dialog" href="${escape(href)}"><span>Ver pedido</span> <strong data-cart-total>${dockTotal(cart)}</strong> ${cartIcon}</a>
+  ${backLink('/comprar','Volver a tiendas')}
+  <strong data-cart-count>${countLabel(cart)}</strong>
+  <a class="client-order-link" data-open-cart aria-haspopup="dialog" href="${escape(href)}"><span>Ver pedido:</span> <strong data-cart-total>${dockTotal(cart)}</strong> ${cartIcon}</a>
   ${logout}
   </div></footer>`;
 const orderNotice=(receipt:Order)=>`<p class="notice success" role="status" data-order-receipt data-notice-only data-notice-query="pedido">Pedido de prueba ${orderRef(receipt.id)} recibido. No se ha realizado ningún cobro.${receipt.home_delivery_address?` <strong>A domicilio</strong> · ${escape(receipt.home_delivery_address)}. Entrega sujeta a confirmación de la tienda.`:receipt.delivery_point_kind&&receipt.delivery_point_code?` <strong>${escape(labelPoint({kind:receipt.delivery_point_kind,code:receipt.delivery_point_code,name:receipt.delivery_point_name}))}</strong>${receipt.delivery_point_address?' · '+escape(receipt.delivery_point_address):''}.`:''}</p>`;
