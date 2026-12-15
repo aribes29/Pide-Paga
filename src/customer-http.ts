@@ -87,7 +87,11 @@ const checkoutUrl=(base:string,category:string|null,page:number,removed=false)=>
   return base+'?'+q.toString()+'#customer-cart';
 };
 const dockTotal=(cart:Cart)=>cart.some(row=>!row.available)?'Por revisar':money(cartTotal(cart));
-const cartDock=(href:string,cart:Cart)=>`<footer class="client-dock" aria-label="Resumen del pedido"><div class="client-dock-inner"><div><strong data-cart-count>${countLabel(cart)}</strong><small>Revisa antes de confirmar</small></div><a class="client-order-link" data-open-cart aria-haspopup="dialog" href="${escape(href)}">${cartIcon} Ver pedido <strong data-cart-total>${dockTotal(cart)}</strong></a></div></footer>`;
+const cartDock=(href:string,cart:Cart)=>`<footer class="client-dock" aria-label="Navegación y pedido"><div class="client-dock-inner">
+  <div class="client-dock-left">${backLink('/comprar','Volver a tiendas')}<strong data-cart-count>${countLabel(cart)}</strong></div>
+  <a class="client-order-link" data-open-cart aria-haspopup="dialog" href="${escape(href)}"><span>Ver pedido</span> <strong data-cart-total>${dockTotal(cart)}</strong> ${cartIcon}</a>
+  ${logout}
+  </div></footer>`;
 const orderNotice=(receipt:Order)=>`<p class="notice success" role="status" data-order-receipt data-notice-only data-notice-query="pedido">Pedido de prueba ${orderRef(receipt.id)} recibido. No se ha realizado ningún cobro.${receipt.home_delivery_address?` <strong>A domicilio</strong> · ${escape(receipt.home_delivery_address)}. Entrega sujeta a confirmación de la tienda.`:receipt.delivery_point_kind&&receipt.delivery_point_code?` <strong>${escape(labelPoint({kind:receipt.delivery_point_kind,code:receipt.delivery_point_code,name:receipt.delivery_point_name}))}</strong>${receipt.delivery_point_address?' · '+escape(receipt.delivery_point_address):''}.`:''}</p>`;
 function cartContents(base:string,cart:Cart,{point,pickup,home,homeAddress,addressError}:DeliveryContext,error?:string,removed=false){
   const shortages=cart.filter(row=>!row.available);
@@ -268,8 +272,7 @@ export async function customerRoute(req:Request,db:Database,session:string,now:n
   if(checkoutError&&!addressError&&cart.some(row=>!row.available))checkoutError='No se ha podido realizar el pedido. Revisa los productos o extras que ya no están disponibles.';
   const show=url.searchParams.get('ver')==='pedido'||!!checkoutError;
   return reply(screen(store.name,pointBanner(point)+catalog(base,items.products,page,items.next,categories,category,point)+(receipt?orderNotice(receipt):'')+
-    `<p data-cart-message role="status">${url.searchParams.get('anadido')==='1'?'Producto añadido al carrito.':''}</p>
-    <div class="client-utility client-store-utility">`+backLink('/comprar','Volver a tiendas')+logout+'</div>'+
+    `<p data-cart-message role="status">${url.searchParams.get('anadido')==='1'?'Producto añadido al carrito.':''}</p>`+
     cartDialog(withPoint(categoryUrl(base,category,page),point),cartContents(base,cart,delivery,checkoutError,show&&url.searchParams.get('quitado')==='1'),show),
     {store,hero:true,dock:cartDock(withPoint(checkoutUrl(base,category,page),point),cart)}),checkoutError?409:200,html);
 }
