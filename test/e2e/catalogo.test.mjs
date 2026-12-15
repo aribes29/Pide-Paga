@@ -536,10 +536,21 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.equal(await page.getByRole('button',{name:'Modo oscuro'}).getAttribute('aria-pressed'),'true');
     const checkCustomerDay=async()=>{
       assert.match(await page.locator('html').evaluate(el=>getComputedStyle(el).colorScheme),/only.*light|light.*only/);
-      assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 253, 249)');
+      const mobile=page.viewportSize().width<=767;
+      assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).backgroundColor),mobile?'rgb(255, 255, 255)':'rgb(255, 253, 249)');
+      assert.equal(await page.locator('meta[name="color-scheme"]').getAttribute('content'),'only light');
+      if(mobile)assert.equal(await page.locator('html').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
       assert.equal(await page.locator('.client-hero').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 243, 228)');
     };
     await checkCustomerDay();
+    for(const width of [320,390]){
+      await page.setViewportSize({width,height:844});
+      await checkCustomerDay();
+      const back=await page.getByRole('link',{name:'Volver a tiendas',exact:true}).boundingBox();
+      const signOut=await page.getByRole('button',{name:'Cerrar sesión',exact:true}).boundingBox();
+      assert.ok(back&&signOut&&Math.abs(back.y-signOut.y)<1&&back.x+back.width<=signOut.x&&signOut.x+signOut.width<=width);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    }
     assert.equal(await page.getByText('Segundo producto de prueba',{exact:true}).count(),0);
     assert.equal(await page.getByRole('heading',{name:'Inventario',exact:true}).count(),0);
     await page.getByRole('link',{name:/Fermentado de prueba/}).click();
@@ -608,7 +619,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await checkBackLink(cartBack,'/comprar/noctiva#customer-products');
     await cartBack.click();
     await page.getByText('Agotado',{exact:true}).waitFor();
-    await page.getByRole('button',{name:'Cerrar sesión de cliente',exact:true}).click();
+    await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();
     await page.waitForURL(localOrigin+'/');
 
     const secondMerchantStart=await request('/auth/google');
@@ -787,9 +798,11 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await board.getByRole('button',{name:'Guardar y generar QR'}).click();
     const toast=board.getByRole('status').filter({hasText:'Punto guardado'});
     await toast.waitFor();
-    assert.equal(await toast.evaluate(el=>getComputedStyle(el).position),'fixed');
+    assert.deepEqual(await toast.evaluate(el=>{
+      const css=getComputedStyle(el);return [css.position,css.color,css.borderTopColor];
+    }),['fixed','rgb(22, 101, 52)','rgb(21, 128, 61)']);
     assert.equal(await board.getByRole('heading',{name:'Mesas registradas'}).count(),0);
-    await toast.waitFor({state:'hidden',timeout:4500});
+    await toast.waitFor({state:'hidden',timeout:2800});
     assert.equal(new URL(board.url()).searchParams.has('creado'),false);
     assert.equal(await board.locator('.merchant-nav').getAttribute('data-e2e-same-document'),'true');
     assert.equal(await board.getByLabel('Número o código de mesa').inputValue(),'');
@@ -798,10 +811,15 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await board.getByRole('alert').getByText(/Ese código ya está registrado/).waitFor();
     const errorToast=board.locator('.platform-toast[data-platform-toast-tone="error"]').filter({hasText:'Ese código ya está registrado'});
     await errorToast.waitFor();
+    assert.deepEqual(await errorToast.evaluate(el=>{
+      const css=getComputedStyle(el);return [css.position,css.color,css.borderTopColor];
+    }),['fixed','rgb(153, 27, 27)','rgb(185, 28, 28)']);
     assert.equal(await errorToast.getAttribute('aria-hidden'),'true','el lector de pantalla ya anuncia el error junto al formulario');
     assert.equal(await board.getByLabel('Número o código de mesa').inputValue(),'07');
     assert.equal(await board.getByLabel('Número o código de mesa').evaluate(el=>el===document.activeElement),true);
     assert.equal(await board.locator('.merchant-nav').getAttribute('data-e2e-same-document'),'true');
+    await errorToast.waitFor({state:'detached',timeout:2800});
+    await board.getByRole('alert').getByText(/Ese código ya está registrado/).waitFor();
     await board.getByRole('link',{name:'Puntos de entrega',exact:true}).click();
     const thumbnail=board.getByRole('link',{name:'Ampliar QR de Mesa 07'});
     assert.equal(await board.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);

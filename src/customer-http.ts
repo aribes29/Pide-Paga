@@ -33,7 +33,7 @@ const identifier=orderIdPattern;
 const itemPath=new RegExp('^/comprar/([a-z0-9]+(?:-[a-z0-9]+)*)/productos/('+identifier+')(?:/(foto|anadir|quitar))?$');
 const checkoutPath=/^\/comprar\/([a-z0-9]+(?:-[a-z0-9]+)*)\/realizar-pedido$/;
 const shopPath=/^\/comprar\/([a-z0-9]+(?:-[a-z0-9]+)*)$/;
-const logout='<form class="compact-form" action="/cliente/salir" method="post"><button type="submit">Cerrar sesión de cliente</button></form>';
+const logout='<form class="compact-form" action="/cliente/salir" method="post"><button type="submit">Cerrar sesión</button></form>';
 type ScreenOptions={store?:CustomerStore; hero?:boolean; dock?:string};
 const cover=(store:CustomerStore,main:boolean)=>store.slug==='noctiva'
   ?commerceCover(store.name,'TIENDA · REUS',main,'/comprar/noctiva','Yocool · Fermentos lácteos artesanos')
@@ -41,7 +41,7 @@ const cover=(store:CustomerStore,main:boolean)=>store.slug==='noctiva'
     :commerceCover(store.name,'TIENDA · PIDE-PAGA',main);
 const screen=(title:string,body:string,{store,hero=false,dock=''}:ScreenOptions={})=>{
   const branded=store?.slug==='noctiva';
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>${faviconLink}${noticeAssets}
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="color-scheme" content="${branded?'dark':'only light'}"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>${faviconLink}${noticeAssets}
   <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="/carta-cliente.css"><script type="module" src="/carta-cliente.js"></script>${store?'<script type="module" src="/espacio-dinamico.js"></script>':''}${branded?'<script type="module" src="/comprar/noctiva/portada.js"></script>':''}</head>
   <body class="customer-ui commerce-ui${branded?' customer-noctiva noctiva-ui':store?.slug===brasaSlug?' brasa-ui':''}"><a class="client-skip" href="#client-main">Saltar al contenido</a>
   ${commerceHeader('cliente','/comprar',branded,store?cover(store,hero):'')}
@@ -233,7 +233,7 @@ export async function customerRoute(req:Request,db:Database,session:string,now:n
   const show=url.searchParams.get('ver')==='pedido'||!!checkoutError||!!receipt;
   return reply(screen(store.name,pointBanner(point)+catalog(base,items.products,page,items.next,categories,category,point)+
     `<p data-cart-message role="status">${url.searchParams.get('anadido')==='1'?'Producto añadido al carrito.':''}</p>
-    <div class="client-utility">`+backLink('/comprar','Volver a tiendas')+logout+'</div>'+
+    <div class="client-utility client-store-utility">`+backLink('/comprar','Volver a tiendas')+logout+'</div>'+
     cartDialog(withPoint(categoryUrl(base,category,page),point),cartContents(base,cart,delivery,receipt,checkoutError),show),
     {store,hero:true,dock:cartDock(withPoint(checkoutUrl(base,category,page),point),cart)}),checkoutError?409:200,html);
 }

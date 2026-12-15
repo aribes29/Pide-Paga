@@ -62,8 +62,8 @@ desde la barra de opciones de la papelera.
 ## Avisos de respuesta
 
 Un único componente presenta los mensajes de respuesta de tienda y cliente en
-el lateral, sin mover el contenido. Los éxitos duran dos segundos y los avisos
-de error, cinco. Si el error requiere corregir un campo o si el mensaje
+el lateral, sin mover el contenido. Los avisos duran dos segundos, con texto y borde verdes para las confirmaciones
+y rojos para los errores. Si el error requiere corregir un campo o si el mensaje
 contiene un recibo, se conserva también la información en su lugar original.
 Se respeta la preferencia del dispositivo de reducir el movimiento. Sin
 JavaScript se conserva la respuesta visible en la propia página.
