@@ -188,9 +188,9 @@ test('cada tienda separa la lista del formulario y conserva la vista al guardar 
       assert.match(list,/data-point-preview/);
       assert.match(list,/data-point-dialog/);
       assert.match(list,/\/qr-png" width="72" height="72"/);
-      assert.match(list,/\/cartel\?imprimir=1" target="_blank" rel="noopener">Imprimir/);
-      assert.match(list,/download="pide-paga-[^"]+\.svg">Descargar/);
-      assert.match(list,/rel="noopener">Abrir enlace/);
+      assert.match(list,/\/cartel\?imprimir=1" target="_blank" rel="noopener" aria-label="Imprimir/);
+      assert.match(list,/download="pide-paga-[^"]+\.svg" aria-label="Descargar/);
+      assert.match(list,/rel="noopener" aria-label="Abrir enlace"/);
       assert.match(list,/class="danger-button point-delete" aria-label="Borrar [^"]+" title="Borrar"><svg/);
       if(point.kind==='pickup'){
         assert.doesNotMatch(list,/Puntos registrados/);

@@ -19,24 +19,40 @@ type Draft={kind:'table'|'pickup';code:string;name:string;address:string};
 const esc=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]??c);
 const validPointId=new RegExp('^'+orderIdPattern+'$');
 const typeFor=(slug:string)=>slug===brasaSlug?'table':slug==='noctiva'?'pickup':null;
+const pointIcons={
+  print:'<path d="M6 9V3h12v6M6 17H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6z"/>',
+  download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',
+  link:'<path d="M13 5h6v6m0-6-9 9"/><path d="M19 13v6H5V5h6"/>',
+} as const;
+const actionIcon=(kind:keyof typeof pointIcons,label:string)=>`<svg class="point-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${pointIcons[kind]}</svg><span class="point-action-label">${label}</span>`;
 export const deliveryCss=`
 .point-panel:focus{outline:none}.point-intro{max-width:62ch}.point-fields{max-width:38rem}
 .point-list{list-style:none;padding:0;display:grid;gap:10px}
 .point-item{padding:14px;border:1px solid var(--line,#d5ddd6);border-radius:14px;background:var(--surface,#fff);overflow-wrap:anywhere;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"info qr" "actions actions";align-items:center;gap:12px}
 .point-info{grid-area:info}.point-info p{margin:0 0 .35rem}.point-info .point-name{font-size:1.17em;margin:0 0 .35rem}
-.point-thumb{grid-area:qr;display:block;padding:4px;background:#fff;border:1px solid #d5ddd6;border-radius:8px;line-height:0}
+.point-thumb{grid-area:qr;display:block;justify-self:start;inline-size:max-content;padding:4px;background:#fff;border:1px solid #d5ddd6;border-radius:8px;line-height:0}
 .point-qr-image{display:block;color-scheme:only light;background:white;image-rendering:pixelated}
-.point-actions{grid-area:actions;display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:6px}
+.point-actions{grid-area:actions;display:flex;justify-content:flex-end;align-items:center;flex-wrap:nowrap;gap:6px}
 .point-item .point-actions a,.point-item .point-actions button,.point-dialog button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:.4rem .65rem;font-size:.88rem;text-decoration:none}
 .point-item .point-actions a{border:1px solid var(--line,#d5ddd6);border-radius:10px;color:inherit;background:var(--bg,#f4f4f4)}
-.point-item .point-actions .point-delete{min-width:44px}.point-delete svg{width:20px;height:20px}
+.point-item .point-actions .point-delete{min-width:44px}
+.point-actions .point-action-icon,.point-delete svg{width:20px;height:20px;flex:none}
+.point-actions .point-action-icon{display:none}
+.point-actions>form{min-inline-size:0;margin:0}
+.point-actions>a{white-space:nowrap}
 @media(min-width:1050px){.point-item{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);grid-template-areas:"info qr actions"}}
-.point-item-pickup{justify-self:start;inline-size:fit-content;max-inline-size:100%;padding:10px;gap:8px 12px;grid-template-columns:auto minmax(0,max-content);grid-template-areas:"qr info" "actions actions"}
+.point-item-pickup{justify-self:start;inline-size:fit-content;max-inline-size:100%;padding:10px;gap:8px 12px;grid-template-columns:max-content minmax(0,max-content);grid-template-areas:"qr info" "actions actions"}
 .point-item-pickup .point-info{min-inline-size:0;max-inline-size:26ch}
 .point-item-pickup .point-info p:last-child{margin-bottom:0}
 .point-item-pickup .point-actions{justify-content:flex-start}
+@media(max-width:739px){
+  .point-item .point-actions{display:grid;grid-template-columns:repeat(4,minmax(44px,1fr));align-items:stretch}
+  .point-item .point-actions :is(a,button){min-width:44px;width:100%;padding:.3rem}
+  .point-actions .point-action-icon{display:block}
+  .point-actions .point-action-label{display:none}
+}
 @media(min-width:740px){
-  .point-item-pickup{grid-template-columns:auto minmax(0,max-content) max-content;grid-template-areas:"qr info actions"}
+  .point-item-pickup{grid-template-columns:max-content minmax(0,max-content) max-content;grid-template-areas:"qr info actions"}
 }
 .point-dialog{box-sizing:border-box;width:min(30rem,calc(100% - 24px));max-height:calc(100% - 24px);margin:auto;padding:20px;text-align:center;border:1px solid var(--line,#d5ddd6);border-radius:18px;background:var(--surface,#fff);color:inherit;overflow:auto}
 .trash-list .trash-actions{display:flex;align-items:center;gap:.45rem}
@@ -90,9 +106,9 @@ function pointList(shop:Merchant,points:DeliveryPoint[],removed:boolean,fragment
     return `<li class="point-item${pickup?' point-item-pickup':''}">
       ${pickup?thumb+info:info+thumb}
       <div class="point-actions">
-        <a href="${posterLink}?imprimir=1" target="_blank" rel="noopener">Imprimir${pickup?' QR':''}</a>
-        <a href="${route}/qr" download="pide-paga-${esc(p.code.toLowerCase())}.svg">Descargar${pickup?' QR':''}</a>
-        <a href="${esc(pointCartPath(shop.slug,p.id))}" target="_blank" rel="noopener">Abrir enlace</a>
+        <a href="${posterLink}?imprimir=1" target="_blank" rel="noopener" aria-label="Imprimir${pickup?' QR':''}" title="Imprimir QR">${actionIcon('print',pickup?'Imprimir QR':'Imprimir')}</a>
+        <a href="${route}/qr" download="pide-paga-${esc(p.code.toLowerCase())}.svg" aria-label="Descargar${pickup?' QR':''}" title="Descargar QR">${actionIcon('download',pickup?'Descargar QR':'Descargar')}</a>
+        <a href="${esc(pointCartPath(shop.slug,p.id))}" target="_blank" rel="noopener" aria-label="Abrir enlace" title="Abrir enlace">${actionIcon('link','Abrir enlace')}</a>
         <form class="compact-form" data-point-async action="${route}/borrar" method="post"><button type="submit" class="danger-button point-delete" aria-label="Borrar ${label}" title="Borrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/></svg></button></form>
       </div>
     </li>`;
