@@ -346,6 +346,8 @@ test('extras de tienda con foto: válidos en productos futuros, aislados por tie
     const merchant={Cookie:cookie(await login(request,'owner','/auth/google'))},cust={Cookie:cookie(await login(request,'cliente'))};
     const manage='/tiendas/noctiva/extras',catalog='/comprar/noctiva';
     const manager=await (await request(manage,{headers:merchant})).text();
+    assert.doesNotMatch(manager,/Los extras activos y disponibles/);
+    assert.match(manager,/<div class="extras-list-layout">\s*<a class="action-link extras-new"[^>]+>\+ Nuevo extra<\/a>\s*<ul>/);
     assert.match(manager,/Semillas de calabaza/);
     assert.match(manager,/<h2 class="merchant-title sr-only">Extras<\/h2>/);
     const p=(prefix,id)=>prefix+'/productos/'+id;

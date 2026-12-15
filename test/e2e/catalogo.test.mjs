@@ -1380,6 +1380,17 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       const addExtra=board.getByRole('link',{name:'+ Nuevo extra',exact:true});
       await addExtra.waitFor();
       assert.equal(await board.locator('main > h2').getAttribute('class'),'merchant-title sr-only');
+      assert.equal(await board.getByText('Los extras activos y disponibles',{exact:false}).count(),0);
+      const extrasViewport=board.viewportSize();
+      for(const width of [320,390,1366]){
+        await board.setViewportSize({width,height:768});
+        const [first,create]=await Promise.all([
+          board.locator('.extras-list-layout li').first().boundingBox(),addExtra.boundingBox(),
+        ]);
+        assert.ok(first&&create&&create.x>=first.x+first.width&&create.y<first.y+first.height&&create.y+create.height>first.y);
+        assert.equal(await board.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+      }
+      await board.setViewportSize(extrasViewport);
       await addExtra.click();
       const f=board.locator('[data-extra-form]');
       await f.getByLabel('Nombre',{exact:true}).fill('Coco rallado');
@@ -1476,10 +1487,19 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
           quantity.boundingBox(),strip.boundingBox(),add.boundingBox(),strip.locator('img').first().boundingBox(),
         ]);
         assert.ok(qLabel&&eLabel&&q&&rail&&button&&firstPhoto);
-        assert.ok(Math.abs(qLabel.y-eLabel.y)<2,'Cantidad y Extras comparten la línea superior');
+        assert.ok(Math.abs(qLabel.y-eLabel.y)<2,`Cantidad y Extras comparten la línea superior en ${width}px: ${qLabel.y}, ${eLabel.y}`);
         assert.ok(Math.abs((eLabel.x+eLabel.width/2)-(firstPhoto.x+firstPhoto.width/2))<3,'Extras está justo sobre la primera foto');
-        assert.ok(q.width<=50&&rail.x>q.x+q.width&&button.x>=rail.x+rail.width);
-        assert.ok(Math.abs((q.y+q.height/2)-(button.y+button.height/2))<2,'Añadir queda en la fila de la cantidad');
+        assert.ok((width>810?q.width>=62:q.width<=50)&&rail.x>q.x+q.width&&button.x>=rail.x+rail.width);
+        if(width<=390){
+          assert.ok(Math.abs((q.y+q.height/2)-(button.y+button.height/2))<2,'Añadir queda en la fila de la cantidad');
+        }else{
+          const [steps,subtotal,config]=await Promise.all([
+            extras.locator('.client-qty-steps').boundingBox(),extras.locator('.client-subtotal').boundingBox(),extras.boundingBox(),
+          ]);
+          assert.ok(steps&&subtotal&&config&&subtotal.y>=button.y+button.height&&subtotal.y-button.y-button.height<=12);
+          assert.ok(Math.abs((rail.x-(steps.x+steps.width))-(button.x-(rail.x+rail.width)))<12,'Extras centrados entre Cantidad y Añadir');
+          assert.ok(subtotal.y+subtotal.height<=config.y+config.height+1);
+        }
         const metrics=await strip.evaluate(row=>{
           const [first,second]=row.querySelectorAll('label');
           const spacing=second.getBoundingClientRect().left-first.getBoundingClientRect().right;

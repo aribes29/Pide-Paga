@@ -130,6 +130,7 @@ body.commerce-ui:has(.client-cart:modal){overflow:hidden}
 .client-order-config{--extra-tile-width:62px;display:grid;grid-template-columns:max-content minmax(0,1fr);grid-template-areas:"qtyLabel ." "qty submit" "subtotal subtotal";align-items:center;gap:3px 8px;min-width:0;margin-bottom:.45rem}
 .client-order-config.with-extras{grid-template-columns:max-content minmax(0,1fr) max-content;grid-template-areas:"qtyLabel extrasLabel ." "qty extras submit" ". extrasHint ." "subtotal subtotal subtotal"}
 .commerce-ui .client-order-config .client-config-label{align-self:start;margin:0;font:750 .9rem/1.3 system-ui,sans-serif}
+.client-config-quantity,.client-config-extras,.client-config-purchase{display:contents}
 .client-qty-label{grid-area:qtyLabel}
 .client-extras-label{grid-area:extrasLabel;width:var(--extra-tile-width);max-width:100%;text-align:center}
 .client-extras-limit{grid-area:extrasHint}
@@ -188,19 +189,26 @@ body.commerce-ui:has(.client-cart:modal){overflow:hidden}
   .customer-ui .client-shell:has(>.client-detail){padding-block:12px 20px}
   .customer-ui .client-detail{padding:16px 20px}
   .customer-ui .client-detail h1{font-size:clamp(1.7rem,3vw,2.3rem);margin:.15em 0 .4em}
-  .customer-ui .client-detail-layout{grid-template-columns:minmax(0,30%) minmax(0,1fr);grid-template-areas:"choose choose" "measures description";align-items:stretch;gap:14px}
+  .customer-ui .client-detail-layout{grid-template-columns:minmax(0,30%) minmax(0,1fr);grid-template-areas:"choose choose" "measures description";align-items:stretch;gap:10px}
   .customer-ui .client-detail-layout:has(>.product-photo){grid-template-areas:"photo choose" "measures description"}
   .customer-ui .client-detail-info{display:grid;align-content:stretch}
   .customer-ui .client-detail-info form{display:grid;align-content:center}
-  .commerce-ui .client-order-config.with-extras{grid-template-areas:"qtyLabel extrasLabel ." "qty extras submit" ". extrasHint subtotal"}
-  .commerce-ui .client-order-config:has(.client-subtotal){column-gap:clamp(8px,2vw,24px)}
-  .commerce-ui .client-order-config .client-subtotal{font-size:.875rem}
-  .commerce-ui .client-order-config .client-qty input{width:3.1rem;min-height:64px;font-size:1.25rem}
-  .commerce-ui .client-order-config .client-add-item{min-width:100%;margin:0}
+  .customer-ui .client-detail-info form{min-height:clamp(174px,29vh,214px);padding:clamp(.7rem,2vw,1.35rem)}
+  .commerce-ui .client-order-config{grid-template-columns:max-content minmax(0,1fr);grid-template-areas:"quantity purchase";column-gap:clamp(.65rem,2.1vw,2rem);margin:0}
+  .commerce-ui .client-order-config.with-extras{grid-template-columns:max-content minmax(0,1fr) max-content;grid-template-areas:"quantity extras purchase"}
+  .client-config-quantity,.client-config-extras{display:grid;grid-template-rows:auto minmax(92px,max-content);align-items:center;align-content:start;align-self:stretch;gap:.45rem;min-width:0}
+  .client-config-quantity{grid-area:quantity}
+  .client-config-extras{grid-area:extras;width:max-content;max-width:100%;justify-self:center}
+  .commerce-ui :is(.client-config-quantity,.client-config-extras)>*{grid-area:auto}
+  .client-config-purchase{grid-area:purchase;display:grid;gap:.5rem;min-width:0;justify-self:end}
+  .client-order-config .client-config-purchase>*{grid-area:auto;margin:0}
+  .client-order-config .client-config-purchase .client-subtotal{font-size:.875rem;gap:.85em}
+  .commerce-ui .client-order-config .client-qty{gap:clamp(.35rem,1.3vw,1rem)}
+  .commerce-ui .client-order-config .client-qty input{width:clamp(3.9rem,5.1vw,5.65rem);min-height:72px;font-size:clamp(1.35rem,2vw,1.85rem)}
+  .commerce-ui .client-order-config .client-add-item{min-width:100%;padding-inline:.75rem}
   .customer-ui .client-detail-layout>.client-product-measures,.customer-ui .client-detail-layout>.client-product-text{padding:.2rem .4rem}
-  .customer-ui .client-detail-layout>.product-photo{width:100%;height:100%;min-height:155px;max-height:clamp(175px,28vh,245px);margin:0;object-fit:contain}
+  .customer-ui .client-detail-layout>.product-photo{width:100%;height:clamp(174px,29vh,214px);max-height:none;margin:0;object-fit:contain}
   .customer-ui .client-detail-info{min-width:0}
-  .customer-ui .client-detail-info form{padding:10px 14px}
   .customer-ui .client-detail-info label[for="cart-quantity"]{margin-top:0}
   .customer-ui .client-detail-info .actions{margin-top:8px}
   .customer-ui .client-detail-info>.notice{margin:0}
