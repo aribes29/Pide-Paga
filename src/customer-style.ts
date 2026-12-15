@@ -121,6 +121,17 @@ body.commerce-ui:has(.client-cart:modal){overflow:hidden}
 .commerce-ui [data-cart-message]:not(.platform-toast){position:fixed;z-index:4;bottom:calc(72px + env(safe-area-inset-bottom));right:var(--gap);margin:0;background:var(--surface);color:var(--ink);box-shadow:var(--shadow);border:1px solid var(--line);border-radius:12px;padding:8px 12px;max-width:min(26rem,calc(100% - 28px))}
 .commerce-ui .client-detail fieldset{margin:.8rem 0;border:1px solid var(--line);border-radius:12px;padding:8px}
 .commerce-ui .client-detail legend{font-weight:750}
+.client-extra-picker{padding:.35rem .55rem;border:1px solid var(--line,#ddd);border-radius:11px}
+.client-extra-picker summary{cursor:pointer;min-height:36px;padding:.45rem 0;font-weight:720}
+.client-extra-picker summary small{font-weight:500;opacity:.85}
+.client-extra-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(60px,1fr));gap:4px;padding-block:.15rem .35rem}
+.commerce-ui .client-extra-tile{position:relative;margin:0;cursor:pointer;text-align:center}
+.commerce-ui .client-extra-tile input{position:absolute;width:1px;height:1px;min-height:0;opacity:0}
+.client-extra-tile-content{display:grid;justify-items:center;gap:2px;min-width:0;padding:4px 2px;border:1px solid transparent;border-radius:10px;font-size:.81rem;overflow-wrap:anywhere}
+.client-extra-tile-content small{font-size:.72rem}
+.client-extra-tile .extra-photo{display:inline-grid;place-items:center;width:42px;height:42px;border-radius:50%;object-fit:cover;background:var(--soft,#eee)}
+.client-extra-tile input:checked + span{border-color:var(--accent,currentColor);background:var(--soft,#eee);box-shadow:inset 0 0 0 1px var(--accent,currentColor)}
+.client-extra-tile input:focus-visible + span{outline:2px solid currentColor;outline-offset:1px}
 .commerce-ui .client-extra{display:flex;align-items:center;gap:8px;min-height:44px;margin:0;padding:4px 8px}
 .commerce-ui .client-extra input{width:20px;min-height:24px;accent-color:var(--accent)}
 .commerce-ui .client-extra strong{margin-left:auto}

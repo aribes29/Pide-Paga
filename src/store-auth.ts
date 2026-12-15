@@ -1,3 +1,4 @@
+import { merchantExtras, merchantExtrasCss, merchantExtrasPath } from './store-extras.js';
 import { readTrashConfirmation } from './trash-confirm.js';
 import { noticeAssets, noticeCss } from './platform-notices.js';
 import { noticesScript, storeSettingsScript, storeMapScript } from './browser-asset.js';
@@ -133,9 +134,9 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
   if(path==='/puntos-entrega.js'&&req.method==='GET')return respond(deliveryScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
   if(path==='/comercio-productos.js' && req.method==='GET')return respond(productScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
   if(path==='/pedidos-en-directo.js' && req.method==='GET')return respond(orderScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
-  if(path==='/comercio-productos.css' && req.method==='GET')return respond(productCss+catalogCss+backLinkCss+merchantNavCss+settingsCss,200,{'Content-Type':'text/css; charset=utf-8'});
+  if(path==='/comercio-productos.css' && req.method==='GET')return respond(productCss+catalogCss+backLinkCss+merchantNavCss+merchantExtrasCss+settingsCss,200,{'Content-Type':'text/css; charset=utf-8'});
   if(path==='/carta-cliente.js' && req.method==='GET')return respond(customerScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
-  if(path==='/panel-tienda.css' && req.method==='GET')return respond(customerCss+merchantCss,200,{'Content-Type':'text/css; charset=utf-8'});
+  if(path==='/panel-tienda.css' && req.method==='GET')return respond(customerCss+merchantCss+merchantExtrasCss,200,{'Content-Type':'text/css; charset=utf-8'});
   if(path==='/carta-cliente.css' && req.method==='GET')return respond(customerCss,200,{'Content-Type':'text/css; charset=utf-8'});
   const createStorePath=path==='/mis-tiendas/nueva';
   const adminPath=path==='/mis-tiendas/pide-paga';
@@ -176,8 +177,9 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
     return redirect('/',[cook(sessionCookie,'',0)]);
   }
   const catalog=productPath.exec(path),orderPage=merchantOrderPath.exec(path),orderCheck=merchantOrderStatusPath.exec(path),points=deliveryPath.exec(path);
+  const extras=merchantExtrasPath.exec(path);
   const operatingPath=/^\/tiendas\/([a-z0-9]+(?:-[a-z0-9]+)*)\/ajustes$/.exec(path);
-  if(req.method!=='GET'&&!catalog&&!points&&!orderPage?.[3]&&!createStorePath&&!adminPath&&!operatingPath)return respond(null,405,{Allow:'GET'});
+  if(req.method!=='GET'&&!catalog&&!points&&!orderPage?.[3]&&!createStorePath&&!adminPath&&!operatingPath&&!extras)return respond(null,405,{Allow:'GET'});
   const cfg=credentials(env,origin+'/auth/google/callback');
   if(path==='/auth/google'||path==='/auth/google/callback'){
     if(!cfg)return message('El inicio de sesión con Google todavía no está activado.',503,[clearFlow]);
@@ -228,14 +230,14 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
     '/tiendas/noctiva/dia.webp':'day','/tiendas/noctiva/noche.webp':'night'
   } as Record<string,string>)[path];
   const storeSlug=/^\/tiendas\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(path)?.[1];
-  if(!asset&&!storeSlug&&!operatingPath&&!catalog&&!orderPage&&!orderCheck&&!points&&path!=='/mis-tiendas'&&!createStorePath&&!adminPath)return respond(null,404);
+  if(!asset&&!storeSlug&&!operatingPath&&!extras&&!catalog&&!orderPage&&!orderCheck&&!points&&path!=='/mis-tiendas'&&!createStorePath&&!adminPath)return respond(null,404);
   if(!cfg)return message('El inicio de sesión con Google todavía no está activado.',503);
   const t=fromCookie(req,sessionCookie);
   const tokenHash=t ? await hash(t) : undefined;
   const stores=tokenHash ? await sessions.listBySession(tokenHash,now) : null;
   if(!stores) {
-    if(orderCheck||((createStorePath||adminPath||orderPage||operatingPath)&&req.method!=='GET'))return respond(null,401);
-    if(asset||catalog?.[4]==='foto'||points?.[3]==='qr'||points?.[3]==='qr-png') return respond(null,401);
+    if(orderCheck||((createStorePath||adminPath||orderPage||operatingPath||extras)&&req.method!=='GET'))return respond(null,401);
+    if(asset||extras?.[3]||catalog?.[4]==='foto'||points?.[3]==='qr'||points?.[3]==='qr-png') return respond(null,401);
     if((catalog||points)&&req.method!=='GET') return message('Tu sesión de tienda ha caducado. Vuelve a entrar para guardar el producto.',401);
     return redirect('/auth/google',t?[cook(sessionCookie,'',0)]:[]);
   }
@@ -291,7 +293,7 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
     }
     return redirect('/tiendas/'+encodeURIComponent(candidate.slug));
   }
-  const selected=stores.find(store=>store.slug===(asset?'noctiva':catalog?.[1]??orderPage?.[1]??orderCheck?.[1]??points?.[1]??operatingPath?.[1]??storeSlug));
+  const selected=stores.find(store=>store.slug===(asset?'noctiva':catalog?.[1]??orderPage?.[1]??orderCheck?.[1]??points?.[1]??operatingPath?.[1]??extras?.[1]??storeSlug));
   if(!selected||!tokenHash)return respond(null,404);
   if(orderCheck) {
     if(req.method!=='GET')return respond(null,405,{Allow:'GET'});
@@ -323,6 +325,11 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
     }
     const page=await merchantOrderPage(req,db,scope,selected.name,orderPage[2]);
     return page?respond(page,200,{'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin'}):respond(null,404);
+  }
+  if(extras){
+    if(selected.accessRole!=='owner')return respond(null,403);
+    return merchantExtras(req,db,{slug:selected.slug,tokenHash,now},extras,respond,body=>
+      merchantPage(selected.name,'Extras',body,{nav:{slug:selected.slug,active:'extras',canManage:true}}));
   }
   if(points)return merchantPoints(req,db,selected,tokenHash,now,points,respond);
   if(catalog) return productRoute(req,db,selected,tokenHash,now,catalog,respond);
@@ -360,7 +367,7 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
       dashboard:true,nav:{slug:selected.slug,active:settings?'settings':'products',canManage,count},
     }),parsed?.error?422:200,{'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin'});
   }
-  if(asset==='css')return respond(customerCss+merchantCss,200,{'Content-Type':'text/css; charset=utf-8'});
+  if(asset==='css')return respond(customerCss+merchantCss+merchantExtrasCss,200,{'Content-Type':'text/css; charset=utf-8'});
   if(asset==='js')return respond(showcaseScript,200,{'Content-Type':'application/javascript; charset=utf-8'});
   return respond(Uint8Array.from(atob(asset==='day'?dayImage:nightImage),c=>c.charCodeAt(0)),200,{'Content-Type':'image/webp'});
 }

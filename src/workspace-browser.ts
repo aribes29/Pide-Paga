@@ -9,8 +9,8 @@ const load = 'pide-paga:workspace-load';
 // Only recognize application views and actions within this store. OAuth and
 // sign-out, print, downloads and links out of the store keep normal navigation.
 const id = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-const merchantRead = new RegExp('^/(?:productos/(?:nuevo|papelera|'+id+'(?:/(?:editar|eliminar))?)|pedidos(?:/'+id+'(?:/eliminar)?)?|puntos(?:/'+id+'/eliminar)?)$');
-const merchantWrite = new RegExp('^/(?:ajustes|productos/'+id+'/(?:stock|quitar-stock|poner-a-la-venta|retirar-de-la-venta|ajustar-existencias|borrar|recuperar|eliminar)|pedidos/'+id+'/(?:borrar|recuperar|eliminar)|puntos(?:/'+id+'/(?:borrar|recuperar|eliminar))?)$');
+const merchantRead = new RegExp('^/(?:productos/(?:nuevo|papelera|'+id+'(?:/(?:editar|eliminar))?)|pedidos(?:/'+id+'(?:/eliminar)?)?|extras(?:/(?:nuevo|_[a-z0-9_-]{1,31}))?|puntos(?:/'+id+'/eliminar)?)$');
+const merchantWrite = new RegExp('^/(?:ajustes|extras/(?:nuevo|_[a-z0-9_-]{1,31})|productos/'+id+'/(?:stock|quitar-stock|poner-a-la-venta|retirar-de-la-venta|ajustar-existencias|borrar|recuperar|eliminar)|pedidos/'+id+'/(?:borrar|recuperar|eliminar)|puntos(?:/'+id+'/(?:borrar|recuperar|eliminar))?)$');
 const customerRead = new RegExp('^/productos/'+id+'$');
 const customerWrite = new RegExp('^/(?:realizar-pedido|productos/'+id+'/(?:anadir|quitar))$');
 const formError = 'No se pudo confirmar la acción. Comprueba el estado antes de volver a intentarlo.';
@@ -77,7 +77,7 @@ function renderView(doc: Document, next: HTMLElement, previous: HTMLElement | nu
 }
 
 async function changeView(url: URL, options: {
-  method?: 'POST'; data?: URLSearchParams; form?: HTMLFormElement; history?: 'push' | 'pop'
+  method?: 'POST'; data?: URLSearchParams | FormData; form?: HTMLFormElement; history?: 'push' | 'pop'
 } = {}) {
   if (!main || busy) return false;
   const posting = options.method === 'POST';
@@ -160,7 +160,7 @@ if (main && scope && typeof fetch === 'function' && typeof DOMParser === 'functi
   document.addEventListener('submit', event => {
     const form = event.target;
     if (event.defaultPrevented || !(form instanceof HTMLFormElement) || form.method !== 'post' ||
-      form.enctype !== 'application/x-www-form-urlencoded' || form.hasAttribute('data-point-async') ||
+      (form.enctype !== 'application/x-www-form-urlencoded' && !form.hasAttribute('data-extra-form')) || form.hasAttribute('data-point-async') ||
       form.hasAttribute('data-quick-add')) return;
     const submitter = event.submitter;
     const action = submitter?.getAttribute('formaction') ?? form.action;
@@ -168,9 +168,10 @@ if (main && scope && typeof fetch === 'function' && typeof DOMParser === 'functi
     if (!allowed(url,true)) return;
     event.preventDefault();
     if (busy) return;
+    const values = new FormData(form,submitter);
     const data = new URLSearchParams();
-    new FormData(form,submitter).forEach((value,key)=>{if(typeof value==='string')data.append(key,value);});
-    void changeView(url,{method:'POST',data,form});
+    values.forEach((value,key)=>{if(typeof value==='string')data.append(key,value);});
+    void changeView(url,{method:'POST',data:form.hasAttribute('data-extra-form')?values:data,form});
   });
   document.addEventListener(load,event=>{
     if (!(event instanceof CustomEvent) || !(event.detail?.url instanceof URL) || !allowed(event.detail.url)) return;
@@ -184,3 +185,21 @@ if (main && scope && typeof fetch === 'function' && typeof DOMParser === 'functi
     else location.assign(url);
   });
 }
+
+document.addEventListener('change',async event=>{
+  const input=event.target;
+  if(!(input instanceof HTMLInputElement)||input.name!=='photo'||!input.form?.hasAttribute('data-extra-form'))return;
+  const file=input.files?.[0],preview=input.form.querySelector('[data-extra-preview]');
+  if(!file||!preview||file.size>1_500_000||!['image/jpeg','image/webp','image/png'].includes(file.type))return;
+  const bitmap=await createImageBitmap(file).catch(()=>null);
+  if(!bitmap)return;
+  try {
+    if(!preview.isConnected||input.files?.[0]!==file)return;
+    const canvas=document.createElement('canvas');
+    canvas.className='extra-photo';canvas.width=88;canvas.height=88;
+    canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Vista previa de la foto');
+    const side=Math.min(bitmap.width,bitmap.height);
+    canvas.getContext('2d')?.drawImage(bitmap,(bitmap.width-side)/2,(bitmap.height-side)/2,side,side,0,0,88,88);
+    preview.replaceChildren(canvas);
+  } finally {bitmap.close();}
+});

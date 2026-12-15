@@ -17,7 +17,7 @@ function decimal(raw:string, places:number):number | undefined {
 
 export const parseProductPrice=(raw:string):number|undefined=>decimal(raw.trim(),2);
 
-function imageType(b:Uint8Array):PhotoType | undefined {
+export function imageType(b:Uint8Array):PhotoType | undefined {
   const matches=(bytes:readonly number[], offset=0)=>bytes.every((v,i)=>v===b[offset+i]);
   if (b.length>12 && matches([255,216,255]) && matches([255,217],b.length-2)) return 'image/jpeg';
   if (b.length>=45 && matches([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82])

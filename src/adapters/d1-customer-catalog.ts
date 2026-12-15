@@ -4,10 +4,10 @@ import { brasaSlug } from '../brasa.js';
 export type CustomerStore = {slug:string; name:string};
 export type CustomerProduct = {id:string;name:string;description:string;price_cents:number;sale_units:number;has_photo:number;has_extras:number};
 export type CustomerDetail = CustomerProduct & {ingredients:string|null;quantity_milli:number|null;unit:string|null};
-export type CustomerExtra = {id:string;name:string;price_cents:number};
+export type CustomerExtra = {id:string;name:string;label:string;price_cents:number;has_photo:number};
 type CartItem = {id:string;name:string|null;price_cents:number;sale_units:number;units:number;variant:string;extras_label:string;available:boolean};
 const available='deleted_at IS NULL AND catalog_visible=1';
-const extraId=/^[a-z0-9][a-z0-9_-]{0,31}$/;
+const extraId=/^[a-z0-9_][a-z0-9_-]{0,31}$/;
 function variantKey(extras:readonly string[]) {
   if(extras.length>8 || extras.some(id=>!extraId.test(id)) || new Set(extras).size!==extras.length)return null;
   return JSON.stringify([...extras].sort());
@@ -31,14 +31,14 @@ export const customerCatalog=(db:Database)=>({
   },
   async list(slug:string,page:number,category:string|null) {
     const {results}=await db.prepare(`SELECT id,name,description,price_cents,sale_units,(photo_type IS NOT NULL) AS has_photo,
-        EXISTS(SELECT 1 FROM store_product_extras e WHERE e.product_id=store_products.id) AS has_extras
+        EXISTS(SELECT 1 FROM store_available_product_extras e WHERE e.store_slug=store_products.store_slug AND e.product_id=store_products.id) AS has_extras
       FROM store_products WHERE store_slug=? AND ${available} AND (? IS NULL OR catalog_category=?) ORDER BY created_at DESC,id DESC LIMIT 25 OFFSET ?`)
       .bind(slug,category,category,(page-1)*24).all<CustomerProduct>();
     return {products:results.slice(0,24),next:results.length>24};
   },
   detail(slug:string,id:string) {
     return db.prepare(`SELECT id,name,description,ingredients,quantity_milli,unit,price_cents,sale_units,(photo_type IS NOT NULL) AS has_photo,
-      EXISTS(SELECT 1 FROM store_product_extras e WHERE e.product_id=store_products.id) AS has_extras
+      EXISTS(SELECT 1 FROM store_available_product_extras e WHERE e.store_slug=store_products.store_slug AND e.product_id=store_products.id) AS has_extras
       FROM store_products WHERE store_slug=? AND id=? AND ${available}`).bind(slug,id).first<CustomerDetail>();
   },
   photo(slug:string,id:string) {
@@ -47,9 +47,9 @@ export const customerCatalog=(db:Database)=>({
       .first<{photo:Uint8Array|number[]|ArrayBuffer;photo_type:'image/png'|'image/jpeg'|'image/webp'}>();
   },
   async extras(slug:string,id:string) {
-    const {results}=await db.prepare(`SELECT e.id,e.name,e.price_cents FROM store_product_extras e
-      JOIN store_products p ON p.id=e.product_id WHERE p.store_slug=? AND p.id=?
-      AND p.deleted_at IS NULL AND p.catalog_visible=1 ORDER BY e.id`).bind(slug,id).all<CustomerExtra>();
+    const {results}=await db.prepare(`SELECT e.id,e.name,e.label,e.price_cents,e.has_photo FROM store_available_product_extras e
+      JOIN store_products p ON p.id=e.product_id WHERE p.store_slug=? AND p.id=? AND e.store_slug=p.store_slug
+      AND p.deleted_at IS NULL AND p.catalog_visible=1 ORDER BY e.label COLLATE NOCASE,e.id`).bind(slug,id).all<CustomerExtra>();
     return results;
   },
   async cart(session:string,slug:string):Promise<CartItem[]> {
@@ -73,7 +73,7 @@ export const customerCatalog=(db:Database)=>({
       WHERE p.store_slug=?4 AND p.id=?5 AND p.deleted_at IS NULL AND p.catalog_visible=1
       AND min(p.sale_units,p.stock_units)>=?2+coalesce((SELECT sum(c.units) FROM customer_cart_items c
         WHERE c.session_hash=?1 AND c.store_slug=?4 AND c.product_id=?5),0)
-      AND json_array_length(?3)=(SELECT count(*) FROM json_each(?3) j JOIN store_product_extras e ON e.product_id=p.id AND e.id=j.value)
+      AND json_array_length(?3)=(SELECT count(*) FROM json_each(?3) j JOIN store_available_product_extras e ON e.store_slug=p.store_slug AND e.product_id=p.id AND e.id=j.value)
       AND EXISTS (SELECT 1 FROM customer_sessions WHERE token_hash=?1 AND idle>?6 AND absolute>?6)
       AND (EXISTS (SELECT 1 FROM customer_cart_items WHERE session_hash=?1 AND store_slug=?4 AND product_id=?5 AND variant=?3) OR
            (SELECT count(*) FROM customer_cart_items WHERE session_hash=?1 AND store_slug=?4)<50)
