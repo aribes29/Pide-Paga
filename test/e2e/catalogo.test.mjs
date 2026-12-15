@@ -661,19 +661,28 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       assert.equal(await page.locator('.client-hero').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 243, 228)');
     };
     await checkCustomerDay();
-    for(const width of [320,390]){
+    for(const width of [320,390,1366]){
       await page.setViewportSize({width,height:844});
       await checkCustomerDay();
-      const controls=await page.locator('.client-store-utility').evaluate(footer=>{
+      const controls=await page.locator('.client-dock').evaluate(footer=>{
         const back=footer.querySelector('.back-link').getBoundingClientRect();
+        const count=footer.querySelector('[data-cart-count]').getBoundingClientRect();
         const signOut=footer.querySelector('button').getBoundingClientRect();
-        return {centerDelta:Math.abs(back.top+back.height/2-signOut.top-signOut.height/2),
-          gap:signOut.left-back.right,right:signOut.right,label:footer.querySelector('button').textContent};
+        const order=footer.querySelector('[data-open-cart]').getBoundingClientRect();
+        const price=footer.querySelector('[data-cart-total]').getBoundingClientRect();
+        const icon=footer.querySelector('[data-open-cart] svg').getBoundingClientRect();
+        const cy=rect=>(rect.top+rect.bottom)/2;
+        return {centerDelta:Math.max(...[back,count,signOut].map(rect=>Math.abs(cy(rect)-cy(order)))),
+          orderCenter:(order.left+order.right)/2,leftGap:count.left-back.right,countGap:order.left-count.right,
+          rightGap:signOut.left-order.right,right:signOut.right,iconGap:icon.left-price.right,iconWidth:icon.width,
+          label:footer.querySelector('button').textContent};
       });
       assert.equal(controls.label,'Cerrar sesión');
-      assert.ok(controls.centerDelta<1&&controls.gap>=0&&controls.right<=width,JSON.stringify(controls));
+      assert.ok(controls.centerDelta<1&&controls.leftGap>=0&&controls.countGap>=0&&controls.rightGap>=0&&controls.right<=width,JSON.stringify(controls));
+      assert.ok(Math.abs(controls.orderCenter-width/2)<10&&controls.iconGap>=0&&controls.iconWidth>=21,JSON.stringify(controls));
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     }
+    await page.setViewportSize({width:390,height:844});
     assert.equal(await page.getByText('Segundo producto de prueba',{exact:true}).count(),0);
     assert.equal(await page.getByRole('heading',{name:'Inventario',exact:true}).count(),0);
     await page.getByRole('link',{name:/Fermentado de prueba/}).click();

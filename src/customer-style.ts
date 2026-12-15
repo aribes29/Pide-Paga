@@ -77,15 +77,28 @@ body.commerce-ui.noctiva-ui.light{color-scheme:only light}
 .commerce-ui .client-order-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .commerce-ui .client-utility{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-top:20px;align-items:center}
 .commerce-ui .client-utility button{background:var(--surface);color:var(--accent);border:1px solid var(--line)}
-.commerce-ui .client-store-utility{display:grid;grid-template-columns:minmax(0,1fr) auto}
-.commerce-ui .client-store-utility > :is(.product-back,.compact-form){display:flex}
-.commerce-ui .client-store-utility .compact-form{margin:0;padding:0;border:0;background:transparent}
-.commerce-ui .client-store-utility :is(.back-link,button){padding-inline:clamp(.42rem,2.1vw,.8rem);font:700 .88rem/1.25 system-ui,sans-serif}
-.commerce-ui .client-store-utility .back-link{gap:clamp(.3rem,1.4vw,.55rem)}
 .commerce-ui .client-dock{position:fixed;inset:auto 0 0;z-index:3;background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -4px 22px #0002}
-.commerce-ui .client-dock-inner{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px var(--gap) calc(8px + env(safe-area-inset-bottom))}
-.commerce-ui .client-dock small{margin:0;font-size:.72rem}
-.commerce-ui .client-order-link{display:inline-flex;align-items:center;gap:clamp(6px,2vw,15px);min-height:48px;padding:8px clamp(8px,2vw,16px);border-radius:13px;font-weight:800;background:var(--accent);color:var(--action-text);text-decoration:none;white-space:nowrap}
+.commerce-ui .client-dock-inner{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:clamp(4px,1vw,12px);padding:8px var(--gap) calc(8px + env(safe-area-inset-bottom))}
+.commerce-ui .client-dock-left{display:flex;align-items:center;justify-content:space-between;gap:clamp(4px,1vw,12px);min-width:0}
+.commerce-ui .client-dock .product-back,.commerce-ui .client-dock .compact-form{margin:0;padding:0;border:0;background:transparent;min-width:0}
+.commerce-ui .client-dock .compact-form{justify-self:end}
+.commerce-ui .client-dock :is(.back-link,button){min-height:44px;padding:.4rem clamp(.35rem,1vw,.8rem);font:700 .88rem/1.2 system-ui,sans-serif}
+.commerce-ui .client-dock button{margin:0;max-width:100%;background:var(--soft);color:var(--accent);border:1px solid var(--line);overflow-wrap:anywhere}
+.commerce-ui .client-dock [data-cart-count]{text-align:end;font-size:.85rem;line-height:1.15}
+.commerce-ui .client-order-link{display:inline-flex;align-items:center;gap:clamp(4px,1vw,14px);min-height:48px;padding:8px clamp(6px,1.35vw,16px);border-radius:13px;font-weight:800;background:var(--accent);color:var(--action-text);text-decoration:none;white-space:nowrap}
+.commerce-ui .client-order-link .client-cart-icon{width:24px;height:24px}
+@media(max-width:620px){
+  .commerce-ui .client-dock-inner{padding-inline:clamp(4px,1.5vw,10px)}
+  .commerce-ui .client-dock .back-link{position:relative;min-width:44px;justify-content:center}
+  .commerce-ui .client-dock .back-link span{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .commerce-ui .client-dock [data-cart-count]{font-size:.72rem}
+  .commerce-ui .client-order-link,.commerce-ui .client-dock button{font-size:.78rem}
+  .commerce-ui .client-order-link .client-cart-icon{width:21px;height:21px}
+}
+@media(max-width:420px){
+  .commerce-ui .client-order-link{display:grid;grid-template-columns:max-content auto;gap:0 .4rem;justify-content:center;justify-items:center;padding:.3rem .6rem}
+  .commerce-ui .client-order-link>span{grid-column:1/-1}
+}
 .commerce-ui .client-detail h1{font-size:clamp(1.7rem,5vw,2.9rem);overflow-wrap:anywhere}
 .commerce-ui .client-facts{min-width:0}
 .commerce-ui .client-detail form{background:var(--soft);border-color:var(--line);padding:clamp(12px,3vw,18px)}
