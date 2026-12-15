@@ -970,7 +970,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
 
     await t.test('confirma y retira definitivamente un pedido de la gestión, sin cancelarlo',async()=>{
       await board.goto(localOrigin+'/tiendas/noctiva/pedidos');
-      await board.locator('.merchant-nav').evaluate(nav=>nav.setAttribute('data-e2e-same-document','true'));
+      await board.locator('.client-top').evaluate(nav=>nav.setAttribute('data-e2e-same-document','true'));
       const move=board.getByRole('button',{name:'Enviar pedido '+ref+' a la papelera',exact:true});
       await move.click();
       await move.waitFor({state:'detached'});
@@ -989,7 +989,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       await confirmation.getByRole('button',{name:'Eliminar definitivamente',exact:true}).click();
       await cross.waitFor({state:'detached'});
       assert.equal(await recover.count(),0);
-      assert.equal(await board.locator('.merchant-nav').getAttribute('data-e2e-same-document'),'true');
+      assert.equal(await board.locator('.client-top').getAttribute('data-e2e-same-document'),'true');
       assert.deepEqual(raw.prepare("SELECT stock_units,sale_units FROM store_products WHERE store_slug='noctiva' ORDER BY id").all(),before);
     });
 
