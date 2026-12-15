@@ -21,14 +21,14 @@ export const d1Products=(db:Database)=>({
       .first<{id:string}>();
     return row!==null;
   },
-  async update(scope:Scope,id:string,p:NewProduct,replacePhoto:boolean,levels?:StockLevels,previous?:StockLevels) {
+  async update(scope:Scope,id:string,p:NewProduct,levels?:StockLevels,previous?:StockLevels) {
     return await db.prepare(`UPDATE store_products SET name=?,description=?,ingredients=?,quantity_milli=?,unit=?,price_cents=?,
-      photo=CASE WHEN ?=1 THEN ? ELSE photo END,photo_type=CASE WHEN ?=1 THEN ? ELSE photo_type END,
+      photo=COALESCE(?,photo),photo_type=COALESCE(?,photo_type),
       stock_units=COALESCE(?,stock_units),sale_units=COALESCE(?,sale_units)
       WHERE store_slug=? AND id=? AND deleted_at IS NULL
       AND stock_units=COALESCE(?,stock_units) AND sale_units=COALESCE(?,sale_units)
       AND ${membership(true)} RETURNING id`)
-      .bind(p.name,p.description,p.ingredients,p.quantityMilli,p.unit,p.priceCents,Number(replacePhoto),p.photo,Number(replacePhoto),p.photoType,levels?.stock??null,levels?.sale??null,scope.slug,id,previous?.stock??null,previous?.sale??null,...auth(scope))
+      .bind(p.name,p.description,p.ingredients,p.quantityMilli,p.unit,p.priceCents,p.photo,p.photoType,levels?.stock??null,levels?.sale??null,scope.slug,id,previous?.stock??null,previous?.sale??null,...auth(scope))
       .first<{id:string}>() !== null;
   },
   async setCatalogValues(scope:Scope,id:string,levels:StockLevels,previous:StockLevels,priceCents:number,previousPriceCents:number) {
