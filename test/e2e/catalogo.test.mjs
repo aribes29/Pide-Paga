@@ -897,6 +897,22 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.equal(await preview.getByRole('dialog').count(),0);
     assert.equal(await preview.locator('[data-open-cart]').evaluate(el=>el===document.activeElement),true);
     if(capture)await preview.screenshot({path:join(capture,'noctiva-carta-productos-demo.png')});
+    await t.test('mantiene pequeñas las fotos de la carta en escritorio sin cambiar el móvil',async()=>{
+      const photos=preview.locator('.catalog-grid img');
+      const metrics=()=>photos.evaluateAll(imgs=>imgs.map(img=>{
+        const {width,height}=img.getBoundingClientRect();
+        return {width,height,ratio:getComputedStyle(img).aspectRatio};
+      }));
+      const mobile=await metrics();
+      assert.ok(mobile.length>=3&&mobile.every(p=>p.ratio==='4 / 3'));
+      for(const width of [1024,1366,1920]){
+        await preview.setViewportSize({width,height:768});
+        const desktop=await metrics();
+        assert.ok(desktop.length===mobile.length&&desktop.every(p=>p.width<=216&&p.height<=144&&p.ratio==='3 / 2'),`miniaturas acotadas a ${width}px`);
+      }
+      await preview.setViewportSize({width:390,height:844});
+      assert.deepEqual(await metrics(),mobile);
+    });
     await preview.getByRole('link',{name:'Packs',exact:true}).click();
     await preview.locator('.client-categories a[aria-current=true]').filter({hasText:'Packs'}).waitFor();
     assert.equal(await preview.getByRole('link',{name:'Packs',exact:true}).getAttribute('aria-current'),'true');
@@ -1308,7 +1324,10 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       await board.goto(localOrigin+'/tiendas/noctiva');
       await board.locator('header.commerce-masthead').evaluate(el=>el.dataset.extrasSameDocument='1');
       await board.getByRole('link',{name:'Extras',exact:true}).click();
-      await board.getByRole('link',{name:'+ Nuevo extra',exact:true}).click();
+      const addExtra=board.getByRole('link',{name:'+ Nuevo extra',exact:true});
+      await addExtra.waitFor();
+      assert.equal(await board.locator('main > h2').getAttribute('class'),'merchant-title sr-only');
+      await addExtra.click();
       const f=board.locator('[data-extra-form]');
       await f.getByLabel('Nombre',{exact:true}).fill('Coco rallado');
       await f.getByLabel('Nombre corto').fill('Coco');
@@ -1326,7 +1345,27 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       await preview.goto(localOrigin+'/comprar/noctiva/productos/'+id);
       const extras=preview.locator('details.client-extra-picker');
       assert.equal(await extras.getAttribute('open'),null);
-      await extras.locator('summary').click();
+      const trigger=extras.locator('summary'),strip=extras.locator('.client-extra-grid');
+      assert.equal(await trigger.innerText(),'Extras');
+      await trigger.click();
+      for(const width of [390,1366]){
+        await preview.setViewportSize({width,height:844});
+        const [button,row]=await Promise.all([trigger.boundingBox(),strip.boundingBox()]);
+        assert.ok(button&&row&&row.x>=button.x+button.width-1);
+        assert.ok(Math.abs((row.y+row.height/2)-(button.y+button.height/2))<4);
+        const metrics=await strip.evaluate(row=>{
+          const [first,second]=row.querySelectorAll('label');
+          const spacing=second.getBoundingClientRect().left-first.getBoundingClientRect().right;
+          row.scrollLeft=row.scrollWidth;
+          const moved=row.scrollLeft;
+          row.scrollLeft=0;
+          return {spacing,moved,reduced:getComputedStyle(row).animationName==='none'};
+        });
+        assert.ok(metrics.spacing>=0&&metrics.spacing<=4);
+        if(width===390)assert.ok(metrics.moved>0,'en móvil permite deslizar la tira');
+        assert.equal(metrics.reduced,true);
+      }
+      await preview.setViewportSize({width:390,height:844});
       const tile=extras.locator('label').filter({hasText:'Coco'});
       await tile.locator('.client-extra-tile-content').click();
       assert.equal(await tile.getByRole('checkbox').isChecked(),true);

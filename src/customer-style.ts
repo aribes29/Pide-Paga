@@ -97,6 +97,12 @@ body.commerce-ui.noctiva-ui.light{color-scheme:only light}
 .commerce-ui .client-skip:focus{position:absolute;top:3px;left:3px;z-index:5;background:var(--surface);padding:10px}
 @media(min-width:810px){.commerce-ui .client-layout:has(.client-categories){grid-template-columns:174px minmax(0,1fr)}.commerce-ui .client-categories{flex-direction:column;position:sticky;top:16px}.commerce-ui .catalog-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:450px){.commerce-ui .catalog-caption{grid-template-columns:1fr}.commerce-ui .client-description{grid-column:auto}.commerce-ui .client-tag{font-size:.57rem}}
+/* Desktop catalogue: short, bounded thumbnails, even with one product. */
+@media(min-width:810px){
+  .customer-ui .catalog-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,12rem),1fr));justify-items:start}
+  .customer-ui .catalog-grid>li{width:100%;max-width:13.5rem;min-width:0}
+  .customer-ui .catalog-grid img,.customer-ui .catalog-no-photo{aspect-ratio:3/2;max-height:144px}
+}
 @media(prefers-reduced-motion:reduce){.commerce-ui .catalog-grid a,.commerce-ui .client-hero-art .hero{transition:none}}
 
 .commerce-ui .catalog-grid>li{flex-direction:column;border:1px solid var(--line);border-radius:18px;background:var(--surface);box-shadow:var(--shadow);overflow:hidden}
@@ -121,11 +127,17 @@ body.commerce-ui:has(.client-cart:modal){overflow:hidden}
 .commerce-ui [data-cart-message]:not(.platform-toast){position:fixed;z-index:4;bottom:calc(72px + env(safe-area-inset-bottom));right:var(--gap);margin:0;background:var(--surface);color:var(--ink);box-shadow:var(--shadow);border:1px solid var(--line);border-radius:12px;padding:8px 12px;max-width:min(26rem,calc(100% - 28px))}
 .commerce-ui .client-detail fieldset{margin:.8rem 0;border:1px solid var(--line);border-radius:12px;padding:8px}
 .commerce-ui .client-detail legend{font-weight:750}
-.client-extra-picker{padding:.35rem .55rem;border:1px solid var(--line,#ddd);border-radius:11px}
-.client-extra-picker summary{cursor:pointer;min-height:36px;padding:.45rem 0;font-weight:720}
-.client-extra-picker summary small{font-weight:500;opacity:.85}
-.client-extra-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(60px,1fr));gap:4px;padding-block:.15rem .35rem}
-.commerce-ui .client-extra-tile{position:relative;margin:0;cursor:pointer;text-align:center}
+.client-extra-picker{--extras-trigger-width:4.7rem;position:relative;min-width:0;padding:.3rem .5rem;border:1px solid var(--line,#ddd);border-radius:11px}
+.client-extra-picker summary{display:flex;align-items:center;gap:.45rem;width:var(--extras-trigger-width);min-height:44px;padding:.2rem .2rem .2rem 0;list-style:none;cursor:pointer;font-weight:720}
+.client-extra-picker summary::-webkit-details-marker{display:none}
+.client-extra-picker summary::after{content:"";width:.43rem;height:.43rem;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);transition:transform 180ms ease}
+.client-extra-picker[open] summary{position:absolute;inset-inline-start:.5rem;inset-block-start:50%;transform:translateY(-50%)}
+.client-extra-picker[open] summary::after{transform:rotate(225deg)}
+.client-extra-grid{display:flex;align-items:flex-start;gap:2px;margin-inline-start:var(--extras-trigger-width);padding:3px;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin}
+.client-extra-picker[open] .client-extra-grid{animation:client-extras-reveal 220ms ease-out both}
+@keyframes client-extras-reveal{from{clip-path:inset(0 100% 0 0);transform:translateX(-6px);opacity:0}to{clip-path:inset(0 0 0 0);transform:translateX(0);opacity:1}}
+@media(prefers-reduced-motion:reduce){.client-extra-picker[open] .client-extra-grid{animation:none}.client-extra-picker summary::after{transition:none}}
+.commerce-ui .client-extra-tile{position:relative;flex:0 0 62px;margin:0;cursor:pointer;text-align:center}
 .commerce-ui .client-extra-tile input{position:absolute;width:1px;height:1px;min-height:0;opacity:0}
 .client-extra-tile-content{display:grid;justify-items:center;gap:2px;min-width:0;padding:4px 2px;border:1px solid transparent;border-radius:10px;font-size:.81rem;overflow-wrap:anywhere}
 .client-extra-tile-content small{font-size:.72rem}

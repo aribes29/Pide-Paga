@@ -336,10 +336,12 @@ test('extras de tienda con foto: válidos en productos futuros, aislados por tie
       ('${d}','otra','Otro producto','Descripción',450,1,8,5)`);
     const merchant={Cookie:cookie(await login(request,'owner','/auth/google'))},cust={Cookie:cookie(await login(request,'cliente'))};
     const manage='/tiendas/noctiva/extras',catalog='/comprar/noctiva';
-    assert.match(await (await request(manage,{headers:merchant})).text(),/Semillas de calabaza/);
+    const manager=await (await request(manage,{headers:merchant})).text();
+    assert.match(manager,/Semillas de calabaza/);
+    assert.match(manager,/<h2 class="merchant-title sr-only">Extras<\/h2>/);
     const p=(prefix,id)=>prefix+'/productos/'+id;
     const picture='/extras/_lino/foto';
-    for(const id of [a,b])assert.match(await (await request(p(catalog,id),{headers:cust})).text(),/<details class="client-extra-picker">.*Extras.*_lino/s);
+    for(const id of [a,b])assert.match(await (await request(p(catalog,id),{headers:cust})).text(),/<details class="client-extra-picker"><summary>Extras<\/summary>.*_lino/s);
     assert.doesNotMatch(await (await request(p('/comprar/otra',d),{headers:cust})).text(),/client-extra-picker/);
     assert.equal((await request('/comprar/otra'+picture,{headers:cust})).status,404);
     assert.equal((await request(catalog+picture)).status,401);

@@ -124,8 +124,8 @@ function detail(store:CustomerStore,item:CustomerDetail,extras:readonly Extra[],
     ${line('Unidades a la venta',String(item.sale_units))}</dl>
     ${item.sale_units===0?`<p class="notice muted">${error?escape(error):'Agotado por ahora.'}</p>`:`<form action="${escape(withPoint(url+'/anadir',point))}" method="post" data-detail-form data-unit-cents="${item.price_cents}">
     ${legacy.length?`<fieldset><legend>Personaliza tu producto · extras opcionales</legend>${legacy.map(e=>`<label class="client-extra">${check(e)}<span>${escape(e.name)}</span><strong>+${money(e.price_cents)}</strong></label>`).join('')}</fieldset>`:''}
-    ${local.length?`<details class="client-extra-picker"${local.some(e=>selected.includes(e.id))?' open':''}><summary>Extras <small>Opcionales</small></summary>
-    <div role="group" aria-label="Extras opcionales" class="client-extra-grid">${local.map(e=>`<label class="client-extra-tile" title="${escape(e.name)}">${check(e)}
+    ${local.length?`<details class="client-extra-picker"${local.some(e=>selected.includes(e.id))?' open':''}><summary>Extras</summary>
+    <div role="group" aria-label="Extras opcionales, lista horizontal" class="client-extra-grid" tabindex="0">${local.map(e=>`<label class="client-extra-tile" title="${escape(e.name)}">${check(e)}
       <span class="client-extra-tile-content">${e.has_photo?extraPhoto(base+'/extras/'+encodeURIComponent(e.id)+'/foto',e.name):extraPlaceholder}
       <span>${escape(e.label)}</span><small>${e.price_cents===0?'Sin coste':'+'+money(e.price_cents)}</small></span></label>`).join('')}</div>
     ${extras.length>8?'<small>Elige hasta 8 extras por unidad.</small>':''}</details>`:''}
