@@ -681,7 +681,8 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.equal(await page.getByRole('button',{name:'Modo oscuro'}).getAttribute('aria-pressed'),'true');
     const customerViewport=page.viewportSize();
     const detailPhoto=page.locator('.client-detail .product-photo');
-    const detailFacts=page.locator('.client-detail .client-facts');
+    const detailFacts=page.locator('.client-detail .client-product-text');
+    assert.equal(await page.getByText('Unidades a la venta',{exact:true}).count(),0);
     await detailPhoto.evaluate(img=>img.decode());
     const mobilePhoto=await detailPhoto.boundingBox(),mobileFacts=await detailFacts.boundingBox();
     assert.ok(mobilePhoto && mobileFacts && mobileFacts.y>=mobilePhoto.y+mobilePhoto.height-1);
@@ -694,6 +695,12 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     const desktopAction=await page.getByRole('button',{name:'Añadir al carrito'}).boundingBox();
     assert.ok(desktopPhoto && desktopFacts && desktopFacts.x>=desktopPhoto.x+desktopPhoto.width && desktopPhoto.height<=246);
     assert.ok(desktopCover && desktopCover.height<=110);
+    const [chooser,measures]=await Promise.all([
+      page.locator('[data-detail-form]').boundingBox(),page.locator('.client-product-measures').boundingBox(),
+    ]);
+    assert.ok(chooser&&measures&&chooser.x>=desktopPhoto.x+desktopPhoto.width&&Math.abs(chooser.y-desktopPhoto.y)<2);
+    assert.ok(measures.y>=desktopPhoto.y+desktopPhoto.height&&Math.abs(measures.x-desktopPhoto.x)<10);
+    assert.ok(desktopFacts.y>=chooser.y+chooser.height&&desktopFacts.y+desktopFacts.height<=768);
     assert.ok(desktopAction && desktopAction.y+desktopAction.height<=768,'La compra debe quedar visible sin desplazar la ficha de prueba');
     if(capture)await page.screenshot({path:join(capture,'noctiva-cliente-ficha-escritorio.png')});
     await page.setViewportSize(customerViewport);
@@ -726,6 +733,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.ok(labelBox && amountBox && amountBox.x>labelBox.x+labelBox.width);
     const perform=cart.getByRole('button',{name:'Realizar pedido'});
     assert.equal(await perform.isEnabled(),true);
+    assert.equal(await perform.locator('svg.client-cart-icon').count(),1);
     if(capture) await page.screenshot({path:join(capture,'noctiva-cliente-carrito.png'),fullPage:true});
     await page.locator('.client-top').evaluate(el=>el.setAttribute('data-e2e-same-document','true'));
     const removeCartLine=cart.getByRole('button',{name:'Quitar Fermentado de prueba del carrito'});
@@ -1485,6 +1493,16 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
         assert.equal(await preview.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       }
       await preview.setViewportSize({width:390,height:844});
+      const grow=extras.getByRole('button',{name:'Aumentar cantidad'});
+      const shrink=extras.getByRole('button',{name:'Reducir cantidad'});
+      const [up,down]=await Promise.all([grow.boundingBox(),shrink.boundingBox()]);
+      assert.ok(up&&down&&up.x===down.x&&up.y+up.height<=down.y);
+      await grow.click();
+      assert.equal(await quantity.inputValue(),'2');
+      await shrink.click();
+      await shrink.click();
+      assert.equal(await quantity.inputValue(),'1');
+      assert.equal(await add.locator('svg.client-cart-icon').count(),1);
       const chia=extras.locator('label').filter({hasText:'Chía'}).locator('img');
       assert.match(await chia.getAttribute('src'),/\?v=2$/);
       const tile=extras.locator('label').filter({hasText:'Coco'});

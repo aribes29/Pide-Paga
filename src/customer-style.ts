@@ -127,14 +127,16 @@ body.commerce-ui:has(.client-cart:modal){overflow:hidden}
 .commerce-ui [data-cart-message]:not(.platform-toast){position:fixed;z-index:4;bottom:calc(72px + env(safe-area-inset-bottom));right:var(--gap);margin:0;background:var(--surface);color:var(--ink);box-shadow:var(--shadow);border:1px solid var(--line);border-radius:12px;padding:8px 12px;max-width:min(26rem,calc(100% - 28px))}
 .commerce-ui .client-detail fieldset{margin:.8rem 0;border:1px solid var(--line);border-radius:12px;padding:8px}
 .commerce-ui .client-detail legend{font-weight:750}
-.client-order-config{--extra-tile-width:62px;display:grid;grid-template-columns:max-content minmax(0,1fr);grid-template-areas:"qtyLabel ." "qty submit";align-items:center;gap:3px 8px;min-width:0;margin-bottom:.45rem}
-.client-order-config.with-extras{grid-template-columns:max-content minmax(0,1fr) max-content;grid-template-areas:"qtyLabel extrasLabel ." "qty extras submit" ". extrasHint ."}
+.client-order-config{--extra-tile-width:62px;display:grid;grid-template-columns:max-content minmax(0,1fr);grid-template-areas:"qtyLabel ." "qty submit" "subtotal subtotal";align-items:center;gap:3px 8px;min-width:0;margin-bottom:.45rem}
+.client-order-config.with-extras{grid-template-columns:max-content minmax(0,1fr) max-content;grid-template-areas:"qtyLabel extrasLabel ." "qty extras submit" ". extrasHint ." "subtotal subtotal subtotal"}
 .commerce-ui .client-order-config .client-config-label{align-self:start;margin:0;font:750 .9rem/1.3 system-ui,sans-serif}
 .client-qty-label{grid-area:qtyLabel}
 .client-extras-label{grid-area:extrasLabel;width:var(--extra-tile-width);max-width:100%;text-align:center}
 .client-extras-limit{grid-area:extrasHint}
 .client-extra-grid{grid-area:extras;display:flex;align-items:flex-start;gap:2px;min-width:0;padding:2px 0 3px;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin}
 .commerce-ui .client-extra-tile{position:relative;flex:0 0 var(--extra-tile-width);margin:0;cursor:pointer;text-align:center}
+.client-cart-icon{width:1.15em;height:1.15em;flex:none}
+.commerce-ui .client-quick button,.commerce-ui .client-order-actions button,.commerce-ui .client-add-item{display:inline-flex;align-items:center;justify-content:center;gap:.4em}
 .commerce-ui .client-add-item{grid-area:submit;justify-self:start;min-height:44px;padding:.3rem .6rem;white-space:nowrap;margin:0}
 .commerce-ui .client-extra-tile input{position:absolute;width:1px;height:1px;min-height:0;opacity:0}
 .client-extra-tile-content{display:grid;justify-items:center;gap:2px;min-width:0;padding:4px 2px;border:1px solid transparent;border-radius:10px;font-size:.81rem;overflow-wrap:anywhere}
@@ -148,12 +150,25 @@ body.commerce-ui:has(.client-cart:modal){overflow:hidden}
 .commerce-ui .client-qty{grid-area:qty;display:flex;align-items:center;gap:3px;margin:0}
 .commerce-ui .client-qty input{width:3.1rem;min-height:44px;padding:.2rem .25rem;text-align:center;appearance:textfield;font-variant-numeric:tabular-nums}
 .commerce-ui .client-qty input::-webkit-inner-spin-button,.commerce-ui .client-qty input::-webkit-outer-spin-button{appearance:none;margin:0}
-.commerce-ui .client-qty button{min-width:36px;min-height:44px;padding:.15rem .3rem;margin:0}
+.client-qty-steps{display:grid;gap:3px}
+.commerce-ui .client-qty button{display:grid;place-items:center;min-width:44px;min-height:44px;padding:0;margin:0}
+.client-qty-steps svg{width:16px;height:16px}
+.client-order-config .client-subtotal{grid-area:subtotal;margin-top:.35rem;white-space:nowrap;gap:.4em}
+.customer-ui .client-detail-layout{display:grid;grid-template-areas:"photo" "choose" "measures" "description";gap:12px;min-width:0}
+@media(max-width:809px){.customer-ui .client-detail-layout:not(:has(>.product-photo)){grid-template-areas:"choose" "measures" "description"}}
+.customer-ui .client-detail-layout>.product-photo{grid-area:photo;margin:0;border-radius:14px;object-fit:contain}
+.client-detail-info{grid-area:choose;min-width:0}
+.customer-ui .client-detail-info form{margin:0;border-radius:14px}
+.client-product-measures{grid-area:measures;display:grid;grid-template-columns:max-content minmax(0,1fr);align-content:start;gap:.4rem .8rem}
+.client-product-text{grid-area:description}
+.customer-ui .client-detail-layout .client-facts{margin:0;line-height:1.35}
+.customer-ui .client-detail-layout .client-facts dd{margin:0}
+.customer-ui .client-product-text dd+dt{margin-top:.45rem}
 @media(max-width:480px){
   .client-order-config{--extra-tile-width:54px;column-gap:5px}
   .commerce-ui .client-qty{gap:2px}
   .commerce-ui .client-qty input{width:2.35rem}
-  .commerce-ui .client-qty button{min-width:28px;padding:.15rem .2rem}
+  .commerce-ui .client-qty button{min-width:34px}
   .commerce-ui .client-add-item{padding-inline:.32rem;font-size:.81rem}
 }
 .commerce-ui .client-delivery{background:var(--soft);border-color:var(--line);color:var(--ink)}
@@ -173,11 +188,18 @@ body.commerce-ui:has(.client-cart:modal){overflow:hidden}
   .customer-ui .client-shell:has(>.client-detail){padding-block:12px 20px}
   .customer-ui .client-detail{padding:16px 20px}
   .customer-ui .client-detail h1{font-size:clamp(1.7rem,3vw,2.3rem);margin:.15em 0 .4em}
-  .customer-ui .client-detail-layout:has(>.product-photo){display:grid;grid-template-columns:minmax(0,20rem) minmax(0,1fr);align-items:start;gap:clamp(16px,3vw,32px)}
-  .customer-ui .client-detail-layout>.product-photo{width:100%;height:auto;max-height:clamp(180px,32vh,245px);margin:0;object-fit:contain}
+  .customer-ui .client-detail-layout{grid-template-columns:minmax(0,30%) minmax(0,1fr);grid-template-areas:"choose choose" "measures description";align-items:stretch;gap:14px}
+  .customer-ui .client-detail-layout:has(>.product-photo){grid-template-areas:"photo choose" "measures description"}
+  .customer-ui .client-detail-info{display:grid;align-content:stretch}
+  .customer-ui .client-detail-info form{display:grid;align-content:center}
+  .commerce-ui .client-order-config.with-extras{grid-template-areas:"qtyLabel extrasLabel ." "qty extras submit" ". extrasHint subtotal"}
+  .commerce-ui .client-order-config:has(.client-subtotal){column-gap:clamp(8px,2vw,24px)}
+  .commerce-ui .client-order-config .client-subtotal{font-size:.875rem}
+  .commerce-ui .client-order-config .client-qty input{width:3.1rem;min-height:64px;font-size:1.25rem}
+  .commerce-ui .client-order-config .client-add-item{min-width:100%;margin:0}
+  .customer-ui .client-detail-layout>.client-product-measures,.customer-ui .client-detail-layout>.client-product-text{padding:.2rem .4rem}
+  .customer-ui .client-detail-layout>.product-photo{width:100%;height:100%;min-height:155px;max-height:clamp(175px,28vh,245px);margin:0;object-fit:contain}
   .customer-ui .client-detail-info{min-width:0}
-  .customer-ui .client-detail-info .client-facts{margin:0 0 .75rem;line-height:1.35}
-  .customer-ui .client-facts dd{margin-bottom:.5rem}
   .customer-ui .client-detail-info form{padding:10px 14px}
   .customer-ui .client-detail-info label[for="cart-quantity"]{margin-top:0}
   .customer-ui .client-detail-info .actions{margin-top:8px}
