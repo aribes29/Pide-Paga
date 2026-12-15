@@ -89,10 +89,10 @@ function cartContents(base:string,cart:Cart,{point,pickup}:DeliveryContext,recei
   const total=cartTotal(cart);
   const lines=cart.map(row=>{
     const name=escape(row.name??'Producto ya no disponible');
-    return `<li><span><strong>${name}</strong><br>${row.units} ${row.units===1?'unidad':'unidades'}
-      ${row.extras_label?`<small>${escape(row.extras_label)}</small>`:''}
-      <form class="compact-form" action="${escape(withPoint(base+'/productos/'+encodeURIComponent(row.id)+'/quitar',point))}" method="post"><input type="hidden" name="variant" value="${escape(row.variant)}"><button class="remove-line" type="submit"${row.available?` aria-label="Quitar ${name} del carrito"`:''}>${row.available?'Quitar':'Retirar del carrito'}</button></form></span>
-      <strong>${row.available?money(row.units*row.price_cents):row.sale_units===0?'Agotado':row.units>row.sale_units?'Quedan '+row.sale_units:'Revisar'}</strong></li>`;
+    return `<li><div class="cart-line-info"><strong>${name}</strong><br>${row.units} ${row.units===1?'unidad':'unidades'}
+      ${row.extras_label?`<small>${escape(row.extras_label)}</small>`:''}</div>
+      <div class="cart-line-actions"><strong class="cart-line-price">${row.available?money(row.units*row.price_cents):row.sale_units===0?'Agotado':row.units>row.sale_units?'Quedan '+row.sale_units:'Revisar'}</strong>
+      <form class="compact-form" action="${escape(withPoint(base+'/productos/'+encodeURIComponent(row.id)+'/quitar',point))}" method="post"><input type="hidden" name="variant" value="${escape(row.variant)}"><button class="remove-line" type="submit" aria-label="Quitar ${name} del carrito" title="Quitar del carrito"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/></svg></button></form></div></li>`;
   }).join('');
   return `${receipt?`<p class="notice success" role="status" tabindex="-1" autofocus data-order-receipt>Pedido de prueba ${orderRef(receipt.id)} recibido. No se ha realizado ningún cobro.${receipt.delivery_point_kind&&receipt.delivery_point_code?` <strong>${escape(labelPoint({kind:receipt.delivery_point_kind,code:receipt.delivery_point_code,name:receipt.delivery_point_name}))}</strong>${receipt.delivery_point_address?' · '+escape(receipt.delivery_point_address):''}.`:''}</p>`:''}
     ${error?`<div class="notice error" role="alert"><p>${escape(error)}</p>${shortages.length?`<ul>${shortages.map(row=>`<li><strong>${escape(row.name??'Producto ya no disponible')}:</strong> ${row.sale_units===0?'no quedan unidades.':row.units>row.sale_units?`pediste ${row.units}; quedan ${row.sale_units}.`:'revisa la cantidad o los extras seleccionados.'}</li>`).join('')}</ul>`:''}</div>`:''}

@@ -162,7 +162,7 @@ test('realizar pedido guarda líneas y descuenta stock una sola vez; solo la tie
     assert.deepEqual(await (await request(statusPath,{headers:merchant})).json(),{count:1,lifetime:1,revision:2});
 
     const stale=await (await request(base,{headers:second})).text();
-    assert.match(stale,/Retirar del carrito.*Quedan 2.*Realizar pedido/s);
+    assert.match(stale,/Quedan 2.*aria-label="Quitar Cambiado del carrito".*<svg.*Realizar pedido/s);
     assert.equal((await post(base+'/productos/'+a+'/quitar',{},second)).status,303);
     assert.match(await (await request(base,{headers:second})).text(),/Tu carrito está vacío/);
     const product=shop+'/productos/'+a;

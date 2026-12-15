@@ -546,9 +546,14 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     for(const width of [320,390]){
       await page.setViewportSize({width,height:844});
       await checkCustomerDay();
-      const back=await page.getByRole('link',{name:'Volver a tiendas',exact:true}).boundingBox();
-      const signOut=await page.getByRole('button',{name:'Cerrar sesión',exact:true}).boundingBox();
-      assert.ok(back&&signOut&&Math.abs(back.y-signOut.y)<1&&back.x+back.width<=signOut.x&&signOut.x+signOut.width<=width);
+      const controls=await page.locator('.client-store-utility').evaluate(footer=>{
+        const back=footer.querySelector('.back-link').getBoundingClientRect();
+        const signOut=footer.querySelector('button').getBoundingClientRect();
+        return {centerDelta:Math.abs(back.top+back.height/2-signOut.top-signOut.height/2),
+          gap:signOut.left-back.right,right:signOut.right,label:footer.querySelector('button').textContent};
+      });
+      assert.equal(controls.label,'Cerrar sesión');
+      assert.ok(controls.centerDelta<1&&controls.gap>=0&&controls.right<=width,JSON.stringify(controls));
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     }
     assert.equal(await page.getByText('Segundo producto de prueba',{exact:true}).count(),0);
@@ -605,6 +610,20 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.equal(await perform.isEnabled(),true);
     if(capture) await page.screenshot({path:join(capture,'noctiva-cliente-carrito.png'),fullPage:true});
     await page.locator('.client-top').evaluate(el=>el.setAttribute('data-e2e-same-document','true'));
+    const removeCartLine=cart.getByRole('button',{name:'Quitar Fermentado de prueba del carrito'});
+    const cartPrice=await cart.locator('.cart-line-price').boundingBox();
+    const trashBox=await removeCartLine.boundingBox();
+    assert.ok(cartPrice&&trashBox&&trashBox.y>=cartPrice.y+cartPrice.height&&
+      Math.abs(trashBox.x+trashBox.width-cartPrice.x-cartPrice.width)<1&&trashBox.width>=44&&trashBox.height>=44);
+    assert.equal(await removeCartLine.locator('svg').count(),1);
+    assert.equal(await removeCartLine.innerText(),'');
+    await removeCartLine.click();
+    await cart.getByText('Tu carrito está vacío.',{exact:true}).waitFor();
+    assert.equal(await page.locator('.client-top').getAttribute('data-e2e-same-document'),'true');
+    assert.match(await cart.locator('.cart-total').innerText(),/0,00/);
+    await cart.getByRole('link',{name:'Volver a la carta',exact:true}).click();
+    await page.getByRole('button',{name:/Añadir Fermentado de prueba/}).click();
+    await page.getByRole('link',{name:/Ver pedido.*3,75/}).click();
     await perform.click();
     const receipt=cart.getByRole('status').filter({hasText:/Pedido de prueba .* recibido. No se ha realizado ningún cobro/});
     await receipt.waitFor();
