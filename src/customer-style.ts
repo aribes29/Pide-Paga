@@ -78,6 +78,7 @@ body.commerce-ui.noctiva-ui.light{color-scheme:only light}
 .commerce-ui .client-utility{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-top:20px;align-items:center}
 .commerce-ui .client-utility button{background:var(--surface);color:var(--accent);border:1px solid var(--line)}
 .commerce-ui .client-store-utility{display:grid;grid-template-columns:minmax(0,1fr) auto}
+.commerce-ui .client-store-utility > :is(.product-back,.compact-form){display:flex}
 .commerce-ui .client-store-utility .compact-form{margin:0;padding:0;border:0;background:transparent}
 .commerce-ui .client-store-utility :is(.back-link,button){padding-inline:clamp(.42rem,2.1vw,.8rem);font:700 .88rem/1.25 system-ui,sans-serif}
 .commerce-ui .client-store-utility .back-link{gap:clamp(.3rem,1.4vw,.55rem)}
