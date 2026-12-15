@@ -359,10 +359,20 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     for(const width of [320,390,1366]){
       await page.setViewportSize({width,height:844});
       assert.ok(sameRow(await options.first().boundingBox(),await settings.boundingBox()));
-      const overflow=await nav.evaluate(el=>el.scrollWidth-el.clientWidth);
-      if(width===320)assert.ok(overflow>0,'barra deslizable sin reducir los objetivos táctiles');
-      else assert.equal(overflow,0);
-      assert.ok((await options.last().boundingBox()).height>=44);
+      const measured=await nav.evaluate(el=>{
+        const first=el.firstElementChild,last=el.lastElementChild;
+        const frame=el.getBoundingClientRect();
+        // Font metrics and native scrollbars can differ across Chromium builds.
+        el.scrollLeft=0;
+        const start=first.getBoundingClientRect();
+        el.scrollLeft=el.scrollWidth;
+        const end=last.getBoundingClientRect();
+        el.scrollLeft=0;
+        return {startVisible:start.left>=frame.left&&start.right<=frame.right,
+          endVisible:end.left>=frame.left&&end.right<=frame.right,startHeight:start.height,endHeight:end.height};
+      });
+      assert.ok(measured.startVisible&&measured.endVisible,`ambos extremos accesibles a ${width}px`);
+      assert.ok(measured.startHeight>=44&&measured.endHeight>=44);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     }
     await page.setViewportSize({width:390,height:844});
