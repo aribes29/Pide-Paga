@@ -33,7 +33,7 @@ const identifier=orderIdPattern;
 const itemPath=new RegExp('^/comprar/([a-z0-9]+(?:-[a-z0-9]+)*)/productos/('+identifier+')(?:/(foto|anadir|quitar))?$');
 const checkoutPath=/^\/comprar\/([a-z0-9]+(?:-[a-z0-9]+)*)\/realizar-pedido$/;
 const shopPath=/^\/comprar\/([a-z0-9]+(?:-[a-z0-9]+)*)$/;
-const logout='<form class="compact-form" action="/cliente/salir" method="post"><button type="submit">Cerrar sesión de cliente</button></form>';
+const logout='<form class="compact-form" action="/cliente/salir" method="post"><button type="submit">Cerrar sesión</button></form>';
 type ScreenOptions={store?:CustomerStore; hero?:boolean; dock?:string};
 const cover=(store:CustomerStore,main:boolean)=>store.slug==='noctiva'
   ?commerceCover(store.name,'TIENDA · REUS',main,'/comprar/noctiva','Yocool · Fermentos lácteos artesanos')
@@ -41,7 +41,7 @@ const cover=(store:CustomerStore,main:boolean)=>store.slug==='noctiva'
     :commerceCover(store.name,'TIENDA · PIDE-PAGA',main);
 const screen=(title:string,body:string,{store,hero=false,dock=''}:ScreenOptions={})=>{
   const branded=store?.slug==='noctiva';
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>${faviconLink}${noticeAssets}
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="color-scheme" content="${branded?'dark':'only light'}"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>${faviconLink}${noticeAssets}
   <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="/carta-cliente.css"><script type="module" src="/carta-cliente.js"></script>${store?'<script type="module" src="/espacio-dinamico.js"></script>':''}${branded?'<script type="module" src="/comprar/noctiva/portada.js"></script>':''}</head>
   <body class="customer-ui commerce-ui${branded?' customer-noctiva noctiva-ui':store?.slug===brasaSlug?' brasa-ui':''}"><a class="client-skip" href="#client-main">Saltar al contenido</a>
   ${commerceHeader('cliente','/comprar',branded,store?cover(store,hero):'')}
@@ -89,10 +89,10 @@ function cartContents(base:string,cart:Cart,{point,pickup}:DeliveryContext,recei
   const total=cartTotal(cart);
   const lines=cart.map(row=>{
     const name=escape(row.name??'Producto ya no disponible');
-    return `<li><span><strong>${name}</strong><br>${row.units} ${row.units===1?'unidad':'unidades'}
-      ${row.extras_label?`<small>${escape(row.extras_label)}</small>`:''}
-      <form class="compact-form" action="${escape(withPoint(base+'/productos/'+encodeURIComponent(row.id)+'/quitar',point))}" method="post"><input type="hidden" name="variant" value="${escape(row.variant)}"><button class="remove-line" type="submit"${row.available?` aria-label="Quitar ${name} del carrito"`:''}>${row.available?'Quitar':'Retirar del carrito'}</button></form></span>
-      <strong>${row.available?money(row.units*row.price_cents):row.sale_units===0?'Agotado':row.units>row.sale_units?'Quedan '+row.sale_units:'Revisar'}</strong></li>`;
+    return `<li><div class="cart-line-info"><strong>${name}</strong><br>${row.units} ${row.units===1?'unidad':'unidades'}
+      ${row.extras_label?`<small>${escape(row.extras_label)}</small>`:''}</div>
+      <div class="cart-line-actions"><strong class="cart-line-price">${row.available?money(row.units*row.price_cents):row.sale_units===0?'Agotado':row.units>row.sale_units?'Quedan '+row.sale_units:'Revisar'}</strong>
+      <form class="compact-form" action="${escape(withPoint(base+'/productos/'+encodeURIComponent(row.id)+'/quitar',point))}" method="post"><input type="hidden" name="variant" value="${escape(row.variant)}"><button class="remove-line" type="submit" aria-label="Quitar ${name} del carrito" title="Quitar del carrito"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/></svg></button></form></div></li>`;
   }).join('');
   return `${receipt?`<p class="notice success" role="status" tabindex="-1" autofocus data-order-receipt>Pedido de prueba ${orderRef(receipt.id)} recibido. No se ha realizado ningún cobro.${receipt.delivery_point_kind&&receipt.delivery_point_code?` <strong>${escape(labelPoint({kind:receipt.delivery_point_kind,code:receipt.delivery_point_code,name:receipt.delivery_point_name}))}</strong>${receipt.delivery_point_address?' · '+escape(receipt.delivery_point_address):''}.`:''}</p>`:''}
     ${error?`<div class="notice error" role="alert"><p>${escape(error)}</p>${shortages.length?`<ul>${shortages.map(row=>`<li><strong>${escape(row.name??'Producto ya no disponible')}:</strong> ${row.sale_units===0?'no quedan unidades.':row.units>row.sale_units?`pediste ${row.units}; quedan ${row.sale_units}.`:'revisa la cantidad o los extras seleccionados.'}</li>`).join('')}</ul>`:''}</div>`:''}
@@ -233,7 +233,7 @@ export async function customerRoute(req:Request,db:Database,session:string,now:n
   const show=url.searchParams.get('ver')==='pedido'||!!checkoutError||!!receipt;
   return reply(screen(store.name,pointBanner(point)+catalog(base,items.products,page,items.next,categories,category,point)+
     `<p data-cart-message role="status">${url.searchParams.get('anadido')==='1'?'Producto añadido al carrito.':''}</p>
-    <div class="client-utility">`+backLink('/comprar','Volver a tiendas')+logout+'</div>'+
+    <div class="client-utility client-store-utility">`+backLink('/comprar','Volver a tiendas')+logout+'</div>'+
     cartDialog(withPoint(categoryUrl(base,category,page),point),cartContents(base,cart,delivery,receipt,checkoutError),show),
     {store,hero:true,dock:cartDock(withPoint(checkoutUrl(base,category,page),point),cart)}),checkoutError?409:200,html);
 }

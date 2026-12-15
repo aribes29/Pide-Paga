@@ -53,7 +53,7 @@ function show(source:HTMLElement) {
   if(previous?.key===key)return;
   if(previous)stop(previous,false);
   // Field errors and receipts must remain available, including to assistive technology.
-  const temporary=!error&&!source.matches('[data-order-receipt],[data-order-notice]')&&!source.querySelector('a,button');
+  const temporary=source.hasAttribute('data-cart-message')||(!error&&!source.matches('[data-order-receipt],[data-order-notice]')&&!source.querySelector('a,button'));
   const toast=temporary?source:document.createElement('p');
   if(!temporary){
     toast.setAttribute('aria-hidden','true');
@@ -68,7 +68,7 @@ function show(source:HTMLElement) {
   resize?.observe(toast);
   if(active.size>3)stop(active.values().next().value!,true);
   position();
-  entry.timer=window.setTimeout(()=>leave(entry),error?5000:2000);
+  entry.timer=window.setTimeout(()=>leave(entry),reduce.matches?2000:1760);
 }
 function scan() {
   for(const entry of active)if(!entry.source.isConnected||entry.source.closest('[hidden],dialog:not([open])'))stop(entry,false);
