@@ -45,9 +45,12 @@ export async function merchantExtras(req:Request,db:Database,scope:Scope,match:R
         <div class="extra-row-actions"><a href="${base}/${row.id}" aria-label="Editar ${escape(row.name)}">Editar</a>${trashConfirmTrigger(purge)}</div>
         ${trashConfirmDialog(purge)}</li>`;
     }).join('');
-    return render(`<section class="extras-manager"><header><p>Los extras activos y disponibles se ofrecen en todos los productos de esta tienda.</p><a class="button" href="${base}/nuevo">+ Nuevo extra</a></header>
+    return render(`<section class="extras-manager">
     ${url.searchParams.get('guardado')==='1'?'<p class="notice success" role="status" data-notice-query="guardado">Extra guardado.</p>':''}
-    ${rows?`<ul>${rows}</ul>`:'<p>No hay extras todavía.</p>'}</section>`);
+    <div class="extras-list-layout">
+      <a class="action-link extras-new" href="${base}/nuevo">+ Nuevo extra</a>
+      ${rows?`<ul>${rows}</ul>`:'<p>No hay extras todavía.</p>'}
+    </div></section>`);
   }
   const editing=key!=='nuevo';
   const record=editing?await db.prepare(`SELECT ${fields} FROM store_extras WHERE store_slug=?1 AND id=?4 AND ${owned}`)
@@ -123,8 +126,17 @@ export async function merchantExtras(req:Request,db:Database,scope:Scope,match:R
 
 export const merchantExtrasCss=`
 .extras-manager{max-width:42rem;margin:0 auto 1rem}
-.extras-manager header,.extras-manager li,.extras-actions{display:flex;align-items:center;gap:.8rem}
-.extras-manager header{justify-content:space-between;flex-wrap:wrap}
+.extras-manager li,.extras-actions{display:flex;align-items:center;gap:.8rem}
+.extras-list-layout{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:clamp(.4rem,2vw,1rem);align-items:start}
+.extras-list-layout>:is(ul,p){grid-area:1/1;margin:0}
+.merchant-ui .extras-list-layout .extras-new{grid-area:1/2;min-height:44px;margin:6px 0 0;padding:.45rem .7rem;justify-content:center;text-align:center;text-decoration:none;font-weight:750}
+.extras-manager li>span:not(.extra-photo){min-width:0;overflow-wrap:anywhere}
+@media(max-width:480px){
+  .merchant-ui .extras-list-layout .extras-new{max-width:6.25rem;font-size:.85rem;padding-inline:.4rem}
+  .extras-list-layout li{display:grid;grid-template-columns:36px minmax(0,1fr);column-gap:.45rem;row-gap:0;padding:.45rem}
+  .extras-list-layout li>.extra-photo{height:36px;width:36px}
+  .extras-list-layout .extra-row-actions{grid-column:1/-1}
+}
 .extras-manager ul{list-style:none;padding:0;display:grid;gap:.45rem}
 .extras-manager li{padding:.5rem .7rem;border:1px solid var(--line,#ddd);border-radius:12px}
 .extras-manager li small{display:block}
