@@ -412,6 +412,22 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     const stockBox=await cardStock.boundingBox(), saleBox=await cardSale.boundingBox();
     assert.ok(stockBox && saleBox && stockBox.y>nameBox.y && saleBox.y>stockBox.y && priceBox.y>saleBox.y);
     assert.ok(Math.abs(stockBox.x-saleBox.x)<1 && Math.abs(stockBox.x-priceBox.x)<1);
+    for(const width of [320,1366]){
+      await page.setViewportSize({width,height:844});
+      const layout=await inventoryRow.evaluate(form=>{
+        const bounds=form.getBoundingClientRect();
+        const fields=[...form.querySelectorAll('input:not([type=hidden])')];
+        return fields.map(field=>{
+          const rect=field.getBoundingClientRect();
+          return {x:(rect.left+rect.width/2-bounds.left)/bounds.width,align:getComputedStyle(field).textAlign};
+        });
+      });
+      assert.equal(layout.length,3);
+      assert.ok(layout.every(field=>field.align==='center'&&Math.abs(field.x-layout[2].x)<.005));
+      if(width>=900)assert.ok(layout[2].x>.5&&layout[2].x<.65);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    }
+    await page.setViewportSize({width:390,height:844});
     const untouchedPrice=second.locator('..').getByLabel('Precio (€)',{exact:true});
     await untouchedPrice.fill('4,40');
     await price.fill('4,25');

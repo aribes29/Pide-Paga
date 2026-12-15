@@ -160,8 +160,13 @@ export const catalogCss=`[hidden]{display:none!important}.orders-live{margin:1re
 
 .commerce-ui .catalog-grid .card-stock{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;padding:8px 10px;background:var(--soft);border:0;border-radius:0 0 12px 12px;margin:0;font-size:.81rem;scroll-margin-block:14px}
 .commerce-ui .catalog-grid .card-stock label,.commerce-ui .catalog-grid .card-stock>span{display:grid;grid-template-columns:minmax(0,1fr) minmax(3.2rem,4.6rem);gap:5px;align-items:center;margin:0;line-height:1.2}
-.commerce-ui .catalog-grid .card-stock b{text-align:right}
-.commerce-ui .catalog-grid .card-stock input{display:block;width:100%;margin:0;padding:4px;min-height:36px;text-align:right;font-variant-numeric:tabular-nums}
+.commerce-ui .catalog-grid .card-stock :is(input,b){min-width:0;text-align:center;font-variant-numeric:tabular-nums}
+.commerce-ui .catalog-grid .card-stock input{display:block;width:100%;margin:0;padding:4px;min-height:36px}
+.commerce-ui .catalog-grid .card-stock input[type=number]{appearance:textfield}
+.commerce-ui .catalog-grid .card-stock input::-webkit-inner-spin-button,.commerce-ui .catalog-grid .card-stock input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+@media(min-width:900px){
+  .commerce-ui .catalog-grid .card-stock label,.commerce-ui .catalog-grid .card-stock>span{grid-template-columns:minmax(0,1.6fr) minmax(3.2rem,32%) minmax(0,1fr)}
+}
 .commerce-ui .catalog-grid .card-stock button{grid-column:1/-1;min-height:44px;padding:.25rem .4rem}
 .commerce-ui .catalog-grid .card-stock:target{outline:2px solid var(--accent);outline-offset:-2px}
 .commerce-ui .card-stock-note{grid-column:1/-1;margin:0;padding:4px;overflow-wrap:anywhere}
