@@ -41,14 +41,23 @@ test('el QR lleva a la mesa tras Google y los pedidos guardan un punto válido d
       assert.match(printable,/<html lang="es" class="point-poster">/);
       assert.match(printable,/<meta name="color-scheme" content="only light">/);
     }
-    for(const [printable, pointUrl] of [[poster,brasa+'/'+id],[posterNoctiva,noctiva+'/'+pickupId]]){
+    for(const [printable, pointUrl, filename] of [[poster,brasa+'/'+id,'pide-paga-a-07.png'],[posterNoctiva,noctiva+'/'+pickupId,'pide-paga-centro.png']]){
       const path=pointUrl+'/qr-png';
       assert.ok(printable.includes('<img src="'+path+'"'));
       assert.equal((await request(path)).status,401);
       const png=await request(path,{headers:merchant});
       assert.equal(png.status,200);
       assert.equal(png.headers.get('Content-Type'),'image/png');
-      assert.deepEqual([...new Uint8Array(await png.arrayBuffer()).slice(0,8)], [137,80,78,71,13,10,26,10]);
+      const thumbnail=Buffer.from(await png.arrayBuffer());
+      assert.deepEqual([...thumbnail.subarray(0,8)], [137,80,78,71,13,10,26,10]);
+      assert.equal(png.headers.get('Content-Disposition'),null);
+      const downloaded=await request(path+'?descargar=1',{headers:merchant});
+      assert.equal(downloaded.status,200);
+      assert.equal(downloaded.headers.get('Content-Type'),'image/png');
+      assert.equal(downloaded.headers.get('Content-Disposition'),'attachment; filename="'+filename+'"');
+      assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()),thumbnail);
+      assert.ok(printable.includes('href="'+path+'?descargar=1" download="'+filename+'"'));
+      assert.equal((await request(path+'?descargar=1')).status,401);
     }
     const styles=await (await request('/puntos-entrega.css')).text();
     assert.match(styles,/html\.point-poster\{color-scheme:only light\}/);
@@ -189,7 +198,7 @@ test('cada tienda separa la lista del formulario y conserva la vista al guardar 
       assert.match(list,/data-point-dialog/);
       assert.match(list,/\/qr-png" width="72" height="72"/);
       assert.match(list,/\/cartel\?imprimir=1" target="_blank" rel="noopener" aria-label="Imprimir/);
-      assert.match(list,/download="pide-paga-[^"]+\.svg" aria-label="Descargar/);
+      assert.match(list,/qr-png\?descargar=1" download="pide-paga-[^"]+\.png" aria-label="Descargar/);
       assert.match(list,/rel="noopener" aria-label="Abrir enlace"/);
       assert.match(list,/class="danger-button point-delete" aria-label="Borrar [^"]+" title="Borrar"><svg/);
       if(point.kind==='pickup'){
