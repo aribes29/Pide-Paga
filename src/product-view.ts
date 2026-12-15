@@ -111,6 +111,11 @@ export const catalogCss=`[hidden]{display:none!important}.orders-live{margin:1re
   .inventory-list>.order-detail-line{font-size:.875rem}
   .order-line-product .order-line-extras{flex-basis:100%}
 }
+.inventory-list li>.order-list-meta{display:flex;align-items:baseline;flex-wrap:wrap;column-gap:clamp(.65rem,2.4vw,2rem);row-gap:.2rem}
+.order-list-meta>a,.order-list-meta>time{white-space:nowrap}
+.order-list-meta>time,.order-list-delivery{color:inherit;opacity:.82;font-size:.875rem}
+.order-list-delivery{overflow-wrap:anywhere}
+@media(max-width:620px){.inventory-list li>.order-list-meta{column-gap:.5rem}.order-list-meta>time{flex-basis:100%}}
 .order-row-actions{display:inline-flex;align-items:center;gap:.55rem;flex:none}
 .order-trash-form .point-delete{min-width:44px;min-height:44px;padding:.4rem;display:grid;place-items:center}
 .order-trash-form .point-delete svg{width:20px;height:20px}

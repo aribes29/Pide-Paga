@@ -87,8 +87,11 @@ export async function merchantOrderPage(req:Request,db:Database,scope:Scope,name
     <section class="inventory" aria-label="Lista de pedidos">
     ${new URL(req.url).searchParams.get('pedido')==='borrado'?'<p class="point-toast order-trash-toast" role="status" data-order-trash-toast data-notice-query="pedido">Pedido enviado a la papelera.</p>':''}
     <template data-order-trash-icon>${trashIcon}</template>
-    <ul class="inventory-list"${page===1?' data-live-order-list':''}${orders.length?'':' hidden'}>${orders.map(o=>`<li data-order-id="${o.id}"><span>
-    <a href="${base}/pedidos/${o.id}">Pedido ${orderRef(o.id)}</a><br>${meta(o)}${deliveryLabel(o)?`<br><small>${escape(deliveryLabel(o)!)}</small>`:''}</span><div class="order-row-actions"><strong>${money(o.total_cents)}</strong>${moveOrder(base+'/pedidos/'+o.id,orderRef(o.id))}</div></li>`).join('')}</ul>
+    <ul class="inventory-list"${page===1?' data-live-order-list':''}${orders.length?'':' hidden'}>${orders.map(o=>{
+      const delivery=deliveryLabel(o);
+      return `<li data-order-id="${o.id}"><span class="order-list-meta"><a href="${base}/pedidos/${o.id}">Pedido ${orderRef(o.id)}</a>
+      ${delivery?`<small class="order-list-delivery">${escape(delivery)}</small>`:''}${meta(o)}</span><div class="order-row-actions"><strong>${money(o.total_cents)}</strong>${moveOrder(base+'/pedidos/'+o.id,orderRef(o.id))}</div></li>`;
+    }).join('')}</ul>
     <p data-live-empty${orders.length?' hidden':''}>Todavía no hay pedidos.</p>
     <nav class="catalog-pages" aria-label="Páginas de pedidos"${page===1&&!next?' hidden':''} data-live-pagination>
       ${page>1?`<a href="${base}/pedidos?pagina=${page-1}">Anterior</a>`:''}

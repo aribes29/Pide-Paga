@@ -41,7 +41,7 @@ export async function merchantExtras(req:Request,db:Database,scope:Scope,match:R
       const purge={action:base+'/'+row.id+'/eliminar',dialogId:'extra-purge-'+row.id,label:row.name,title:'Eliminar extra',
         warning:'Se eliminará «'+row.name+'» definitivamente y no irá a la papelera.',icon:'bin' as const};
       return `<li>${row.has_photo?extraPhoto(base+'/'+row.id+'/foto',row.name,row.photo_revision):extraPlaceholder}
-        <span><strong>${escape(row.name)}</strong><small>${price(row.price_cents)} · ${row.active?(row.sold_out?'Agotado':'Activo'):(row.sold_out?'Desactivado · Agotado':'Desactivado')}</small></span>
+        <span class="extra-description"><strong>${escape(row.name)}</strong><small class="extra-meta"><span class="extra-list-price">${price(row.price_cents)}</span><span class="extra-state"><span class="extra-inline-separator" aria-hidden="true"> · </span>${row.active?(row.sold_out?'Agotado':'Activo'):(row.sold_out?'Desactivado · Agotado':'Desactivado')}</span></small></span>
         <div class="extra-row-actions"><a href="${base}/${row.id}" aria-label="Editar ${escape(row.name)}">Editar</a>${trashConfirmTrigger(purge)}</div>
         ${trashConfirmDialog(purge)}</li>`;
     }).join('');
@@ -76,15 +76,16 @@ export async function merchantExtras(req:Request,db:Database,scope:Scope,match:R
     ${error?`<p class="notice error" role="alert" data-notice-only tabindex="-1">${escape(error)}</p>`:''}
     <label>Nombre <input name="name" required maxlength="80" value="${escape(draft.name)}"></label>
     <label>Nombre corto <input name="label" maxlength="24" placeholder="Ej. Calabaza" value="${escape(draft.label)}"></label>
-    <label>Precio por unidad (€) <input name="price" inputmode="decimal" required maxlength="9" value="${escape(draft.price)}"></label>
-    <div class="extras-toggles">
-      <label class="extras-switch"><input name="active" type="checkbox" value="1"${draft.active?' checked':''}> Activo en todos los productos</label>
-      <label class="extras-switch"><input name="sold_out" type="checkbox" value="1"${draft.soldOut?' checked':''}> Agotado</label>
-    </div>
+    <div class="extras-price-field"><label for="extra-unit-price">Precio por unidad</label>
+      <span class="extras-price-line"><input id="extra-unit-price" name="price" inputmode="decimal" aria-describedby="extra-price-unit" required maxlength="9" value="${escape(draft.price)}"><span id="extra-price-unit">(€)</span></span></div>
     <div class="extras-photo-field">
       <label>Foto (opcional) <input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
       <small aria-live="polite" data-extra-photo-status></small>
       <div data-extra-preview>${record?.has_photo?extraPhoto(base+'/'+key+'/foto',record.name,record.photo_revision):extraPlaceholder}</div>
+    </div>
+    <div class="extras-toggles">
+      <label class="extras-switch"><input name="active" type="checkbox" value="1"${draft.active?' checked':''}> Activo en todos los productos</label>
+      <label class="extras-switch"><input name="sold_out" type="checkbox" value="1"${draft.soldOut?' checked':''}> Producto agotado</label>
     </div>
     <div class="extras-actions"><button type="submit">Guardar extra</button><a href="${base}">Cancelar</a></div>
     </form></section>`,status);
@@ -140,30 +141,48 @@ export const merchantExtrasCss=`
 .extras-manager ul{list-style:none;padding:0;display:grid;gap:.45rem}
 .extras-manager li{padding:.5rem .7rem;border:1px solid var(--line,#ddd);border-radius:12px}
 .extras-manager li small{display:block}
+.extra-list-price{white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(min-width:800px){
+  .extras-list-layout .extra-description{display:grid;grid-template-columns:minmax(0,1fr) max-content;flex:1;align-items:baseline;column-gap:1rem}
+  .extras-list-layout li .extra-meta{display:contents}
+  .extra-list-price{grid-column:2;grid-row:1;font-size:.95rem;font-weight:650}
+  .extra-state{grid-column:1;grid-row:2;font-size:.875rem}
+  .extra-inline-separator{display:none}
+}
 .extra-row-actions{display:flex;align-items:center;gap:.45rem;margin-inline-start:auto;flex:none}
 .extra-row-actions a{padding:.45rem}
 .extra-row-actions .trash-purge{min-width:44px;min-height:44px}
-.extra-row-actions .trash-purge svg{width:20px;height:20px}
+.extras-manager .extra-row-actions .trash-purge svg{width:26px;height:26px}
 .extras-toggles{display:flex;align-items:center;flex-wrap:wrap;gap:.25rem 1rem}
 
 .extras-manager form{display:grid;gap:.75rem}
 .extras-manager [data-extra-photo-status]:empty{display:none}
+.extras-price-line{display:flex;gap:.45rem;align-items:center}
+.extras-price-line>input{width:5.5rem;max-width:calc(100% - 2.15rem);min-width:0;min-height:44px;box-sizing:border-box;text-align:center}
+.extras-price-line>span{white-space:nowrap}
+.extras-price-line>span{font-weight:700}
+.extras-photo-field{display:grid;grid-template-columns:minmax(0,1fr) 44px;grid-template-areas:'photo preview' 'status preview';align-items:end;column-gap:clamp(.65rem,2vw,2rem);min-width:0}
+.extras-photo-field label{grid-area:photo;min-width:0}
+.extras-photo-field label>input{width:100%;min-width:0}
+.extras-photo-field [data-extra-preview]{grid-area:preview;align-self:end;height:44px}
+.extras-photo-field [data-extra-photo-status]{grid-area:status;margin:0}
+.extras-editor .extras-toggles{display:grid;gap:.12rem;justify-content:start}
+.extras-editor .extras-switch{min-height:36px}
+.extras-editor .extras-actions{justify-content:center;flex-wrap:wrap;gap:clamp(1rem,7vw,7rem);padding-top:.35rem}
+.extras-editor .extras-actions button,.extras-editor .extras-actions a{min-height:44px}
+.extras-editor .extras-actions a{display:inline-flex;align-items:center}
 @media(min-width:800px){
   .extras-edit{max-width:48rem}
   .extras-edit h3{margin:0 0 .45rem}
-  .extras-edit .extras-editor{grid-template-columns:minmax(0,1.8fr) minmax(0,1fr) minmax(8.5rem,.75fr);gap:.5rem .85rem;padding:.75rem 1rem}
+  .extras-edit .extras-editor{grid-template-columns:minmax(0,1.8fr) minmax(0,1fr) minmax(8.5rem,.75fr);gap:clamp(.7rem,2vh,1.35rem) .85rem;padding:.75rem 1rem}
   .extras-editor label{margin:0;min-width:0}
-  .extras-editor>label{display:flex;flex-direction:column;justify-content:space-between;gap:.2rem}
+  .extras-editor>label,.extras-price-field{display:flex;flex-direction:column;justify-content:space-between;gap:.35rem}
   .extras-editor label>input:not([type=checkbox]){min-height:44px}
-  .extras-editor .notice,.extras-editor .extras-toggles,.extras-editor .extras-photo-field,.extras-editor .extras-actions{grid-column:1/-1}
+  .extras-editor .notice,.extras-editor .extras-actions{grid-column:1/-1}
   .extras-editor .notice{margin:0}
-  .extras-editor .extras-switch{min-height:36px}
-  .extras-photo-field{display:grid;grid-template-columns:minmax(0,26rem) auto;grid-template-areas:'photo preview' 'status preview';align-items:end;justify-content:start;column-gap:.7rem}
-  .extras-photo-field label{grid-area:photo}
-  .extras-photo-field [data-extra-preview]{grid-area:preview;align-self:end;height:44px}
-  .extras-photo-field [data-extra-photo-status]{grid-area:status;margin:0}
-  .extras-editor .extras-actions{padding-top:.2rem}
-  .extras-editor .extras-actions button{min-height:44px}
+  .extras-editor .extras-photo-field{grid-column:1;padding-inline-end:.65rem}
+  .extras-editor .extras-toggles{grid-column:2/-1;border-inline-start:1px solid var(--line);padding-inline-start:clamp(.6rem,1.4vw,1.15rem);align-content:center}
+  .extras-editor .extras-actions{padding-top:clamp(.35rem,1.8vh,1rem)}
 }
 
 .extras-manager .extras-switch{display:flex;align-items:center;gap:.45rem}

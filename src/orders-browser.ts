@@ -124,6 +124,16 @@ function mountOrders() {
     preview?.addEventListener('click',()=>{if(audible)play();},options);
 
     let lifetime=Number(wrapper.dataset.lifetime), revision=Number(wrapper.dataset.revision),timer:number|undefined,inflight=false,stopped=false,delay=5000;
+    let outageAnnounced=false;
+    const showCheckError=(status:number)=>{
+      if(stopped||outageAnnounced||!wrapper.isConnected)return;
+      outageAnnounced=true;
+      const alert=document.createElement('p');
+      alert.setAttribute('role','alert');alert.setAttribute('data-notice-only','');alert.setAttribute('data-order-check-error','');
+      alert.textContent=status===401?'No se pueden comprobar los pedidos con esta sesión. Si continúa, vuelve a entrar en la tienda.'
+        :'No se han podido comprobar los pedidos nuevos. Volveremos a intentarlo.';
+      wrapper.append(alert);
+    };
     const renderedIds=new Set(Array.from(list?.children??[]).map(el=>(el as HTMLElement).dataset.orderId));
     function refreshOrders(rows:LiveOrder[],next:boolean) {
       if(!list)return;
@@ -140,11 +150,12 @@ function mountOrders() {
             time=document.createElement('time'), total=document.createElement('strong');
           li.dataset.orderId=row.id;link.href=listUrl+'/'+row.id;link.textContent='Pedido '+row.reference;
           time.dateTime=row.iso;time.textContent=row.date;total.textContent=row.total;
-          group.append(link,document.createElement('br'),time);
+          group.className='order-list-meta';group.append(link);
           if(typeof row.delivery==='string'&&row.delivery){
             const point=document.createElement('small');point.textContent=row.delivery;
-            group.append(document.createElement('br'),point);
+            point.className='order-list-delivery';group.append(point);
           }
+          group.append(time);
           const actions=document.createElement('div'),form=document.createElement('form'),button=document.createElement('button');
           actions.className='order-row-actions';
           form.className='compact-form order-trash-form';form.action=listUrl+'/'+row.id+'/borrar';form.method='post';
@@ -171,11 +182,13 @@ function mountOrders() {
         if(list)endpoint.search=new URLSearchParams({lista:'1',version:lifetime+':'+revision}).toString();
         const response=await fetch(endpoint.href,{credentials:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(6000)])});
         if([401,403,404].includes(response.status)) {
-          stopped=true;notice.textContent='Los avisos se han pausado. Vuelve a entrar a la tienda para reactivarlos.';return;
+          showCheckError(response.status);
+          delay=response.status===401?30000:15000;return;
         }
         if(!response.ok)throw new Error('Order check failed');
         const update=await response.json() as Update;
         if(!Number.isSafeInteger(update.count)||update.count<0||!Number.isSafeInteger(update.lifetime)||update.lifetime<update.count||!Number.isSafeInteger(update.revision)||update.revision<0)throw new Error('Invalid count');
+        outageAnnounced=false;
         if(list&&Array.isArray(update.orders))refreshOrders(update.orders,update.next===true);
         if(countNode)countNode.textContent=String(update.count);
         if(!stopped&&update.lifetime>lifetime) {
