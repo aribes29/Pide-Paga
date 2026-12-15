@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { once } from 'node:events';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import jsQR from 'jsqr';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { origin, owner, setup } from '../shop-fixture.mjs';
@@ -19,6 +20,32 @@ async function checkBackLink(link,href) {
   const size=await link.boundingBox();
   assert.ok(size&&size.height>=44);
   assert.equal(await link.evaluate(a=>getComputedStyle(a).borderTopLeftRadius),'12px');
+}
+
+async function checkQrDownload(page, downloadLink, thumbnail, openPath, code) {
+  const relative=await thumbnail.getAttribute('src');
+  const expected=await page.request.get(new URL(relative,page.url()).href);
+  assert.equal(expected.status(),200);
+  assert.match(expected.headers()['content-type'],/^image\/png/);
+  const event=page.waitForEvent('download');
+  await downloadLink.click();
+  const file=await event;
+  assert.equal(await file.failure(),null);
+  assert.equal(file.suggestedFilename(),'pide-paga-'+code+'.png');
+  const bytes=await readFile(await file.path());
+  assert.deepEqual(bytes,await expected.body(),'el archivo es idéntico al PNG de la miniatura');
+  const {pixels,width,height}=await page.evaluate(async data=>{
+    const bitmap=await createImageBitmap(new Blob([Uint8Array.from(data)],{type:'image/png'}));
+    const canvas=document.createElement('canvas');
+    const {width,height}=bitmap;
+    canvas.width=width;canvas.height=height;
+    const context=canvas.getContext('2d');
+    context.drawImage(bitmap,0,0);
+    bitmap.close();
+    return {width,height,pixels:Array.from(context.getImageData(0,0,width,height).data)};
+  },[...bytes]);
+  const decoded=jsQR(new Uint8ClampedArray(pixels),width,height,{inversionAttempts:'dontInvert'});
+  assert.equal(decoded?.data,new URL(openPath,origin).href,'el archivo descargado abre el punto de esa fila');
 }
 
 async function checkUnifiedHeader(page, desktop, role) {
@@ -936,9 +963,8 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await board.keyboard.press('Escape');
     await pointModal.waitFor({state:'hidden'});
     assert.equal(await thumbnail.evaluate(el=>document.activeElement===el),true);
-    const file=board.waitForEvent('download');
-    await board.getByRole('link',{name:'Descargar',exact:true}).click();
-    assert.equal((await file).suggestedFilename(),'pide-paga-07.svg');
+    const openPath=await board.getByRole('link',{name:'Abrir enlace',exact:true}).getAttribute('href');
+    await checkQrDownload(board,board.getByRole('link',{name:'Descargar',exact:true}),thumbnail.locator('img'),openPath,'07');
     await board.setViewportSize({width:1366,height:768});
     const [item,qr,actions]=await Promise.all([board.locator('.point-item').boundingBox(),thumbnail.boundingBox(),board.locator('.point-actions').boundingBox()]);
     assert.ok(Math.abs((item.x+item.width/2)-(qr.x+qr.width/2))<2);
@@ -947,7 +973,6 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await board.setViewportSize({width:390,height:844});
     const printUrl=await board.getByRole('link',{name:'Imprimir',exact:true}).getAttribute('href');
     assert.match(printUrl,/\/cartel\?imprimir=1$/);
-    const openPath=await board.getByRole('link',{name:'Abrir enlace',exact:true}).getAttribute('href');
     await context.addInitScript(()=>{window.print=()=>document.documentElement.setAttribute('data-print-called','true');});
     const popup=board.waitForEvent('popup');
     await board.getByRole('link',{name:'Imprimir',exact:true}).click();
@@ -975,7 +1000,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await printSession.send('Emulation.setAutoDarkModeOverride',{enabled:false});
     await printSession.detach();
     await board.emulateMedia({media:null,colorScheme:null});
-    assert.match(await board.getByRole('link',{name:'Descargar QR'}).getAttribute('download'),/07\.svg$/);
+    assert.match(await board.getByRole('link',{name:'Descargar QR'}).getAttribute('download'),/07\.png$/);
     if(capture)await board.screenshot({path:join(capture,'brasa-cartel-mesa-07.png')});
     const fromQR=new URL(await board.getByRole('link',{name:'Abrir el enlace del QR'}).getAttribute('href'));
     assert.equal(openPath,fromQR.pathname+fromQR.search);
@@ -1132,6 +1157,9 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
         const print=card.getByRole('link',{name:'Imprimir QR',exact:true});
         await print.waitFor();
         assert.equal(await card.getByRole('link',{name:'Descargar QR',exact:true}).count(),1);
+        await point.setViewportSize({width:390,height:820});
+        await checkQrDownload(point,card.getByRole('link',{name:'Descargar QR',exact:true}),card.locator('.point-thumb img'),
+          await card.getByRole('link',{name:'Abrir enlace',exact:true}).getAttribute('href'),'punto-prueba');
         for(const width of [320,390,740,1366]){
           await point.setViewportSize({width,height:820});
           const [row,list,qr,qrImage,info,actions,trash]=await Promise.all([

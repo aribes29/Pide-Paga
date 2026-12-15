@@ -19,6 +19,9 @@ type Draft={kind:'table'|'pickup';code:string;name:string;address:string};
 const esc=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]??c);
 const validPointId=new RegExp('^'+orderIdPattern+'$');
 const typeFor=(slug:string)=>slug===brasaSlug?'table':slug==='noctiva'?'pickup':null;
+// The same PNG bytes serve the thumbnail, the poster and the download.
+const qrDownloadName=(code:string)=>'pide-paga-'+(code.toLowerCase().replace(/[^a-z0-9_-]+/g,'-')||'qr')+'.png';
+const qrDownloadUrl=(qrPath:string)=>qrPath+'?descargar=1';
 const pointIcons={
   print:'<path d="M6 9V3h12v6M6 17H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6z"/>',
   download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',
@@ -107,7 +110,7 @@ function pointList(shop:Merchant,points:DeliveryPoint[],removed:boolean,fragment
       ${pickup?thumb+info:info+thumb}
       <div class="point-actions">
         <a href="${posterLink}?imprimir=1" target="_blank" rel="noopener" aria-label="Imprimir${pickup?' QR':''}" title="Imprimir QR">${actionIcon('print',pickup?'Imprimir QR':'Imprimir')}</a>
-        <a href="${route}/qr" download="pide-paga-${esc(p.code.toLowerCase())}.svg" aria-label="Descargar${pickup?' QR':''}" title="Descargar QR">${actionIcon('download',pickup?'Descargar QR':'Descargar')}</a>
+        <a href="${qrDownloadUrl(qr)}" download="${qrDownloadName(p.code)}" aria-label="Descargar${pickup?' QR':''}" title="Descargar QR">${actionIcon('download',pickup?'Descargar QR':'Descargar')}</a>
         <a href="${esc(pointCartPath(shop.slug,p.id))}" target="_blank" rel="noopener" aria-label="Abrir enlace" title="Abrir enlace">${actionIcon('link','Abrir enlace')}</a>
         <form class="compact-form" data-point-async action="${route}/borrar" method="post"><button type="submit" class="danger-button point-delete" aria-label="Borrar ${label}" title="Borrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/></svg></button></form>
       </div>
@@ -153,14 +156,14 @@ export function pointTrashSection(slug:string,points:readonly DeliveryPoint[],st
 }
 
 function poster(shop:Merchant, point:DeliveryPoint, publicLink:string) {
-  const base=merchantPointsUrl(shop.slug),svg=base+'/'+point.id+'/qr',label=esc(labelPoint(point));
+  const base=merchantPointsUrl(shop.slug),png=base+'/'+point.id+'/qr-png',label=esc(labelPoint(point));
   // Auto-darkening can invert or dim the QR finder patterns. Opt out on the printable poster only.
   return `<!doctype html><html lang="es" class="point-poster"><head><meta charset="utf-8"><meta name="color-scheme" content="only light"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QR · ${label}</title><link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="/puntos-entrega.css"><script type="module" src="/puntos-entrega.js"></script></head>
   <body class="point-card-page"><main class="point-paper"><p class="point-kicker">${esc(shop.name)}</p><h1>${label}</h1>
-    ${point.address?`<p>${esc(point.address)}</p>`:''}<img src="${svg}-png" width="300" height="300" alt="Código QR de ${label}">
+    ${point.address?`<p>${esc(point.address)}</p>`:''}<img src="${png}" width="300" height="300" alt="Código QR de ${label}">
     <p>Escanea para abrir la carta en Pide-Paga.</p>
     <div class="no-print"><p><a class="point-short-url" href="${esc(publicLink)}">Abrir el enlace del QR</a></p>
-    <div class="actions"><button type="button" data-print-point>Imprimir cartel</button><a href="${svg}" download="pide-paga-${esc(point.code.toLowerCase())}.svg">Descargar QR</a></div>
+    <div class="actions"><button type="button" data-print-point>Imprimir cartel</button><a href="${qrDownloadUrl(png)}" download="${qrDownloadName(point.code)}">Descargar QR</a></div>
     ${backLink(base,'Volver a puntos de entrega')}</div>
   </main></body></html>`;
 }
@@ -203,7 +206,8 @@ export async function merchantPoints(req:Request,db:Database,shop:Merchant,token
     if(!p?.active)return reply(null,404);
     const link=new URL(pointCartPath(shop.slug,p.id),requestUrl.origin).href;
     if(action==='qr-png')return reply(await qrPng(link),200,{'Content-Type':'image/png',
-      'Cross-Origin-Resource-Policy':'same-origin'});
+      'Cross-Origin-Resource-Policy':'same-origin',
+      ...(requestUrl.searchParams.get('descargar')==='1'?{'Content-Disposition':'attachment; filename="'+qrDownloadName(p.code)+'"'}:{})});
     if(action==='qr')return reply(qrSvg(link),200,{'Content-Type':'image/svg+xml; charset=utf-8',
       'Content-Security-Policy':"default-src 'none'; sandbox",'Cross-Origin-Resource-Policy':'same-origin'});
     return reply(poster(shop,p,link),200,html);
