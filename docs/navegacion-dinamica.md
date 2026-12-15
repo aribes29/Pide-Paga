@@ -53,7 +53,11 @@ aviso sonoro se basa en los pedidos registrados en total, por lo que recuperar
 un pedido no genera otro aviso. La primera página solo recibe las filas si cambia el total histórico o la
 revisión de archivo de su tienda, incluso si el contador visible no cambia.
 
-La confirmación de borrado definitivo es común para productos y puntos.
+La confirmación de borrado definitivo es común para productos, puntos y pedidos.
+La cruz de un pedido solo aparece en la papelera y solo el titular puede
+confirmar la eliminación. El pedido desaparece de la gestión y no se puede
+recuperar, pero se conserva el recibo y la referencia para que un reintento no
+duplique el pedido. No cambia el inventario ni se cancela el pedido.
 Tras confirmar, la fila desaparece sin añadir un mensaje de éxito. Si se borra
 un producto archivado, su ficha, foto y opciones se eliminan; los pedidos ya
 realizados conservan sus líneas históricas. La pestaña Productos sigue accesible

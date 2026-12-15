@@ -1,3 +1,4 @@
+import { readTrashConfirmation } from './trash-confirm.js';
 import { noticeAssets, noticeCss } from './platform-notices.js';
 import { noticesScript } from './browser-asset.js';
 import { faviconLink } from './brand.js';
@@ -7,7 +8,7 @@ import { d1Orders, validOrderId } from './adapters/d1-orders.js';
 import { d1DeliveryPoints } from './adapters/d1-delivery-points.js';
 import { deliveryPath, merchantTrashUrl, pointCartPath, pointStorePath } from './delivery-paths.js';
 import { deliveryCss, merchantPoints } from './delivery-http.js';
-import { liveOrderTools, merchantOrderPage, merchantOrderPath, merchantOrderStatusPath, orderStatus } from './order-view.js';
+import { liveOrderTools, merchantOrderPage, merchantOrderPath, merchantOrderStatusPath, orderPurgePage, orderStatus } from './order-view.js';
 import { customerRoute } from './customer-http.js';
 import { customerCss } from './customer-style.js';
 import { merchantPage, merchantCss } from './showcase.js';
@@ -286,14 +287,24 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
   }
   if(orderPage) {
     if(selected.accessRole!=='owner')return respond(null,403);
-    const action=orderPage[3],allowed=action?'POST':'GET';
-    if(req.method!==allowed)return respond(null,405,{Allow:allowed});
+    const id=orderPage[2],action=orderPage[3],allowed=action==='eliminar'?['GET','POST']:action?['POST']:['GET'];
+    if(!allowed.includes(req.method))return respond(null,405,{Allow:allowed.join(', ')});
     const scope={slug:selected.slug,tokenHash,now};
+    const orders=d1Orders(db);
+    if(action==='eliminar'&&req.method==='GET'){
+      return await orders.archived(scope,id)?respond(orderPurgePage(selected.slug,selected.name,id),200,
+        {'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin'}):respond(null,404);
+    }
     if(action){
       const site=req.headers.get('Sec-Fetch-Site');
       if(req.headers.get('Origin')!==url.origin||(site!==null&&site!=='same-origin'))return respond(null,403);
+      if(action==='eliminar'){
+        const invalid=await readTrashConfirmation(req);
+        if(invalid)return respond(null,invalid);
+        return await orders.purgeFromMerchant(scope,id)?redirect(merchantTrashUrl(selected.slug)):respond(null,404);
+      }
       const trashed=action==='borrar';
-      if(!await d1Orders(db).setTrashed(scope,orderPage[2],trashed))return respond(null,404);
+      if(!await orders.setTrashed(scope,id,trashed))return respond(null,404);
       return redirect(trashed?'/tiendas/'+encodeURIComponent(selected.slug)+'/pedidos?pedido=borrado':merchantTrashUrl(selected.slug)+'?pedido=recuperado');
     }
     const page=await merchantOrderPage(req,db,scope,selected.name,orderPage[2]);

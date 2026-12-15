@@ -968,6 +968,31 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       await button.waitFor();
     });
 
+    await t.test('confirma y retira definitivamente un pedido de la gestión, sin cancelarlo',async()=>{
+      await board.goto(localOrigin+'/tiendas/noctiva/pedidos');
+      await board.locator('.client-top').evaluate(nav=>nav.setAttribute('data-e2e-same-document','true'));
+      const move=board.getByRole('button',{name:'Enviar pedido '+ref+' a la papelera',exact:true});
+      await move.click();
+      await move.waitFor({state:'detached'});
+      await board.getByRole('link',{name:'Papelera',exact:true}).click();
+      const bin=board.getByRole('region',{name:'Pedidos borrados'});
+      const cross=bin.getByRole('link',{name:'Eliminar definitivamente pedido '+ref,exact:true});
+      const recover=bin.getByRole('button',{name:'Recuperar pedido '+ref,exact:true});
+      await cross.click();
+      const confirmation=board.getByRole('dialog',{name:'¿Eliminar el pedido definitivamente?'});
+      await confirmation.waitFor();
+      await confirmation.getByRole('button',{name:'Cancelar',exact:true}).click();
+      await confirmation.waitFor({state:'hidden'});
+      await recover.waitFor();
+      const before=raw.prepare("SELECT stock_units,sale_units FROM store_products WHERE store_slug='noctiva' ORDER BY id").all();
+      await cross.click();
+      await confirmation.getByRole('button',{name:'Eliminar definitivamente',exact:true}).click();
+      await cross.waitFor({state:'detached'});
+      assert.equal(await recover.count(),0);
+      assert.equal(await board.locator('.client-top').getAttribute('data-e2e-same-document'),'true');
+      assert.deepEqual(raw.prepare("SELECT stock_units,sale_units FROM store_products WHERE store_slug='noctiva' ORDER BY id").all(),before);
+    });
+
     await t.test('confirma antes de eliminar un producto y solo retira su fila',async()=>{
       const disposable=crypto.randomUUID();
       raw.prepare(`INSERT INTO store_products(id,store_slug,name,description,price_cents,created_at,deleted_at)

@@ -179,6 +179,30 @@ test('realizar pedido guarda líneas y descuenta stock una sola vez; solo la tie
     assert.equal(raw.prepare('SELECT id FROM store_products WHERE id=?').get(a),undefined);
     assert.match(await (await request(row,{headers:merchant})).text(),/Fermentado original.*3 × 3,50.*10,50/s);
 
+    const purge=row+'/eliminar';
+    assert.equal((await request(purge,{headers:merchant})).status,404,'un pedido activo no se puede purgar');
+    assert.equal((await post(purge,{confirmar:'1'},merchant)).status,404);
+    assert.equal((await post(row+'/borrar',{},merchant)).status,303);
+    const trash=await (await request(bin,{headers:merchant})).text();
+    assert.match(trash,new RegExp(purge));
+    assert.match(await (await request(purge,{headers:merchant})).text(),/no podrás recuperarlo/);
+    assert.equal((await post(purge,{},merchant)).status,400);
+    assert.equal((await post(purge,{confirmar:'1'},staff)).status,403);
+    assert.equal((await post('/tiendas/otra/pedidos/'+id+'/eliminar',{confirmar:'1'},otherOwner)).status,404);
+    assert.equal((await post(purge,{confirmar:'1'},merchant,'https://other.invalid')).status,403);
+    const purged=await post(purge,{confirmar:'1'},merchant);
+    assert.equal(purged.status,303);
+    assert.equal(purged.headers.get('Location'),bin);
+    const after=await (await request(bin,{headers:merchant})).text();
+    assert.doesNotMatch(after,new RegExp(id));
+    assert.equal((await post(row+'/recuperar',{},merchant)).status,404);
+    assert.equal((await post(purge,{confirmar:'1'},merchant)).status,404);
+    assert.equal((await request(row,{headers:merchant})).status,404);
+    assert.match(await (await request(base+'?pedido='+id,{headers:first})).text(),/Pedido de prueba.*recibido/);
+    assert.equal((await confirm(id,first)).headers.get('Location'),base+'?pedido='+id);
+    assert.equal(count(),1);
+    assert.deepEqual(await (await request(statusPath,{headers:merchant})).json(),{count:0,lifetime:1,revision:3});
+
   } finally {raw.close();}
 });
 
