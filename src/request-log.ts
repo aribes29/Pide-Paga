@@ -21,6 +21,8 @@ export function routeLabel(path: string): string {
   if(merchantOrder)return '/tiendas/:slug/pedidos'+(merchantOrder[1]?'/:id':'')+(merchantOrder[2]?'/'+merchantOrder[2]:'');
   const customerProduct=/^\/comprar\/[a-z0-9-]+\/productos\/[0-9a-f-]+(?:\/(foto|anadir|quitar))?$/.exec(path);
   if(customerProduct) return '/comprar/:slug/productos/:id'+(customerProduct[1]?'/'+customerProduct[1]:'');
+  const extraRoute=/^\/tiendas\/[a-z0-9-]+\/extras(?:\/(nuevo|_[a-z0-9_-]+)(?:\/(foto|eliminar))?)?$/.exec(path);
+  if(extraRoute)return '/tiendas/:slug/extras'+(extraRoute[1]==='nuevo'?'/nuevo':extraRoute[1]?'/:id':'')+(extraRoute[2]?'/'+extraRoute[2]:'');
   if(/^\/comprar\/[a-z0-9-]+$/.test(path))return '/comprar/:slug';
   const shopProductList=/^\/tiendas\/[a-z0-9-]+\/productos\/(nuevo|papelera)$/.exec(path);
   if(shopProductList) return '/tiendas/:slug/productos/'+shopProductList[1];

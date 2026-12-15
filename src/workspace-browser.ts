@@ -34,6 +34,7 @@ function showError(container: HTMLElement, message: string) {
   const error = document.createElement('p');
   error.className = 'notice error';
   error.dataset.workspaceError = '';
+  if(container.hasAttribute('data-extra-form'))error.dataset.noticeOnly='';
   error.setAttribute('role', 'alert');
   error.textContent = message;
   container.prepend(error);
@@ -212,30 +213,61 @@ function preparedExtraPhoto(input:HTMLInputElement,original:File){
   return promise;
 }
 
+function extraSaveError(status:number):string {
+  if(status===401)return 'Tu sesión ha caducado. Vuelve a entrar en otra pestaña antes de repetir.';
+  if(status===403)return 'No se pudo autorizar el guardado. Recarga la sesión de tienda y vuelve a intentarlo.';
+  if(status===413)return 'La foto preparada es demasiado grande para guardarla.';
+  if(status===415||status===400)return 'No se pudo leer el formulario. Selecciona de nuevo la foto.';
+  if(status===404)return 'Ese extra ya no está disponible en esta tienda.';
+  return formError;
+}
+
 async function saveExtra(form:HTMLFormElement,url:URL,data:FormData) {
   if(extraSaving.has(form))return;
   const input=form.querySelector<HTMLInputElement>('input[name=photo]');
   const original=input?.files?.[0];
-  if(!input||!original){await changeView(url,{method:'POST',data,form});return;}
+  const submit=form.querySelector<HTMLButtonElement>('button[type=submit]');
   extraSaving.add(form);
   const oldUrl=location.href;
   form.setAttribute('aria-busy','true');
+  if(submit)submit.disabled=true;
+  const report=(message:string)=>{if(form.isConnected)showError(form,message);};
   form.querySelector(':scope > [data-workspace-error]')?.remove();
   try {
-    const {file}=await preparedExtraPhoto(input,original);
+    if(input&&original){
+      let file:File;
+      try{({file}=await preparedExtraPhoto(input,original));}
+      catch(error){
+        report((error instanceof Error?error.message:'No se pudo preparar la foto.')+' Los demás campos siguen rellenados.');
+        if(input.isConnected)input.focus();
+        return;
+      }
+      if(input.files?.[0]!==original){report('Has cambiado la foto. Revisa la vista previa y vuelve a guardar.');return;}
+      data.set('photo',file);
+    }
     if(!form.isConnected||oldUrl!==location.href)return;
-    if(input.files?.[0]!==original){
-      showError(form,'Has cambiado la foto. Revisa la vista previa y vuelve a guardar.');
+    const response=await fetch(url,{method:'POST',body:data,credentials:'same-origin',mode:'same-origin',
+      referrerPolicy:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json'}});
+    const result:unknown=response.headers.get('Content-Type')?.startsWith('application/json')?await response.json().catch(()=>null):null;
+    if(!response.ok){
+      report(result&&typeof result==='object'&&'error' in result&&typeof result.error==='string'?result.error:extraSaveError(response.status));
       return;
     }
-    data.set('photo',file);
-    await changeView(url,{method:'POST',data,form});
-  }catch(error){
-    if(form.isConnected){
-      showError(form,(error instanceof Error?error.message:'No se pudo preparar la foto.')+' Los demás campos siguen rellenados.');
-      input.focus();
+    if(!result||typeof result!=='object'||!('location' in result)||typeof result.location!=='string'){
+      report(formError);return;
     }
-  }finally{extraSaving.delete(form);form.removeAttribute('aria-busy');}
+    const next=new URL(result.location,location.href);
+    if(!scope||next.origin!==location.origin||next.pathname!==scope+'/extras'){
+      report(formError);return;
+    }
+    if(!form.isConnected||oldUrl!==location.href)return;
+    // The write is confirmed. Refresh the list with a separate GET, never by repeating the upload.
+    await changeView(next).then(ok=>{if(!ok&&location.href===oldUrl)location.assign(next);});
+  }catch{report(formError);}
+  finally{
+    extraSaving.delete(form);form.removeAttribute('aria-busy');
+    if(submit)submit.disabled=false;
+  }
 }
 
 document.addEventListener('change',async event=>{

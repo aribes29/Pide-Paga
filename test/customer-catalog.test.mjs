@@ -364,6 +364,19 @@ test('extras de tienda con foto: válidos en productos futuros, aislados por tie
     assert.equal((await save('/nuevo',form('Extra nuevo','Nuevo','0,25',true,new File(['<svg/>'],'test.png',{type:'image/png'})))).status,422);
     assert.equal((await save('/_lino',form('Semillas de lino','Lino','0,20',true))).status,303);
     assert.equal((await save('/nuevo',form('Extra nuevo','Nuevo','0,25',true,new File([photo],'test.png',{type:'image/png'})))).status,303);
+    const requestJson=(url,body,extra={})=>request(manage+url,{method:'POST',
+      headers:{...merchant,Origin:origin,Accept:'application/json',...extra},body});
+    const rejected=await requestJson('/nuevo',form('Archivo malo','Malo','0,25',true,new File(['no es imagen'],'extra.png',{type:'image/png'})));
+    assert.equal(rejected.status,422);
+    assert.deepEqual(await rejected.json(),{error:'Usa una foto válida en JPEG, PNG o WebP de hasta 1,5 MB.'});
+    const oversized=await requestJson('/_lino',form('Semillas de lino','Lino','0,20',true,new File([new Uint8Array(2_000_000)],'grande.png',{type:'image/png'})));
+    assert.equal(oversized.status,413);
+    assert.match((await oversized.json()).error,/1,5 MB/);
+    const updated=await requestJson('/_lino',form('Semillas de lino','Lino','0,20',true,new File([photo],'test.png',{type:'image/png'})));
+    assert.equal(updated.status,200);
+    assert.deepEqual(await updated.json(),{location:manage+'?guardado=1'});
+    assert.equal(updated.headers.has('Location'),false);
+    assert.equal((await request(catalog+picture,{headers:cust})).headers.get('Content-Type'),'image/png');
     assert.match(await (await request(p(catalog,b),{headers:cust})).text(),/Extra nuevo/);
     const customerPost=(url,fields)=>request(url,{method:'POST',headers:{...cust,Origin:origin},body:new URLSearchParams(fields)});
     assert.equal((await customerPost(p(catalog,a)+'/anadir',[['quantity','2'],['extra','_lino']])).status,303);
