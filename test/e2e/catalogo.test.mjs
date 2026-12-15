@@ -412,7 +412,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     const stockBox=await cardStock.boundingBox(), saleBox=await cardSale.boundingBox();
     assert.ok(stockBox && saleBox && stockBox.y>nameBox.y && saleBox.y>stockBox.y && priceBox.y>saleBox.y);
     assert.ok(Math.abs(stockBox.x-saleBox.x)<1 && Math.abs(stockBox.x-priceBox.x)<1);
-    for(const width of [320,1366]){
+    for(const width of [320,390,1366]){
       await page.setViewportSize({width,height:844});
       const layout=await inventoryRow.evaluate(form=>{
         const bounds=form.getBoundingClientRect();
@@ -424,7 +424,9 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       });
       assert.equal(layout.length,3);
       assert.ok(layout.every(field=>field.align==='center'&&Math.abs(field.x-layout[2].x)<.005));
-      if(width>=900)assert.ok(layout[2].x>.5&&layout[2].x<.65);
+      const maxCenter=width===320?.71:.66;
+      assert.ok(layout[2].x>.5&&layout[2].x<maxCenter,JSON.stringify({width,layout}));
+      if(headerCapture&&width===390)await inventoryRow.screenshot({path:join(headerCapture,'noctiva-valores-centrados-movil.png')});
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     }
     await page.setViewportSize({width:390,height:844});
