@@ -41,7 +41,7 @@ export async function merchantExtras(req:Request,db:Database,scope:Scope,match:R
       const purge={action:base+'/'+row.id+'/eliminar',dialogId:'extra-purge-'+row.id,label:row.name,title:'Eliminar extra',
         warning:'Se eliminará «'+row.name+'» definitivamente y no irá a la papelera.',icon:'bin' as const};
       return `<li>${row.has_photo?extraPhoto(base+'/'+row.id+'/foto',row.name,row.photo_revision):extraPlaceholder}
-        <span class="extra-description"><strong>${escape(row.name)}</strong><small class="extra-meta"><span class="extra-list-price">${price(row.price_cents)}</span><span class="extra-state"><span class="extra-inline-separator" aria-hidden="true"> · </span>${row.active?(row.sold_out?'Agotado':'Activo'):(row.sold_out?'Desactivado · Agotado':'Desactivado')}</span></small></span>
+        <span class="extra-description"><strong title="${escape(row.name)}">${escape(row.name)}</strong><small class="extra-meta"><span class="extra-list-price">${price(row.price_cents)}</span><span class="extra-state"><span class="extra-inline-separator" aria-hidden="true"> · </span>${row.active?(row.sold_out?'Agotado':'Activo'):(row.sold_out?'Desactivado · Agotado':'Desactivado')}</span></small></span>
         <div class="extra-row-actions"><a href="${base}/${row.id}" aria-label="Editar ${escape(row.name)}">Editar</a>${trashConfirmTrigger(purge)}</div>
         ${trashConfirmDialog(purge)}</li>`;
     }).join('');
@@ -143,10 +143,13 @@ export const merchantExtrasCss=`
 .extras-manager li small{display:block}
 .extra-list-price{white-space:nowrap;font-variant-numeric:tabular-nums}
 @media(min-width:800px){
-  .extras-list-layout .extra-description{display:grid;grid-template-columns:minmax(0,1fr) max-content;flex:1;align-items:baseline;column-gap:1rem}
+  .extras-manager:has(.extras-list-layout){max-width:45rem}
+  .extras-list-layout li{background:var(--surface,#fff)}
+  .extras-list-layout .extra-description{display:grid;grid-template-columns:minmax(0,1fr) 8.5rem 4.65rem;flex:1;align-items:center;column-gap:.6rem}
+  .extras-list-layout .extra-description strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .extras-list-layout li .extra-meta{display:contents}
-  .extra-list-price{grid-column:2;grid-row:1;font-size:.95rem;font-weight:650}
-  .extra-state{grid-column:1;grid-row:2;font-size:.875rem}
+  .extra-list-price{grid-column:3;grid-row:1;font-size:.95rem;font-weight:650;text-align:end}
+  .extra-state{grid-column:2;grid-row:1;font-size:.85rem;white-space:nowrap;text-align:center}
   .extra-inline-separator{display:none}
 }
 .extra-row-actions{display:flex;align-items:center;gap:.45rem;margin-inline-start:auto;flex:none}

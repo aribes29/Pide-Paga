@@ -1454,8 +1454,16 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
         const label=await firstExtra.locator('.extra-description strong').boundingBox();
         const price=await firstExtra.locator('.extra-list-price').boundingBox();
         assert.ok(label&&price);
-        if(width>=800)assert.ok(price.x>=label.x+label.width&&price.y<label.y+label.height);
-        else assert.ok(price.y>=label.y+label.height-1);
+        if(width>=800){
+          const cells=await Promise.all([
+            firstExtra.locator('.extra-photo').boundingBox(),Promise.resolve(label),firstExtra.locator('.extra-state').boundingBox(),
+            Promise.resolve(price),firstExtra.locator('.extra-row-actions a').first().boundingBox(),firstExtra.locator('.trash-purge').boundingBox(),
+          ]);
+          assert.ok(cells.every(Boolean));
+          const center=box=>box.y+box.height/2;
+          assert.ok(cells.every(box=>Math.abs(center(box)-center(label))<2));
+          assert.ok(cells.slice(1).every((box,i)=>box.x>=cells[i].x+cells[i].width-1));
+        }else assert.ok(price.y>=label.y+label.height-1);
 
         assert.equal(await board.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       }
