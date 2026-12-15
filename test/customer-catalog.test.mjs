@@ -308,7 +308,11 @@ test('domicilio es explícito, preserva el recibo y solo se guarda en tiendas ac
     const menu=await(await request(base+'?ver=pedido',{headers:customer})).text();
     assert.match(menu,/value="domicilio">A domicilio/);
     assert.match(menu,/Entrega sujeta a confirmación/);
-    assert.equal((await post(base+'/realizar-pedido',{...payload,direccion:' '})).status,409);
+    const missing=await post(base+'/realizar-pedido',{...payload,direccion:' '});
+    assert.equal(missing.status,409);
+    const page=await missing.text();
+    assert.match(page,/role="alert" data-notice-only data-address-error><p>Indica la dirección/);
+    assert.match(page,/id="checkout-address"[^>]+aria-invalid="true" autofocus/);
     assert.equal(raw.prepare('SELECT count(*) n FROM customer_orders').get().n,0);
     const result=await post(base+'/realizar-pedido',payload);
     assert.equal(result.status,303);
@@ -341,8 +345,8 @@ test('extras de tienda con foto: válidos en productos futuros, aislados por tie
     assert.match(manager,/<h2 class="merchant-title sr-only">Extras<\/h2>/);
     const p=(prefix,id)=>prefix+'/productos/'+id;
     const picture='/extras/_lino/foto';
-    for(const id of [a,b])assert.match(await (await request(p(catalog,id),{headers:cust})).text(),/<details class="client-extra-picker"><summary>Extras<\/summary>.*_lino/s);
-    assert.doesNotMatch(await (await request(p('/comprar/otra',d),{headers:cust})).text(),/client-extra-picker/);
+    for(const id of [a,b])assert.match(await (await request(p(catalog,id),{headers:cust})).text(),/id="client-extras-title">Extras<\/h2>.*class="client-extra-grid".*_lino/s);
+    assert.doesNotMatch(await (await request(p('/comprar/otra',d),{headers:cust})).text(),/client-extra-grid/);
     assert.equal((await request('/comprar/otra'+picture,{headers:cust})).status,404);
     assert.equal((await request(catalog+picture)).status,401);
     const image=await request(catalog+picture,{headers:cust});
@@ -372,6 +376,24 @@ test('extras de tienda con foto: válidos en productos futuros, aislados por tie
     assert.equal((await request(catalog+picture,{headers:cust})).status,404);
     assert.doesNotMatch(await (await request(p(catalog,b),{headers:cust})).text(),/value="_lino"/);
     assert.equal(raw.prepare('SELECT unit_cents FROM customer_order_lines WHERE order_id=?').get(id).unit_cents,470);
+    const exhausted=form('Lino alternativo','Lino','0,65',true);
+    exhausted.set('sold_out','1');
+    assert.equal((await save('/_lino',exhausted)).status,303);
+    assert.match(await (await request(manage,{headers:merchant})).text(),/0,65.*Agotado/);
+    assert.doesNotMatch(await (await request(p(catalog,b),{headers:cust})).text(),/value="_lino"/);
+    assert.equal((await request(catalog+picture,{headers:cust})).status,404);
+    assert.equal((await customerPost(p(catalog,b)+'/anadir',[['quantity','1'],['extra','_lino']])).status,422);
+    exhausted.delete('sold_out');
+    assert.equal((await save('/_lino',exhausted)).status,303);
+    assert.equal((await request(catalog+picture,{headers:cust})).status,200);
+    const remove=(values,from=origin)=>request(manage+'/_lino/eliminar',{method:'POST',headers:{...merchant,Origin:from},body:new URLSearchParams(values)});
+    assert.equal((await remove({confirmar:'1'},'https://other.invalid')).status,403);
+    assert.equal((await remove({})).status,400);
+    assert.equal((await remove({confirmar:'1'})).status,303);
+    assert.equal(raw.prepare("SELECT count(*) n FROM store_extras WHERE store_slug='noctiva' AND id='_lino'").get().n,0);
+    assert.equal((await request(catalog+picture,{headers:cust})).status,404);
+    assert.equal(raw.prepare('SELECT unit_cents FROM customer_order_lines WHERE order_id=?').get(id).unit_cents,470);
+
   } finally {raw.close();}
 });
 
@@ -385,7 +407,7 @@ test('los primeros planos del piloto reemplazan solo las fotos originales de NOC
     raw.prepare("UPDATE store_extras SET photo=?,photo_type='image/png',price_cents=20 WHERE store_slug='noctiva' AND id='_lino'").run(photo);
     const custom=picture('_lino');
     raw.exec(`INSERT INTO stores VALUES ('otra','Otra tienda');
-      INSERT INTO store_extras SELECT 'otra',id,name,label,price_cents,active,photo,photo_type FROM store_extras WHERE store_slug='noctiva' AND id='_calabaza'`);
+      INSERT INTO store_extras(store_slug,id,name,label,price_cents,active,photo,photo_type) SELECT 'otra',id,name,label,price_cents,active,photo,photo_type FROM store_extras WHERE store_slug='noctiva' AND id='_calabaza'`);
     migrate('0026_noctiva_trial_extra_photo_closeups');
     migrate('0026_noctiva_trial_extra_photo_closeups');
     const after=picture('_calabaza');
@@ -397,4 +419,27 @@ test('los primeros planos del piloto reemplazan solo las fotos originales de NOC
     assert.deepEqual(picture('_lino'),custom);
     assert.deepEqual(raw.prepare("SELECT photo FROM store_extras WHERE store_slug='otra' AND id='_calabaza'").get().photo,before.photo);
   }finally{raw.close();}
+});
+
+test('renueva solo el lino, la chía y la miel de muestra, sin alterar fotos personalizadas',()=>{
+  const {raw}=setup();
+  const migrate=name=>raw.exec(readFileSync(new URL('../drizzle/'+name+'.sql',import.meta.url),'utf8'));
+  const picture=id=>raw.prepare("SELECT photo,name,price_cents,active FROM store_extras WHERE store_slug='noctiva' AND id=?").get(id);
+  try{
+    migrate('0025_noctiva_trial_extras');
+    migrate('0026_noctiva_trial_extra_photo_closeups');
+    const before=Object.fromEntries(['_lino','_chia','_calabaza','_miel'].map(id=>[id,picture(id)]));
+    migrate('0027_noctiva_extra_distinct_photos');
+    for(const id of ['_lino','_chia','_miel']){
+      const after=picture(id);
+      assert.notDeepEqual(after.photo,before[id].photo);
+      assert.deepEqual({...after,photo:null},{...before[id],photo:null});
+    }
+    assert.deepEqual(picture('_calabaza'),before._calabaza);
+    raw.prepare("UPDATE store_extras SET photo=?,photo_type='image/png',price_cents=25 WHERE store_slug='noctiva' AND id='_chia'").run(photo);
+    const custom=picture('_chia'),flax=picture('_lino');
+    migrate('0027_noctiva_extra_distinct_photos');
+    assert.deepEqual(picture('_chia'),custom);
+    assert.deepEqual(picture('_lino'),flax);
+  } finally {raw.close();}
 });

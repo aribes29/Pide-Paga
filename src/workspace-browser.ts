@@ -1,4 +1,5 @@
 import { prepareExtraPhoto } from './photo-resize.js';
+import { cleanWorkspaceHistory } from './workspace-history.js';
 
 const main = document.querySelector<HTMLElement>('main[data-workspace]');
 const scope = main?.dataset.workspace;
@@ -9,8 +10,8 @@ const load = 'pide-paga:workspace-load';
 // Only recognize application views and actions within this store. OAuth and
 // sign-out, print, downloads and links out of the store keep normal navigation.
 const id = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-const merchantRead = new RegExp('^/(?:productos/(?:nuevo|papelera|'+id+'(?:/(?:editar|eliminar))?)|pedidos(?:/'+id+'(?:/eliminar)?)?|extras(?:/(?:nuevo|_[a-z0-9_-]{1,31}))?|puntos(?:/'+id+'/eliminar)?)$');
-const merchantWrite = new RegExp('^/(?:ajustes|extras/(?:nuevo|_[a-z0-9_-]{1,31})|productos/'+id+'/(?:stock|quitar-stock|poner-a-la-venta|retirar-de-la-venta|ajustar-existencias|borrar|recuperar|eliminar)|pedidos/'+id+'/(?:borrar|recuperar|eliminar)|puntos(?:/'+id+'/(?:borrar|recuperar|eliminar))?)$');
+const merchantRead = new RegExp('^/(?:productos/(?:nuevo|papelera|'+id+'(?:/(?:editar|eliminar))?)|pedidos(?:/'+id+'(?:/eliminar)?)?|extras(?:/(?:nuevo|_[a-z0-9_-]{1,31}(?:/eliminar)?))?|puntos(?:/'+id+'/eliminar)?)$');
+const merchantWrite = new RegExp('^/(?:ajustes|extras/(?:nuevo|_[a-z0-9_-]{1,31}(?:/eliminar)?)|productos/'+id+'/(?:stock|quitar-stock|poner-a-la-venta|retirar-de-la-venta|ajustar-existencias|borrar|recuperar|eliminar)|pedidos/'+id+'/(?:borrar|recuperar|eliminar)|puntos(?:/'+id+'/(?:borrar|recuperar|eliminar))?)$');
 const customerRead = new RegExp('^/productos/'+id+'$');
 const customerWrite = new RegExp('^/(?:realizar-pedido|productos/'+id+'/(?:anadir|quitar))$');
 const formError = 'No se pudo confirmar la acción. Comprueba el estado antes de volver a intentarlo.';
@@ -47,6 +48,8 @@ function updateHistory(next: URL, mode: 'push' | 'replace' | 'pop') {
 }
 
 function restoreFocus(previous: HTMLElement | null, inside: HTMLElement) {
+  const catalog=inside.querySelector('[data-order-receipt]')?inside.querySelector<HTMLElement>('#customer-products'):null;
+  if(catalog){catalog.focus({preventScroll:true});return;}
   const match = previous?.id ? document.getElementById(previous.id) : null;
   if (match instanceof HTMLElement && inside.contains(match)) match.focus({preventScroll:true});
   else if (previous?.isConnected) previous.focus({preventScroll:true});
@@ -115,7 +118,7 @@ async function changeView(url: URL, options: {
       if (focus instanceof HTMLElement) focus.focus({preventScroll:true});
       return true;
     }
-    const nextUrl = validationView ? displayed : final;
+    const nextUrl = validationView ? new URL(displayed) : cleanWorkspaceHistory(final,displayed,options.history==='pop');
     if (!posting && url.hash) nextUrl.hash = url.hash;
     const samePath = nextUrl.pathname === displayed.pathname;
     updateHistory(nextUrl,options.history==='pop'?'pop':posting&&samePath?'replace':'push');
@@ -142,6 +145,14 @@ async function changeView(url: URL, options: {
 }
 
 if (main && scope && typeof fetch === 'function' && typeof DOMParser === 'function') {
+  if(allowed(displayed)){
+    const initial=cleanWorkspaceHistory(displayed);
+    if(initial.href!==displayed.href){
+      // Initial load still announces the server-rendered result once.
+      history.replaceState(history.state,'',initial);
+      displayed=initial;
+    }
+  }
   document.addEventListener('click', event => {
     if (!(event.target instanceof Element) || event.defaultPrevented || event.button!==0 ||
       event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -179,7 +190,9 @@ if (main && scope && typeof fetch === 'function' && typeof DOMParser === 'functi
     event.detail.result = changeView(event.detail.url);
   });
   window.addEventListener('popstate',()=>{
-    const url = new URL(location.href);
+    const raw = new URL(location.href);
+    const url = allowed(raw)?cleanWorkspaceHistory(raw,displayed,true):raw;
+    if (url.href!==raw.href)history.replaceState(history.state,'',url);
     if (url.pathname===displayed.pathname && url.search===displayed.search) { displayed=url; return; }
     if (busy) { pendingHistory=url; return; }
     if (allowed(url)) void changeView(url,{history:'pop'}).then(ok=>{if(!ok)location.assign(url);});
