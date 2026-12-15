@@ -329,7 +329,7 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
   if(extras){
     if(selected.accessRole!=='owner')return respond(null,403);
     return merchantExtras(req,db,{slug:selected.slug,tokenHash,now},extras,respond,body=>
-      merchantPage(selected.name,'Extras',body,{nav:{slug:selected.slug,active:'extras',canManage:true}}));
+      merchantPage(selected.name,'Extras',body,{quietHeading:true,nav:{slug:selected.slug,active:'extras',canManage:true}}));
   }
   if(points)return merchantPoints(req,db,selected,tokenHash,now,points,respond);
   if(catalog) return productRoute(req,db,selected,tokenHash,now,catalog,respond);
