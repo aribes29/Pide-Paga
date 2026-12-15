@@ -1,4 +1,4 @@
-export {};
+import { prepareExtraPhoto } from './photo-resize.js';
 
 const main = document.querySelector<HTMLElement>('main[data-workspace]');
 const scope = main?.dataset.workspace;
@@ -169,9 +169,10 @@ if (main && scope && typeof fetch === 'function' && typeof DOMParser === 'functi
     event.preventDefault();
     if (busy) return;
     const values = new FormData(form,submitter);
+    if(form.hasAttribute('data-extra-form')){void saveExtra(form,url,values);return;}
     const data = new URLSearchParams();
     values.forEach((value,key)=>{if(typeof value==='string')data.append(key,value);});
-    void changeView(url,{method:'POST',data:form.hasAttribute('data-extra-form')?values:data,form});
+    void changeView(url,{method:'POST',data,form});
   });
   document.addEventListener(load,event=>{
     if (!(event instanceof CustomEvent) || !(event.detail?.url instanceof URL) || !allowed(event.detail.url)) return;
@@ -186,20 +187,71 @@ if (main && scope && typeof fetch === 'function' && typeof DOMParser === 'functi
   });
 }
 
+const photoJobs=new WeakMap<HTMLInputElement,{original:File;promise:ReturnType<typeof prepareExtraPhoto>}>();
+const extraSaving=new WeakSet<HTMLFormElement>();
+const initialExtraPreview=new WeakMap<Element,Node[]>();
+
+function preparedExtraPhoto(input:HTMLInputElement,original:File){
+  const job=photoJobs.get(input);
+  if(job?.original===original)return job.promise;
+  const promise=prepareExtraPhoto(original);
+  photoJobs.set(input,{original,promise});
+  return promise;
+}
+
+async function saveExtra(form:HTMLFormElement,url:URL,data:FormData) {
+  if(extraSaving.has(form))return;
+  const input=form.querySelector<HTMLInputElement>('input[name=photo]');
+  const original=input?.files?.[0];
+  if(!input||!original){await changeView(url,{method:'POST',data,form});return;}
+  extraSaving.add(form);
+  const oldUrl=location.href;
+  form.setAttribute('aria-busy','true');
+  form.querySelector(':scope > [data-workspace-error]')?.remove();
+  try {
+    const {file}=await preparedExtraPhoto(input,original);
+    if(!form.isConnected||oldUrl!==location.href)return;
+    if(input.files?.[0]!==original){
+      showError(form,'Has cambiado la foto. Revisa la vista previa y vuelve a guardar.');
+      return;
+    }
+    data.set('photo',file);
+    await changeView(url,{method:'POST',data,form});
+  }catch(error){
+    if(form.isConnected){
+      showError(form,(error instanceof Error?error.message:'No se pudo preparar la foto.')+' Los demás campos siguen rellenados.');
+      input.focus();
+    }
+  }finally{extraSaving.delete(form);form.removeAttribute('aria-busy');}
+}
+
 document.addEventListener('change',async event=>{
   const input=event.target;
-  if(!(input instanceof HTMLInputElement)||input.name!=='photo'||!input.form?.hasAttribute('data-extra-form'))return;
-  const file=input.files?.[0],preview=input.form.querySelector('[data-extra-preview]');
-  if(!file||!preview||file.size>1_500_000||!['image/jpeg','image/webp','image/png'].includes(file.type))return;
-  const bitmap=await createImageBitmap(file).catch(()=>null);
-  if(!bitmap)return;
+  const form=input instanceof HTMLInputElement?input.form:null;
+  if(!(input instanceof HTMLInputElement)||input.name!=='photo'||!form?.hasAttribute('data-extra-form'))return;
+  const original=input.files?.[0],container=form.querySelector('[data-extra-preview]');
+  const status=form.querySelector('[data-extra-photo-status]');
+  if(!container)return;
+  if(!initialExtraPreview.has(container))initialExtraPreview.set(container,[...container.childNodes]);
+  form.querySelector(':scope > [data-workspace-error]')?.remove();
+  if(!original){
+    photoJobs.delete(input);
+    container.replaceChildren(...initialExtraPreview.get(container)!);
+    if(status)status.textContent='';
+    return;
+  }
+  if(status)status.textContent='Preparando la foto…';
   try {
-    if(!preview.isConnected||input.files?.[0]!==file)return;
-    const canvas=document.createElement('canvas');
-    canvas.className='extra-photo';canvas.width=88;canvas.height=88;
-    canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Vista previa de la foto');
-    const side=Math.min(bitmap.width,bitmap.height);
-    canvas.getContext('2d')?.drawImage(bitmap,(bitmap.width-side)/2,(bitmap.height-side)/2,side,side,0,0,88,88);
-    preview.replaceChildren(canvas);
-  } finally {bitmap.close();}
+    const {preview}=await preparedExtraPhoto(input,original);
+    if(!container.isConnected||input.files?.[0]!==original)return;
+    preview.className='extra-photo';
+    preview.setAttribute('role','img');preview.setAttribute('aria-label','Vista previa de la foto');
+    container.replaceChildren(preview);
+    if(status)status.textContent='';
+  } catch(error) {
+    if(!container.isConnected||input.files?.[0]!==original)return;
+    container.replaceChildren(...initialExtraPreview.get(container)!);
+    if(status)status.textContent='';
+    if(!extraSaving.has(form))showError(form,(error instanceof Error?error.message:'No se pudo preparar la foto.')+' Los demás campos siguen rellenados.');
+  }
 });

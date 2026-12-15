@@ -374,3 +374,27 @@ test('extras de tienda con foto: válidos en productos futuros, aislados por tie
     assert.equal(raw.prepare('SELECT unit_cents FROM customer_order_lines WHERE order_id=?').get(id).unit_cents,470);
   } finally {raw.close();}
 });
+
+test('los primeros planos del piloto reemplazan solo las fotos originales de NOCTIVA',()=>{
+  const {raw}=setup();
+  const migrate=name=>raw.exec(readFileSync(new URL('../drizzle/'+name+'.sql',import.meta.url),'utf8'));
+  const picture=id=>raw.prepare("SELECT photo,photo_type,label,price_cents,active FROM store_extras WHERE store_slug='noctiva' AND id=?").get(id);
+  try{
+    migrate('0025_noctiva_trial_extras');
+    const before=picture('_calabaza');
+    raw.prepare("UPDATE store_extras SET photo=?,photo_type='image/png',price_cents=20 WHERE store_slug='noctiva' AND id='_lino'").run(photo);
+    const custom=picture('_lino');
+    raw.exec(`INSERT INTO stores VALUES ('otra','Otra tienda');
+      INSERT INTO store_extras SELECT 'otra',id,name,label,price_cents,active,photo,photo_type FROM store_extras WHERE store_slug='noctiva' AND id='_calabaza'`);
+    migrate('0026_noctiva_trial_extra_photo_closeups');
+    migrate('0026_noctiva_trial_extra_photo_closeups');
+    const after=picture('_calabaza');
+    assert.notDeepEqual(after.photo,before.photo);
+    assert.equal(after.photo_type,'image/webp');
+    assert.equal(after.label,before.label);
+    assert.equal(after.price_cents,before.price_cents);
+    assert.equal(after.active,before.active);
+    assert.deepEqual(picture('_lino'),custom);
+    assert.deepEqual(raw.prepare("SELECT photo FROM store_extras WHERE store_slug='otra' AND id='_calabaza'").get().photo,before.photo);
+  }finally{raw.close();}
+});

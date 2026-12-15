@@ -1332,13 +1332,32 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       await f.getByLabel('Nombre',{exact:true}).fill('Coco rallado');
       await f.getByLabel('Nombre corto').fill('Coco');
       await f.getByLabel('Precio por unidad').fill('0,35');
-      await f.getByLabel('Foto (opcional)',{exact:true}).setInputFiles({
-        name:'coco.webp',mimeType:'image/webp',buffer:Buffer.from(raw.prepare("SELECT photo FROM store_extras WHERE id='_lino'").get().photo),
-      });
+      const uploadPhoto=f.getByLabel('Foto (opcional)',{exact:true});
+      const bigPhoto={name:'extra-grande.png',mimeType:'image/png',buffer:large};
+      await uploadPhoto.setInputFiles(bigPhoto);
       const thumbnail=f.locator('[data-extra-preview] canvas');
       assert.equal(await thumbnail.evaluate(img=>getComputedStyle(img).borderRadius),'50%');
       await f.getByRole('button',{name:'Guardar extra'}).click();
       await board.getByText('Coco rallado',{exact:true}).waitFor();
+      const saved=raw.prepare("SELECT photo_type,length(photo) AS size FROM store_extras WHERE name='Coco rallado'").get();
+      assert.match(saved.photo_type,/^image\/(webp|jpeg)$/);
+      assert.ok(saved.size>0&&saved.size<200_000,'el original de más de 1,5 MB no se guarda');
+      const originalChia=raw.prepare("SELECT photo FROM store_extras WHERE id='_chia'").get().photo;
+      await board.getByRole('link',{name:'Editar Semillas de chía',exact:true}).click();
+      await f.getByLabel('Precio por unidad').fill('0,20');
+      await uploadPhoto.setInputFiles({name:'dañada.png',mimeType:'image/png',buffer:Buffer.from('no es una foto')});
+      await f.getByRole('alert').getByText(/No se pudo abrir la foto/).waitFor();
+      await f.getByRole('button',{name:'Guardar extra'}).click();
+      await f.getByRole('alert').getByText(/Los demás campos siguen rellenados/).waitFor();
+      assert.equal(await f.getByLabel('Precio por unidad').inputValue(),'0,20');
+      assert.deepEqual(raw.prepare("SELECT photo FROM store_extras WHERE id='_chia'").get().photo,originalChia);
+      await uploadPhoto.setInputFiles(bigPhoto);
+      await f.getByRole('button',{name:'Guardar extra'}).click();
+      await board.getByText('Semillas de chía',{exact:true}).waitFor();
+      const edited=raw.prepare("SELECT price_cents,photo,length(photo) AS size FROM store_extras WHERE id='_chia'").get();
+      assert.notDeepEqual(edited.photo,originalChia);
+      assert.ok(edited.size>0&&edited.size<200_000);
+      assert.equal(edited.price_cents,20);
       assert.equal(await board.locator('header.commerce-masthead').getAttribute('data-extras-same-document'),'1');
       const id=raw.prepare("SELECT id FROM store_products WHERE store_slug='noctiva' AND sale_units>=2 AND deleted_at IS NULL AND catalog_visible=1 LIMIT 1").get().id;
       await preview.setViewportSize({width:390,height:844});
@@ -1369,7 +1388,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       const tile=extras.locator('label').filter({hasText:'Coco'});
       await tile.locator('.client-extra-tile-content').click();
       assert.equal(await tile.getByRole('checkbox').isChecked(),true);
-      assert.equal(await tile.locator('img').evaluate(async img=>{await img.decode();return [getComputedStyle(img).borderRadius,img.width,img.height].join(',');}),'50%,42,42');
+      assert.equal(await tile.locator('img').evaluate(async img=>{await img.decode();return [getComputedStyle(img).borderRadius,img.width,img.height,img.naturalWidth,img.naturalHeight].join(',');}),'50%,42,42,320,320');
       assert.equal(await preview.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       const base=raw.prepare('SELECT price_cents FROM store_products WHERE id=?').get(id).price_cents;
       const expected=new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format((base+35)/100);

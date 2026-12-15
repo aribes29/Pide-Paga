@@ -39,3 +39,30 @@ export async function preparePhoto(file:File):Promise<File> {
     throw new Error('No se pudo reducir la foto lo suficiente en este navegador.');
   } finally { bitmap.close(); canvas.width=1; canvas.height=1; }
 }
+
+export async function prepareExtraPhoto(file:File):Promise<{file:File;preview:HTMLCanvasElement}> {
+  if(!formats.has(file.type))throw new Error('Usa una foto en formato JPEG, PNG o WebP.');
+  if(!file.size)throw new Error('La foto está vacía.');
+  if(file.size>maxInputBytes)throw new Error('La foto supera los 30 MB y este dispositivo no puede prepararla aquí.');
+  if(typeof createImageBitmap!=='function')throw new Error('Este navegador no puede preparar la foto. Prueba con otro navegador.');
+  const bitmap=await createImageBitmap(file).catch(()=>null);
+  if(!bitmap)throw new Error('No se pudo abrir la foto. Comprueba que sea un JPEG, PNG o WebP válido.');
+  const canvas=document.createElement('canvas'),preview=document.createElement('canvas');
+  try {
+    if(bitmap.width*bitmap.height>maxPixels)throw new Error('La foto tiene demasiados píxeles para reducirla en este dispositivo.');
+    const side=Math.min(bitmap.width,bitmap.height);
+    canvas.width=canvas.height=Math.min(320,side);
+    const draw=canvas.getContext('2d',{alpha:false});
+    if(!draw)throw new Error('Este navegador no ha podido preparar la foto.');
+    draw.fillStyle='#fff';draw.fillRect(0,0,canvas.width,canvas.height);
+    draw.drawImage(bitmap,(bitmap.width-side)/2,(bitmap.height-side)/2,side,side,0,0,canvas.width,canvas.height);
+    // Always upload the cropped raster, not the original or its metadata.
+    let encoded=await encode(canvas,'image/webp',.82);
+    if(encoded?.type!=='image/webp')encoded=await encode(canvas,'image/jpeg',.84);
+    if(!encoded||!encoded.size||encoded.size>targetBytes||!['image/webp','image/jpeg'].includes(encoded.type))
+      throw new Error('No se pudo reducir la foto lo suficiente en este navegador.');
+    preview.width=preview.height=88;
+    preview.getContext('2d')?.drawImage(canvas,0,0,88,88);
+    return {file:new File([encoded],encoded.type==='image/webp'?'foto-extra.webp':'foto-extra.jpg',{type:encoded.type}),preview};
+  } finally {bitmap.close();canvas.width=canvas.height=1;}
+}
