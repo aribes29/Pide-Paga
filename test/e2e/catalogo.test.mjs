@@ -1487,7 +1487,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
           quantity.boundingBox(),strip.boundingBox(),add.boundingBox(),strip.locator('img').first().boundingBox(),
         ]);
         assert.ok(qLabel&&eLabel&&q&&rail&&button&&firstPhoto);
-        assert.ok(Math.abs(qLabel.y-eLabel.y)<2,'Cantidad y Extras comparten la línea superior');
+        assert.ok(Math.abs(qLabel.y-eLabel.y)<2,`Cantidad y Extras comparten la línea superior en ${width}px: ${qLabel.y}, ${eLabel.y}`);
         assert.ok(Math.abs((eLabel.x+eLabel.width/2)-(firstPhoto.x+firstPhoto.width/2))<3,'Extras está justo sobre la primera foto');
         assert.ok((width>810?q.width>=62:q.width<=50)&&rail.x>q.x+q.width&&button.x>=rail.x+rail.width);
         if(width<=390){

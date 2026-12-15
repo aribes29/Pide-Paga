@@ -196,7 +196,7 @@ body.commerce-ui:has(.client-cart:modal){overflow:hidden}
   .customer-ui .client-detail-info form{min-height:clamp(174px,29vh,214px);padding:clamp(.7rem,2vw,1.35rem)}
   .commerce-ui .client-order-config{grid-template-columns:max-content minmax(0,1fr);grid-template-areas:"quantity purchase";column-gap:clamp(.65rem,2.1vw,2rem);margin:0}
   .commerce-ui .client-order-config.with-extras{grid-template-columns:max-content minmax(0,1fr) max-content;grid-template-areas:"quantity extras purchase"}
-  .client-config-quantity,.client-config-extras{display:grid;grid-template-rows:auto minmax(92px,auto);align-items:center;gap:.45rem;min-width:0}
+  .client-config-quantity,.client-config-extras{display:grid;grid-template-rows:auto minmax(92px,max-content);align-items:center;align-content:start;align-self:stretch;gap:.45rem;min-width:0}
   .client-config-quantity{grid-area:quantity}
   .client-config-extras{grid-area:extras;width:max-content;max-width:100%;justify-self:center}
   .commerce-ui :is(.client-config-quantity,.client-config-extras)>*{grid-area:auto}
