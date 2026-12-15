@@ -67,7 +67,7 @@ export async function merchantOrderPage(req:Request,db:Database,scope:Scope,name
   if(id) {
     const [detail,count]=await Promise.all([repo.detail(scope,id),repo.count(scope)]);
     if(!detail)return null;
-    return merchantPage(name,'Pedido '+orderRef(id),`${liveOrderTools(base,count?.count??0,{lifetime:count?.lifetime,revision:count?.revision})}<section class="inventory order-detail-summary" aria-label="Resumen del pedido"><p>${escape(name)} · ${meta(detail)}</p><p>Pedido de prueba. Sin pago registrado.</p>
+    return merchantPage(name,'Pedido '+orderRef(id),`${liveOrderTools(base,count?.count??0,{lifetime:count?.lifetime,revision:count?.revision})}<section class="inventory order-detail-summary" aria-label="Resumen del pedido"><p>${escape(name)} · ${meta(detail)}</p>
     ${detail.home_delivery_address?`<p><strong>A domicilio</strong> · ${escape(detail.home_delivery_address)}</p>`:''}
     ${!detail.home_delivery_address&&deliveryLabel(detail)?`<p><strong>${escape(deliveryLabel(detail)!)}</strong>${detail.delivery_point_address?' · '+escape(detail.delivery_point_address):''}</p>`:''}
     <ul class="inventory-list">${detail.lines.map(l=>`<li class="order-detail-line">

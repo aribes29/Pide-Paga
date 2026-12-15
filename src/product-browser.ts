@@ -9,7 +9,7 @@ function mountProductControls() {
   const form=document.querySelector<HTMLFormElement>('#product-form');
   const feedback=document.querySelector<HTMLParagraphElement>('#product-feedback');
   const progress=document.querySelector<HTMLParagraphElement>('#product-progress');
-  const button=form?.querySelector<HTMLButtonElement>('button[type="submit"]');
+  const button=document.querySelector<HTMLButtonElement>('button[form="product-form"][type="submit"]');
   const photoInput=form?.querySelector<HTMLInputElement>('#photo');
 
   if (form && feedback && progress && button && photoInput && typeof window.fetch==='function') {

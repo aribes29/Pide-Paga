@@ -101,7 +101,8 @@ export async function productRoute(
   const item=id&&(action==='detalle'||action==='editar')?await repo.detail(scope,id):null;
   if (action==='detalle'||action==='editar') {
     if (!item) return reply(null,404);
-    if (action==='detalle') return reply(productDetail(shop.name,base,item,owner,undefined,owner?url.searchParams.get('venta'):null),200,localForm);
+    if (action==='detalle') return owner ? reply(productsPage(shop.name,base,undefined,item),200,editForm) :
+      reply(productDetail(shop.name,base,item,false),200,localForm);
   }
   const enhanced=formAction&&req.method==='POST'&&(req.headers.get('Accept')??'').split(',').some(t=>t.trim()==='application/json');
   const formPage=(status=200, feedback?:Parameters<typeof productsPage>[2])=>
@@ -168,8 +169,10 @@ export async function productRoute(
   }
   const form=await readForm(req);
   if (typeof form==='number') return formPage(form,{error:form===413?'La foto supera el tamaño permitido.':'No se pudo leer el formulario. Vuelve a intentarlo.'});
-  const levels=action==='nuevo'?parseStockLevels(form,{allowEmpty:true}):undefined;
-  if(action==='nuevo' && !levels){
+  const updatingLevels=action==='editar' && ['stockUnits','saleUnits','previousStock','previousSale'].some(key=>form.has(key));
+  const levels=action==='nuevo'?parseStockLevels(form,{allowEmpty:true}):updatingLevels?parseStockLevels(form):undefined;
+  const previous=updatingLevels?parseStockLevels(form,{previous:true}):undefined;
+  if((action==='nuevo' && !levels) || (updatingLevels && (!levels || !previous))){
     const product=await validateProduct(form);
     const get=(k:string)=>{const value=form.get(k);return typeof value==='string'?value.slice(0,6):'';};
     return formPage(422,{error:'Introduce cantidades enteras. Las unidades a la venta no pueden superar el inventario.',
@@ -183,7 +186,11 @@ export async function productRoute(
     return formPage(422,{error:'Elige una nueva foto o marca «Quitar la foto actual», pero no ambas opciones.'});
   let location:string;
   if(action==='editar'&&id) {
-    if(!await repo.update(scope,id,result.product,!!result.product.photo||remove.length===1)) return formPage(409,{error:'No se pudieron guardar los cambios. El producto ya no está disponible.'});
+    if(!await repo.update(scope,id,result.product,!!result.product.photo||remove.length===1,levels,previous)) {
+      const current=await repo.detail(scope,id);
+      return formPage(409,{error:!current?'El producto ya no está disponible.':
+        'El inventario o las unidades a la venta han cambiado. Vuelve a abrir la ficha y revisa las cantidades antes de guardar.'});
+    }
     location=base+'?actualizado=1#catalog-heading';
   } else {
     const newId=crypto.randomUUID();

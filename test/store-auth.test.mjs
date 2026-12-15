@@ -121,7 +121,7 @@ test('el propietario da de alta un producto y recupera su foto privada', async()
   assert.match(await recent.text(),/Producto guardado en tu tienda.*Producto &lt;de prueba&gt;/s);
   const detailUrl='/tiendas/noctiva/productos/'+row.id;
   const details=await request(detailUrl,{headers:signed});
-  assert.match(await details.text(),/Descripción de prueba.*3,50.*Leche.*250 g/s);
+  assert.match(await details.text(),/Descripción de prueba.*Leche.*name="quantity"[^>]+value="250".*name="price"[^>]+value="3,50"/s);
   assert.equal((await request(detailUrl)).status,303);
   const photoUrl=detailUrl+'/foto';
   const picture=await request(photoUrl,{headers:signed});
@@ -250,6 +250,36 @@ test('el propietario puede editar, borrar y recuperar sin perder la foto',async(
   raw.close();
 });
 
+test('el detalle modifica ficha y existencias en una sola operación, sin reponer unidades de un pedido concurrente',async()=>{
+  const {request,raw}=setup();
+  try {
+    const signed=await login(request,'test-owner',owner);
+    const headers={...signed,Origin:origin,Accept:'application/json'};
+    const post=(path,fields)=>request(path,{method:'POST',headers,body:productForm(fields)});
+    assert.equal((await post(productUrl,{stockUnits:'4',saleUnits:'3'})).status,201);
+    const {id}=raw.prepare('SELECT id FROM store_products').get();
+    const path='/tiendas/noctiva/productos/'+id;
+    const markup=await (await request(path,{headers:signed})).text();
+    assert.match(markup,/name="previousStock" value="4".*name="previousSale" value="3"/s);
+    assert.match(markup,/form="product-form"[^>]*>Modificar producto.*Cancelar.*aria-label="Borrar producto"/s);
+    const fields={name:'Ficha actualizada',ingredients:'Leche y cultivos',quantity:'400',price:'4,25',photo:'',
+      stockUnits:'6',saleUnits:'4',previousStock:'4',previousSale:'3'};
+    const product=()=>({...raw.prepare('SELECT name,ingredients,quantity_milli,price_cents,stock_units,sale_units FROM store_products').get()});
+    const before=product();
+    assert.equal((await post(path+'/editar',{...fields,saleUnits:'7'})).status,422);
+    assert.deepEqual(product(),before);
+    raw.prepare('UPDATE store_products SET sale_units = sale_units-1 WHERE id=?').run(id);
+    const stale=await post(path+'/editar',fields);
+    assert.equal(stale.status,409);
+    assert.match((await stale.json()).error,/han cambiado/);
+    assert.deepEqual(product(),{...before,sale_units:2});
+    const updated=await post(path+'/editar',{...fields,previousSale:'2'});
+    assert.equal(updated.status,200);
+    assert.deepEqual(product(),{name:'Ficha actualizada',ingredients:'Leche y cultivos',quantity_milli:400000,price_cents:425,stock_units:6,sale_units:4});
+    assert.deepEqual(Buffer.from(await (await request(path+'/foto',{headers:signed})).arrayBuffer()),photo);
+  } finally {raw.close();}
+});
+
 test('la papelera y las operaciones de gestión requieren permiso de propietario y mismo origen',async()=>{
   const {request,raw}=setup();
   raw.exec(`INSERT INTO stores VALUES ('otra','Otra tienda');
@@ -309,7 +339,7 @@ test('el stock suma y resta unidades, no baja de cero y se conserva al restaurar
   const count=()=>raw.prepare('SELECT stock_units FROM store_products').get().stock_units;
   const stock=n=>new URLSearchParams({quantity:String(n)});
   assert.match(await inventory(),/name="stockUnits"[^>]+value="0"/);
-  assert.match(await (await request(item,{headers:signed})).text(),/name="quantity"[^>]+required[^>]*>.*Añadir stock/s);
+  assert.match(await (await request(item,{headers:signed})).text(),/name="stockUnits"[^>]+required[^>]+value="0"/);
   const removing=item+'/quitar-stock';
   const memberDetails=await request(item,{headers:staff});
   assert.doesNotMatch(await memberDetails.text(),/(Añadir|Quitar) stock/);

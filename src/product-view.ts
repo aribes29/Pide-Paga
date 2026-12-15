@@ -23,43 +23,55 @@ const draft=(item:ProductDetail):ProductFields=>({
   quantity:item.quantity_milli===null?'':String(item.quantity_milli/1000).replace('.',','),
   price:(item.price_cents/100).toFixed(2).replace('.',','),
 });
-const productScreen=(title:string,name:string,base:string,body:string,canManage=true,active:MerchantSection='products')=>{
+const productScreen=(title:string,name:string,base:string,body:string,canManage=true,active:MerchantSection='products',compactHeading=false)=>{
   const slug=decodeURIComponent(base.split('/').at(-1)!);
-  return merchantPage(name,title,body,{quietHeading:(active==='trash'&&title==='Papelera')||(active==='new-product'&&slug==='noctiva'),nav:{slug,active,canManage}});
+  return merchantPage(name,title,body,{quietHeading:(active==='trash'&&title==='Papelera')||(active==='new-product'&&slug==='noctiva')||compactHeading,nav:{slug,active,canManage}});
 };
 export function productsPage(name:string, base:string, feedback?:FormError, item?:ProductDetail):string {
   const fields=feedback?.fields??(item?draft(item):undefined);
-  const title=item?'Modificar producto':'Nuevo producto';
-  const back=item?productUrl(base,item.id):base;
-  const action=item?back+'/editar':base+'/productos/nuevo';
+  const title=item?item.name:'Nuevo producto';
+  const detail=item?productUrl(base,item.id):'';
+  const back=base+'#catalog-heading';
+  const action=item?detail+'/editar':base+'/productos/nuevo';
   const val=(key:keyof ProductFields)=>escape(fields?.[key]??'');
+  const level=(key:'stock'|'sale')=>escape(feedback?.levels?.[key]??String((key==='stock'?item?.stock_units:item?.sale_units)??0));
   const note=feedback ? `<p class="notice error" role="alert">${escape(feedback.error)}</p>` : '';
-  return productScreen(title,name,base,`${!item&&base==='/tiendas/noctiva'?'':`<p>Catálogo de ${escape(name)}. ${item?'Puedes cambiar sus datos sin cambiar las existencias.':'Solo aparecerá a clientes si pones unidades a la venta.'}</p>`}${note}
+  return productScreen(title,name,base,`${note}
   <p id="product-feedback" class="notice error" role="alert" tabindex="-1" hidden></p>
-  <form id="product-form"${item?'':' class="product-create"'} method="post" enctype="multipart/form-data" action="${action}" data-return-path="${base}">
-    <div class="product-create-pair">
-      <div><label for="photo">${item?'Nueva foto (opcional)':'Foto (opcional)'}</label><input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="photo-formats"><small id="photo-formats">JPEG, PNG o WebP. Si supera 1,5 MB, el navegador intentará reducirla al guardar.</small>
-      ${item?.has_photo?`<p><img class="product-photo edit-photo" src="${back}/foto" alt="Foto actual"></p><label class="photo-check"><input type="checkbox" name="removePhoto" value="1"> Quitar la foto actual</label><small>Si no cambias nada, se conserva la foto actual.</small>`:''}</div>
-      <div><label for="name">Nombre del producto</label><input id="name" name="name" maxlength="120" required value="${val('name')}"></div>
-    </div>
-    <div class="product-create-pair">
-      <div><label for="description">Descripción</label><textarea id="description" name="description" rows="${item?3:2}" maxlength="1000" required>${val('description')}</textarea></div>
-      <div><label for="ingredients">Ingredientes (opcional)</label><textarea id="ingredients" name="ingredients" rows="${item?3:2}" maxlength="1000">${val('ingredients')}</textarea></div>
-    </div>
-    <div class="product-create-values">
-      <div class="product-measures">
-        <div class="row"><div><label for="quantity">Cantidad por producto (opcional)</label><input id="quantity" name="quantity" inputmode="decimal" maxlength="10" placeholder="250" value="${val('quantity')}"></div>
-        <div><label for="unit">Unidad de la cantidad</label><select id="unit" name="unit">${units.map(unit=>`<option value="${unit}"${fields?.unit===unit?' selected':''}>${unitLabels[unit]}</option>`).join('')}</select></div></div>
-        <div><label for="price">Precio (€)</label><input id="price" name="price" inputmode="decimal" maxlength="9" placeholder="3,50" required value="${val('price')}"></div>
+  <div class="product-editor">
+  <form id="product-form" method="post" enctype="multipart/form-data" action="${action}" data-return-path="${base}">
+    ${item?`<input type="hidden" name="previousStock" value="${item.stock_units}"><input type="hidden" name="previousSale" value="${item.sale_units}">`:''}
+    <div class="product-edit-grid">
+      <div class="product-edit-copy">
+        <div class="product-edit-identity">
+          <div><label for="name">Nombre del producto</label><input id="name" name="name" maxlength="120" required value="${val('name')}"></div>
+          <div><label for="photo">Foto (opcional)</label><input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="photo-formats"><small id="photo-formats">JPEG, PNG o WebP.</small>
+          ${item?.has_photo?`<div class="product-current-photo"><img class="product-photo edit-photo" src="${detail}/foto" alt="Foto actual"><label class="photo-check"><input type="checkbox" name="removePhoto" value="1"> Quitar la foto actual</label></div>`:''}</div>
+        </div>
+        <div><label for="description">Descripción</label><textarea id="description" name="description" rows="2" maxlength="1000" required>${val('description')}</textarea></div>
+        <div><label for="ingredients">Ingredientes (opcional)</label><textarea id="ingredients" name="ingredients" rows="2" maxlength="1000">${val('ingredients')}</textarea></div>
       </div>
-      ${item?'':`<fieldset class="initial-levels" aria-describedby="initial-levels-help"><legend>Existencias iniciales</legend>
-        <div class="row"><div><label for="initial-stock">En inventario</label><input id="initial-stock" name="stockUnits" type="number" min="0" max="${maxStockUnits}" step="1" inputmode="numeric" value="${escape(feedback?.levels?.stock??'0')}"></div>
-        <div><label for="initial-sale">A la venta</label><input id="initial-sale" name="saleUnits" type="number" min="0" max="${maxStockUnits}" step="1" inputmode="numeric" value="${escape(feedback?.levels?.sale??'0')}"></div></div></fieldset>`}
+      <div class="product-edit-values">
+        <div class="product-measures">
+          <label for="quantity">Cantidad por producto</label><input id="quantity" name="quantity" inputmode="decimal" maxlength="10" placeholder="250" value="${val('quantity')}">
+          <div class="product-edit-unit"><label for="unit">Unidad</label><select id="unit" name="unit">${units.map(unit=>`<option value="${unit}"${fields?.unit===unit?' selected':''}>${unitLabels[unit]}</option>`).join('')}</select></div>
+          <label for="price">Precio (€)</label><input id="price" name="price" inputmode="decimal" maxlength="9" placeholder="3,50" required value="${val('price')}">
+        </div>
+        <fieldset class="initial-levels"><legend>${item?'Existencias':'Existencias iniciales'}</legend>
+          <div class="product-stock-values">
+            <label for="initial-stock">En inventario</label><input id="initial-stock" name="stockUnits" type="number" min="0" max="${maxStockUnits}" step="1" inputmode="numeric" required value="${level('stock')}">
+            <label for="initial-sale">A la venta</label><input id="initial-sale" name="saleUnits" type="number" min="0" max="${maxStockUnits}" step="1" inputmode="numeric" required value="${level('sale')}">
+          </div>
+        </fieldset>
+      </div>
     </div>
-    ${item?'':'<small id="initial-levels-help">Las unidades a la venta forman parte del total en inventario.</small>'}
     <p id="product-progress" role="status"></p>
-    <div class="actions"><button type="submit">${item?'Guardar cambios':'Guardar producto'}</button><a href="${back}">Cancelar</a></div>
-  </form>${item?backLink(back,'Volver a la ficha'):''}`,true,item?'products':'new-product');
+  </form>
+  <div class="product-edit-actions">
+    <button form="product-form" type="submit">${item?'Modificar producto':'Guardar producto'}</button>
+    <a href="${back}">Cancelar</a>
+    ${item?`<form class="compact-form" action="${detail}/borrar" method="post"><button type="submit" class="danger-button product-edit-trash" aria-label="Borrar producto" title="Borrar producto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/></svg></button></form>`:''}
+  </div></div>`,true,item?'products':'new-product',true);
 }
 
 const pagination=(base:string,page:number,hasNext:boolean,anchor='')=>page>1||hasNext?
@@ -151,32 +163,47 @@ export const catalogCss=`[hidden]{display:none!important}.orders-live{margin:1re
   .merchant-detail-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem 1rem}
   .merchant-detail-footer .actions,.merchant-detail-footer .product-back{margin:0;padding:0;border:0}
 }
-.initial-levels{margin:1rem 0 0;padding:.6rem .8rem;border:1px solid var(--line,#d5ddd6);border-radius:8px;min-width:0}.initial-levels legend{font-weight:700}.initial-levels label{margin-top:0}
-/* Sized by the values, and responsive to the available form width, not the browser width. */
-#product-form.product-create{max-inline-size:60rem;padding:clamp(.65rem,2vw,1.1rem);container-type:inline-size}
-.product-create .product-create-pair{display:grid;gap:0 1rem}
-.product-create .product-create-pair>*{min-inline-size:0}
-.product-create :is(label,legend){font-size:.92rem}
-.product-create :is(input,textarea,select){min-inline-size:0}
-.product-create :is(input:not([type=file]),select){min-block-size:44px}
-.product-create .product-create-values{display:grid;align-items:end;gap:.55rem 1rem;margin-top:.25rem}
-.product-create .product-measures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:.35rem .7rem}
-.product-create .product-measures>.row{display:contents}
-.product-create .initial-levels{margin:0;padding:0;border:0}
-.product-create .initial-levels legend{padding:0;margin-bottom:.3rem}
-.product-create .initial-levels .row{grid-template-columns:repeat(2,minmax(0,8rem));gap:.7rem}
-.product-create :is(#quantity,#price){inline-size:min(100%,8.5rem)}
-.product-create #unit{inline-size:min(100%,11rem)}
-.product-create :is(#initial-stock,#initial-sale){inline-size:min(100%,7rem)}
-.product-create #initial-levels-help{margin-top:.45rem}
-.product-create #product-progress:empty{display:none}
-.product-create .actions{margin-top:.75rem}
-@container (min-width:30rem){
-  .product-create .product-create-pair{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .product-create .product-measures{grid-template-columns:10.5rem 11rem 8.5rem}
+/* A single shared form for the product catalogue's create and edit views. */
+.merchant-workspace:not(.merchant-ui) main:has(>.product-editor){width:min(100%,72rem)}
+.merchant-workspace .product-editor{max-inline-size:65rem;margin-block:.6rem 1rem;padding:clamp(.65rem,2vw,.85rem);border:1px solid var(--line,#d5ddd6);border-radius:16px;background:var(--surface,#fff);container-type:inline-size}
+.merchant-workspace #product-form{padding:0;border:0;background:transparent;margin:0}
+.product-edit-grid,.product-edit-copy,.product-edit-identity,.product-edit-values{display:grid;min-inline-size:0;gap:.45rem 1rem;align-content:start}
+.product-edit-grid :is(label,legend){font-size:.92rem;margin:0}
+.merchant-workspace .product-edit-grid :is(input,textarea,select){min-inline-size:0;max-inline-size:100%;width:100%}
+.product-edit-grid :is(input:not([type=checkbox]),select){min-block-size:44px}
+.product-edit-copy textarea{display:block;min-block-size:44px;block-size:46px;line-height:1.28}
+.merchant-workspace .product-current-photo .photo-check input{width:auto;min-block-size:0}
+.product-current-photo{display:flex;align-items:center;gap:.45rem;margin-top:.35rem}
+.merchant-workspace .product-current-photo img.edit-photo{width:2.05rem;height:2.05rem;object-fit:cover;margin:0;flex:none}
+.product-measures{display:grid;grid-template-columns:minmax(0,1fr) clamp(3.2rem,14cqi,4.6rem) minmax(0,7.3rem);gap:.6rem;align-items:end}
+.product-measures>label{align-self:center}
+.product-measures>label:first-child{align-self:end;margin-bottom:.6rem}
+.product-measures>input,.product-stock-values>input{text-align:center;padding-inline:.3rem}
+.product-edit-unit label{display:block;text-align:center}
+.product-edit-unit select{padding-inline:.38rem}
+.product-edit-values{gap:.7rem}
+.product-edit-values .initial-levels{margin:0;padding:0;border:0;min-inline-size:0}
+.product-edit-values .initial-levels legend{font-weight:700;text-align:center;padding:0;margin-bottom:.55rem;text-decoration:underline;text-underline-offset:.25em}
+.product-stock-values{display:grid;grid-template-columns:minmax(0,1fr) clamp(3rem,13cqi,4.6rem) minmax(0,1fr) clamp(3rem,13cqi,4.6rem);gap:.5rem;align-items:center}
+.product-edit-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;align-items:center;justify-items:center;gap:.4rem;margin-top:.7rem}
+.product-edit-actions>button{margin:0;min-height:44px}
+.product-edit-actions .compact-form{justify-self:end;margin:0;padding:0;border:0;background:transparent}
+.product-edit-actions .product-edit-trash{width:44px;height:44px;display:grid;place-items:center;padding:0}
+.product-edit-trash svg{width:23px;height:23px}
+@container (min-width:28rem){
+  .product-edit-identity{grid-template-columns:minmax(0,1fr) minmax(0,1.12fr)}
+  .product-edit-actions{grid-template-columns:minmax(0,1fr) max-content minmax(0,.8fr) 44px}
+  .product-edit-actions>button{grid-column:2}
 }
-@container (min-width:46rem){
-  .product-create .product-create-values{grid-template-columns:max-content minmax(0,1fr)}
+@container (min-width:47rem){
+  .product-edit-grid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);column-gap:clamp(1.5rem,5cqi,4rem)}
+  .product-edit-copy{row-gap:.4rem}
+  .product-stock-values{column-gap:clamp(.35rem,1.2cqi,.85rem)}
+}
+@container (max-width:21rem){
+  .product-measures{grid-template-columns:minmax(0,1fr) 3.25rem minmax(0,6.6rem);gap:.35rem}
+  .product-stock-values{column-gap:.3rem}
+  .product-stock-values label{font-size:.82rem}
 }
 
 .commerce-ui .catalog-grid .card-stock{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;padding:8px 10px;background:var(--soft);border:0;border-radius:0 0 12px 12px;margin:0;font-size:.81rem;scroll-margin-block:14px}

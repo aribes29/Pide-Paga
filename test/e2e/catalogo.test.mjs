@@ -224,20 +224,35 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await page.waitForURL(localOrigin+'/tiendas/noctiva');
     await newProduct.click();
     await page.getByRole('heading',{name:'Nuevo producto',exact:true}).waitFor();
-    await t.test('compacta el alta sin estrechar los controles táctiles',async()=>{
+    const measureProductForm=async current=>{
+      const selectors=['#name','#photo','#description','#ingredients','#quantity','#unit','#price','#initial-stock','#initial-sale','.product-edit-actions>button','.product-edit-actions>a'];
+      const boxes=Object.fromEntries(await Promise.all(selectors.map(async sel=>[sel,await current.locator(sel).boundingBox()])));
+      assert.ok(Object.values(boxes).every(Boolean));
+      const [name,photo,description,ingredients,quantity,unit,price,stock,sale,save,cancel]=selectors.map(k=>boxes[k]);
+      const near=(a,b)=>Math.abs(a-b)<2;
+      const bottom=b=>b.y+b.height;
+      const center=b=>b.y+b.height/2;
+      assert.ok([quantity,unit,price,stock,sale,save].every(b=>b.height>=44),JSON.stringify(boxes));
+      assert.ok([quantity,price,stock,sale].every(b=>b.width<=96),JSON.stringify(boxes));
+      assert.ok(near(bottom(quantity),bottom(unit))&&unit.x>quantity.x&&price.y>=bottom(quantity),JSON.stringify(boxes));
+      assert.ok(stock.x<sale.x&&near(center(stock),center(sale)));
+      assert.ok(near(center(save),center(cancel)));
+      assert.ok(description.y>=bottom(photo)&&ingredients.y>=bottom(description));
+      assert.ok(await current.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      if((await current.viewportSize()).width>=1280){
+        assert.ok(name.x<photo.x&&near(name.y,photo.y),JSON.stringify(boxes));
+        assert.ok(quantity.x>description.x+description.width&&near(quantity.x,price.x),JSON.stringify(boxes));
+        assert.ok(stock.y>=bottom(price));
+      }else{
+        assert.ok(quantity.y>=bottom(ingredients));
+      }
+      return {save,cancel};
+    };
+    await t.test('distribuye Producto+ como la referencia y adapta los controles a móvil',async()=>{
       try{
         for(const width of [320,390,1366]){
           await page.setViewportSize({width,height:820});
-          const boxes=await Promise.all(['#quantity','#unit','#price','#initial-stock','#initial-sale'].map(sel=>page.locator(sel).boundingBox()));
-          const [quantity,unit,price,stock,sale]=boxes;
-          assert.ok(boxes.every(box=>box && box.height>=44 && box.width<=180));
-          const bottom=box=>box.y+box.height;
-          assert.ok(stock.x<sale.x && Math.abs(bottom(stock)-bottom(sale))<1);
-          if(width>=1366){
-            assert.ok(quantity.x<unit.x && unit.x<price.x && price.x<stock.x);
-            assert.ok(boxes.every(box=>Math.abs(bottom(box)-bottom(stock))<1),JSON.stringify(boxes));
-          }else assert.ok(stock.y>=bottom(price));
-          assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+          await measureProductForm(page);
         }
       }finally{await page.setViewportSize({width:390,height:844});}
     });
@@ -245,7 +260,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await page.getByLabel('Descripción').fill('Producto ficticio para probar el alta.');
     await page.getByLabel('Ingredientes').fill('Leche');
     await page.getByLabel('Cantidad por producto').fill('250');
-    await page.getByLabel('Unidad de la cantidad',{exact:true}).selectOption('g');
+    await page.getByLabel('Unidad',{exact:true}).selectOption('g');
     await page.getByLabel('Precio (€)').fill('3,50');
     const upload=page.getByLabel('Foto (opcional)',{exact:true});
     await upload.setInputFiles({name:'invalida.png',mimeType:'image/png',buffer:Buffer.from('es una prueba, no una foto')});
@@ -257,7 +272,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.equal(await page.getByLabel('Descripción').inputValue(),'Producto ficticio para probar el alta.');
     assert.equal(await page.getByLabel('Ingredientes').inputValue(),'Leche');
     assert.equal(await page.getByLabel('Cantidad por producto').inputValue(),'250');
-    assert.equal(await page.getByLabel('Unidad de la cantidad').inputValue(),'g');
+    assert.equal(await page.getByLabel('Unidad').inputValue(),'g');
     assert.equal(await page.getByLabel('Precio (€)').inputValue(),'3,50');
     const capture=process.env.CATALOG_CAPTURE_DIR;
     const headerCapture=process.env.HEADER_CAPTURE_DIR;
@@ -313,40 +328,41 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     if(capture) await page.screenshot({path:join(capture,'noctiva-producto-guardado.png'),fullPage:true});
     await card.click();
     await page.getByRole('heading',{name:'Fermentado de prueba',exact:true}).waitFor();
-    assert.match(await page.locator('.merchant-detail-data').innerText(),/Producto ficticio.*3,50.*Leche.*250 g/s);
+    assert.equal(await page.getByLabel('Descripción').inputValue(),'Producto ficticio para probar el alta.');
+    assert.equal(await page.getByLabel('Precio (€)').inputValue(),'3,50');
+    assert.equal(await page.getByLabel('Ingredientes').inputValue(),'Leche');
+    assert.equal(await page.getByLabel('Cantidad por producto').inputValue(),'250');
+    assert.equal(await page.getByLabel('Unidad').inputValue(),'g');
     if(capture) await page.screenshot({path:join(capture,'noctiva-ficha-producto.png'),fullPage:true});
-    await t.test('mantiene la ficha de tienda completa y sin scroll en el portátil', async()=>{
-      const detail=await context.newPage(),path=page.url();
-      const id=new URL(path).pathname.split('/').at(-1);
-      const original=raw.prepare('SELECT description, ingredients FROM store_products WHERE id=?').get(id);
-      const setCopy=raw.prepare('UPDATE store_products SET description=?, ingredients=? WHERE id=?');
+    await t.test('la ficha editable reutiliza la distribución y alinea la papelera a la derecha', async()=>{
+      const detail=await context.newPage();
       try {
-        setCopy.run('Fermento lácteo artesano de textura cremosa y sabor suave. Elaborado con una combinación de cultivos de fermentación. Se presenta en tarro de 400 g; listo para tomar solo o con fruta, cereales o frutos secos. Mantener refrigerado.',
-          'LECHE entera, azúcar de panela y cultivos de fermentación (L. helveticus R0052 y B. longum R0175).',id);
-        for(const [width,height] of [[1280,600],[1366,650]]){
+        for(const [width,height] of [[1280,600],[1366,650],[390,844]]){
           await detail.setViewportSize({width,height});
-          await detail.goto(path);
-          const picture=detail.locator('.merchant-detail img');
-          await picture.evaluate(img=>img.decode());
-          const [photo,stock,data,links,bottom]=await Promise.all([picture,detail.locator('.stock-panel'),detail.locator('.merchant-detail-data'),detail.locator('.merchant-detail-footer'),detail.getByRole('contentinfo')].map(e=>e.boundingBox()));
-          assert.ok(photo&&stock&&data&&links&&bottom);
-          assert.ok(photo.height<=130&&photo.x===stock.x&&stock.y>=photo.y+photo.height);
-          assert.ok(data.x>=photo.x+photo.width&&Math.abs(data.y-photo.y)<1);
-          assert.ok(links.y+links.height<=bottom.y,JSON.stringify({width,height,links,bottom}));
-          assert.ok(await detail.evaluate(()=>document.documentElement.scrollHeight<=innerHeight));
-          assert.equal(await detail.locator('.merchant-detail-data dt').count(),4);
+          await detail.goto(page.url());
+          await detail.getByRole('img',{name:'Foto actual'}).evaluate(img=>img.decode());
+          assert.equal(await detail.getByLabel('En inventario').inputValue(),'0');
+          assert.equal(await detail.getByLabel('A la venta').inputValue(),'0');
+          const {save,cancel}=await measureProductForm(detail);
+          const trash=await detail.getByRole('button',{name:'Borrar producto'}).boundingBox();
+          const bar=await detail.locator('.product-edit-actions').boundingBox();
+          assert.ok(trash&&bar&&trash.width>=44&&trash.x>=cancel.x+cancel.width);
+          assert.ok(Math.abs(trash.x+trash.width-bar.x-bar.width)<2);
+          assert.ok(Math.abs(save.y+save.height/2-trash.y-trash.height/2)<2);
+          if(width>=1280){
+            const footer=await detail.getByRole('contentinfo').boundingBox();
+            assert.ok(footer&&save.y+save.height<=footer.y,JSON.stringify({save,footer}));
+          }
           if(headerCapture)await detail.screenshot({path:join(headerCapture,'noctiva-producto-detalle-'+width+'.png')});
         }
-      }finally {
-        setCopy.run(original.description,original.ingredients,id);
-        await detail.close();
-      }
+      }finally {await detail.close();}
     });
 
     assert.equal(raw.prepare('SELECT count(*) n FROM store_products').get().n,1);
     const compressed=raw.prepare('SELECT photo,length(photo) bytes FROM store_products').get();
     assert.equal(compressed.bytes,uploadedBytes);
-    await page.getByRole('link',{name:'Volver a productos'}).click();
+    await page.getByRole('link',{name:'Cancelar',exact:true}).click();
+    await page.waitForURL(localOrigin+'/tiendas/noctiva#catalog-heading');
     const nav=page.getByRole('navigation',{name:'Opciones de tienda'});
     const options=nav.getByRole('link');
     const orderCount=nav.getByRole('link',{name:'Pedidos',exact:true});
@@ -494,106 +510,32 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await inventoryRow.locator('input[name=previousStock][value="0"]').waitFor({state:'attached'});
     await cardStock.evaluate(el=>{if(el.value!=='0')throw new Error('Las existencias no se reiniciaron');});
     await card.click();
-    await page.getByRole('link',{name:'Modificar producto'}).click();
     assert.equal(await page.getByLabel('Nombre del producto').inputValue(),'Fermentado de prueba');
     await page.getByLabel('Precio (€)').fill('3,75');
-    await page.getByRole('button',{name:'Guardar cambios'}).click();
+    const editStock=page.getByLabel('En inventario',{exact:true});
+    const editSale=page.getByLabel('A la venta',{exact:true});
+    const saveProduct=page.getByRole('button',{name:'Modificar producto',exact:true});
+    await editStock.fill('5');
+    await editSale.fill('6');
+    await saveProduct.click();
+    await page.getByRole('alert').getByText('Las unidades a la venta no pueden superar el inventario.',{exact:false}).waitFor();
+    assert.equal(await editSale.inputValue(),'6');
+    assert.equal(raw.prepare('SELECT stock_units FROM store_products WHERE name=?').get('Fermentado de prueba').stock_units,0);
+    await editSale.fill('1');
+    await saveProduct.click();
     await page.getByRole('status').getByText('Cambios guardados.').waitFor();
     assert.equal(new URL(page.url()).pathname,'/tiendas/noctiva');
     assert.equal(await price.inputValue(),'3,75');
+    assert.equal(await cardStock.inputValue(),'5');
+    assert.equal(await cardSale.inputValue(),'1');
     await card.click();
-    await page.locator('.product-photo').waitFor();
-    assert.equal(await page.locator('.product-photo').count(),1);
-    const units=page.getByRole('spinbutton',{name:'Cantidad',exact:true});
-    const add=page.getByRole('button',{name:'Añadir stock'});
-    const unitBox=await units.boundingBox(), addBox=await add.boundingBox();
-    assert.ok(unitBox && addBox && unitBox.x+unitBox.width<addBox.x
-      && Math.abs(unitBox.y+unitBox.height/2-addBox.y-addBox.height/2)<1);
-    await add.click();
-    assert.equal(await units.evaluate(i=>i.validity.valueMissing),true);
-    const stockError=page.locator('#stock-error');
-    async function checkInlineStockError(message) {
-      await page.getByRole('alert').filter({hasText:message}).waitFor();
-      assert.equal(await units.evaluate(i=>i===document.activeElement && i.getAttribute('aria-invalid')==='true'),true);
-      const inputBox=await units.boundingBox(), errorBox=await stockError.boundingBox();
-      const addButtonBox=await add.boundingBox();
-      assert.ok(inputBox && errorBox && addButtonBox && errorBox.y>=inputBox.y+inputBox.height);
-      assert.ok(inputBox.width>=42 && inputBox.x+inputBox.width<addButtonBox.x);
-      assert.ok(await stockError.evaluate(e=>e.getBoundingClientRect().bottom<=window.innerHeight && e.getBoundingClientRect().right<=window.innerWidth && e.scrollWidth<=e.clientWidth));
-    }
-    for (const invalid of ['-2','0']) {
-      await units.fill(invalid);
-      await add.click();
-      await checkInlineStockError('Introduce una cantidad entera de al menos 1 unidad.');
-    }
-    if(capture) await page.screenshot({path:join(capture,'noctiva-stock-cantidad-invalida.png')});
-    assert.equal(raw.prepare("SELECT stock_units FROM store_products WHERE name='Fermentado de prueba'").get().stock_units,0);
-    await units.fill('7');
-    assert.equal(await stockError.isHidden(),true);
-    if(capture) await page.screenshot({path:join(capture,'noctiva-anadir-stock.png'),fullPage:true});
-    await add.click();
-    await catalog.getByRole('status').getByText('Stock añadido al inventario.').waitFor();
-    assert.equal(new URL(page.url()).pathname,'/tiendas/noctiva');
-    assert.equal(await cardStock.inputValue(),'7');
-    if(capture) await page.screenshot({path:join(capture,'noctiva-inventario.png'),fullPage:true});
-    await card.click();
-    const remove=page.getByRole('button',{name:'Quitar stock'});
-    const stockPanel=page.getByRole('region',{name:'STOCK'});
-    await stockPanel.getByText('Disponible:',{exact:true}).waitFor();
-    assert.match(await stockPanel.locator('dl').innerText(),/Disponible:[\s\S]*7 unidades[\s\S]*A la venta:[\s\S]*0 unidades/);
-    const assertButtonRow=async (addButton,removeButton)=>{
-      const [a,b]=await Promise.all([addButton.boundingBox(),removeButton.boundingBox()]);
-      assert.ok(a && b && Math.abs(a.y-b.y)<1 && a.x+a.width<b.x && b.x+b.width<=390);
-      assert.equal(await addButton.innerText(),'Añadir');
-      assert.equal(await removeButton.innerText(),'Quitar');
-    };
-    await assertButtonRow(add,remove);
-    assert.equal(await page.getByText('El producto irá a la papelera y podrás recuperarlo.',{exact:true}).count(),0);
-    await remove.click();
-    assert.equal(await units.evaluate(i=>i.validity.valueMissing),true);
-    await units.fill('8');
-    await remove.click();
-    await checkInlineStockError('No puedes quitar más unidades de las que hay en stock.');
-    assert.equal(await units.inputValue(),'8');
-    if(capture) await page.screenshot({path:join(capture,'noctiva-stock-insuficiente.png')});
-    await units.fill('2');
-    if(capture) await page.screenshot({path:join(capture,'noctiva-ficha-acciones.png'),fullPage:true});
-    await remove.click();
-    await catalog.getByRole('status').getByText('Stock retirado del inventario.').waitFor();
-    assert.equal(new URL(page.url()).pathname,'/tiendas/noctiva');
+    await page.getByRole('img',{name:'Foto actual'}).waitFor();
+    await editStock.fill('7');
+    await page.getByRole('link',{name:'Cancelar',exact:true}).click();
+    await page.waitForURL(localOrigin+'/tiendas/noctiva#catalog-heading');
     assert.equal(await cardStock.inputValue(),'5');
     await card.click();
-    const saleField=page.getByRole('spinbutton',{name:'A la venta',exact:true});
-    const saleAdd=page.getByRole('button',{name:'Añadir a la venta'});
-    const saleRemove=page.getByRole('button',{name:'Quitar de la venta'});
-    await assertButtonRow(saleAdd,saleRemove);
-    const [uq,sq]=await Promise.all([units.boundingBox(),saleField.boundingBox()]);
-    assert.ok(uq && sq && sq.y>uq.y && Math.abs(uq.x-sq.x)<1);
-    await saleField.fill('6');
-    await saleAdd.click();
-    await page.locator('#sale-error').getByText('No puedes poner a la venta más unidades de las que hay en stock.').waitFor();
-    assert.equal(await saleField.evaluate(i=>i===document.activeElement),true);
-    await saleField.fill('3');
-    await saleAdd.click();
-    await stockPanel.getByRole('status').getByText('Unidades añadidas a la venta.').waitFor();
-    assert.match(await stockPanel.locator('dl').innerText(),/Disponible:[\s\S]*5 unidades[\s\S]*A la venta:[\s\S]*3 unidades/);
-    if(capture) await page.screenshot({path:join(capture,'noctiva-a-la-venta.png'),fullPage:true});
-    await saleField.fill('4');
-    await saleRemove.click();
-    await page.locator('#sale-error').getByText('No puedes quitar más unidades de las que ya están a la venta.').waitFor();
-    assert.equal(await saleField.evaluate(i=>i===document.activeElement),true);
-    await saleField.fill('2');
-    await saleRemove.click();
-    await stockPanel.getByRole('status').getByText('Unidades retiradas de la venta.').waitFor();
-    assert.match(await stockPanel.locator('dl').innerText(),/Disponible:[\s\S]*5 unidades[\s\S]*A la venta:[\s\S]*1 unidad/);
-    const back=page.getByRole('link',{name:'Volver a productos',exact:true});
     const deleteProduct=page.getByRole('button',{name:'Borrar producto'});
-    const [backBox,deleteBox]=await Promise.all([back.boundingBox(),deleteProduct.boundingBox()]);
-    assert.ok(backBox && deleteBox && backBox.y>deleteBox.y+deleteBox.height);
-    if(capture) await page.screenshot({path:join(capture,'noctiva-volver-al-final.png'),fullPage:true});
-    await back.click();
-    await page.waitForURL(localOrigin+'/tiendas/noctiva#catalog-heading');
-    await card.click();
     await deleteProduct.click();
     await page.getByRole('status').getByText('Producto enviado a la papelera.').waitFor();
     assert.equal(await card.count(),0);
