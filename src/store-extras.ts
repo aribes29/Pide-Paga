@@ -132,8 +132,14 @@ export const merchantExtrasCss=`
 .extras-list-layout>:is(ul,p){grid-area:1/1;margin:0}
 .merchant-ui .extras-list-layout .extras-new{grid-area:1/2;min-height:44px;margin:6px 0 0;padding:.45rem .7rem;justify-content:center;text-align:center;text-decoration:none;font-weight:750}
 .extras-manager li>span:not(.extra-photo){min-width:0;overflow-wrap:anywhere}
+/* Keep the create action above the cards on narrow screens so it never reserves a side column. */
+@media(max-width:799px){
+  .extras-list-layout{grid-template-columns:minmax(0,1fr)}
+  .extras-list-layout>:is(ul,p){grid-area:2/1}
+  .merchant-ui .extras-list-layout .extras-new{grid-area:1/1;justify-self:end;margin:0}
+}
 @media(max-width:480px){
-  .merchant-ui .extras-list-layout .extras-new{max-width:6.25rem;font-size:.85rem;padding-inline:.4rem}
+  .merchant-ui .extras-list-layout .extras-new{font-size:.875rem}
   .extras-list-layout li{display:grid;grid-template-columns:36px minmax(0,1fr);column-gap:.45rem;row-gap:0;padding:.45rem}
   .extras-list-layout li>.extra-photo{height:36px;width:36px}
   .extras-list-layout .extra-row-actions{grid-column:1/-1}
