@@ -153,6 +153,7 @@ test('realizar pedido guarda líneas y descuenta stock una sola vez; solo la tie
     raw.prepare("UPDATE store_products SET name='Cambiado', price_cents=700 WHERE id=?").run(a);
     const details=await (await request(shop+'/pedidos/'+id,{headers:merchant})).text();
     assert.match(details,/Fermentado original.*3 × 3,50.*10,50/s);
+    assert.doesNotMatch(details,/Pedido de prueba\. Sin pago registrado\./);
     assert.doesNotMatch(details,/Cambiado|cliente@gmail/);
     const row=shop+'/pedidos/'+id,bin=shop+'/productos/papelera';
     assert.equal((await request(row+'/borrar',{headers:merchant})).status,405);
