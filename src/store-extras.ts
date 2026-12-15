@@ -52,6 +52,7 @@ export async function merchantExtras(req:Request,db:Database,scope:Scope,match:R
     <label>Precio por unidad (€) <input name="price" inputmode="decimal" required maxlength="9" value="${escape(draft.price)}"></label>
     <label class="extras-switch"><input name="active" type="checkbox" value="1"${draft.active?' checked':''}> Activo en todos los productos</label>
     <label>Foto (opcional) <input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
+    <small aria-live="polite" data-extra-photo-status></small>
     <div data-extra-preview>${record?.has_photo?extraPhoto(base+'/'+key+'/foto',record.name):extraPlaceholder}</div>
     <div class="extras-actions"><button type="submit">Guardar extra</button><a href="${base}">Cancelar</a></div>
     </form></section>`,error?422:200);
@@ -98,6 +99,7 @@ export const merchantExtrasCss=`
 .extras-manager li small{display:block}
 .extras-manager li a{margin-inline-start:auto;padding:.45rem}
 .extras-manager form{display:grid;gap:.75rem}
+.extras-manager [data-extra-photo-status]:empty{display:none}
 .extras-manager .extras-switch{display:flex;align-items:center;gap:.45rem}
 .extras-manager .extras-switch input{width:auto;min-height:0;margin:0}
 .extra-photo{display:inline-grid;place-items:center;flex:none;width:44px;height:44px;object-fit:cover;border-radius:50%;background:var(--soft,#eee)}
