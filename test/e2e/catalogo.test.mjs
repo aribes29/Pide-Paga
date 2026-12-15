@@ -351,7 +351,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     const options=nav.getByRole('link');
     const orderCount=nav.getByRole('link',{name:'Pedidos',exact:true});
     const settings=nav.getByRole('link',{name:'Ajustes',exact:true});
-    assert.equal(await options.count(),7);
+    assert.equal(await options.count(),8);
     assert.equal(await nav.getByRole('link',{name:'Productos',exact:true}).getAttribute('aria-current'),'page');
     assert.equal(await orderCount.locator('[data-live-count]').innerText(),'0');
     assert.equal(await page.locator('[data-order-sound],[data-order-volume]').count(),0);
@@ -359,7 +359,10 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     for(const width of [320,390,1366]){
       await page.setViewportSize({width,height:844});
       assert.ok(sameRow(await options.first().boundingBox(),await settings.boundingBox()));
-      assert.ok(await nav.evaluate(el=>el.scrollWidth===el.clientWidth));
+      const overflow=await nav.evaluate(el=>el.scrollWidth-el.clientWidth);
+      if(width===320)assert.ok(overflow>0,'barra deslizable sin reducir los objetivos táctiles');
+      else assert.equal(overflow,0);
+      assert.ok((await options.last().boundingBox()).height>=44);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     }
     await page.setViewportSize({width:390,height:844});
@@ -1245,7 +1248,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
           await desktop.goto(localOrigin+'/tiendas/'+slug);
           const shortcuts=desktop.locator('.merchant-nav-link');
           await shortcuts.first().waitFor();
-          assert.equal(await shortcuts.count(),7,label);
+          assert.equal(await shortcuts.count(),8,label);
           if(slug==='noctiva'){
             await checkUnifiedHeader(desktop,true,'TIENDA');
             for(const width of [1024,1920]){
@@ -1288,6 +1291,40 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
           if(capture)await desktop.screenshot({path:join(capture,slug+'-panel-escritorio.png'),fullPage:true});
         }
       }finally{await desktop.close();}
+    });
+
+    await t.test('personaliza NOCTIVA con miniaturas redondas y administra extras sin recargar',async()=>{
+      raw.exec(await readFile(new URL('../../drizzle/0025_noctiva_trial_extras.sql',import.meta.url),'utf8'));
+      await board.goto(localOrigin+'/tiendas/noctiva');
+      await board.locator('header.commerce-masthead').evaluate(el=>el.dataset.extrasSameDocument='1');
+      await board.getByRole('link',{name:'Extras',exact:true}).click();
+      await board.getByRole('link',{name:'+ Nuevo extra',exact:true}).click();
+      const f=board.locator('[data-extra-form]');
+      await f.getByLabel('Nombre',{exact:true}).fill('Coco rallado');
+      await f.getByLabel('Nombre corto').fill('Coco');
+      await f.getByLabel('Precio por unidad').fill('0,35');
+      await f.getByLabel('Foto (opcional)',{exact:true}).setInputFiles({
+        name:'coco.webp',mimeType:'image/webp',buffer:Buffer.from(raw.prepare("SELECT photo FROM store_extras WHERE id='_lino'").get().photo),
+      });
+      const thumbnail=f.locator('[data-extra-preview] canvas');
+      assert.equal(await thumbnail.evaluate(img=>getComputedStyle(img).borderRadius),'50%');
+      await f.getByRole('button',{name:'Guardar extra'}).click();
+      await board.getByText('Coco rallado',{exact:true}).waitFor();
+      assert.equal(await board.locator('header.commerce-masthead').getAttribute('data-extras-same-document'),'1');
+      const id=raw.prepare("SELECT id FROM store_products WHERE store_slug='noctiva' AND sale_units>=2 AND deleted_at IS NULL AND catalog_visible=1 LIMIT 1").get().id;
+      await preview.setViewportSize({width:390,height:844});
+      await preview.goto(localOrigin+'/comprar/noctiva/productos/'+id);
+      const extras=preview.locator('details.client-extra-picker');
+      assert.equal(await extras.getAttribute('open'),null);
+      await extras.locator('summary').click();
+      const tile=extras.locator('label').filter({hasText:'Coco'});
+      await tile.locator('.client-extra-tile-content').click();
+      assert.equal(await tile.getByRole('checkbox').isChecked(),true);
+      assert.equal(await tile.locator('img').evaluate(async img=>{await img.decode();return [getComputedStyle(img).borderRadius,img.width,img.height].join(',');}),'50%,42,42');
+      assert.equal(await preview.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+      const base=raw.prepare('SELECT price_cents FROM store_products WHERE id=?').get(id).price_cents;
+      const expected=new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format((base+35)/100);
+      assert.equal((await preview.locator('[data-subtotal]').innerText()).replace(/\s/g,' '),expected.replace(/\s/g,' '));
     });
 
   } finally {await browser?.close();server.closeAllConnections();server.close();raw.close();await rm(certDir,{recursive:true,force:true});}

@@ -1,6 +1,6 @@
 import { merchantNewPointUrl, merchantPointsUrl, merchantTrashUrl } from './delivery-paths.js';
 
-export type MerchantSection='products'|'new-product'|'orders'|'points'|'new-point'|'trash'|'settings';
+export type MerchantSection='products'|'new-product'|'orders'|'points'|'new-point'|'trash'|'settings'|'extras';
 export type MerchantNavigation=Readonly<{slug:string;active:MerchantSection;canManage:boolean;count?:number}>;
 const icons:Record<MerchantSection,string>={
   products:'M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10',
@@ -9,6 +9,7 @@ const icons:Record<MerchantSection,string>={
   points:'M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0z M12 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
   'new-point':'M13 18l-3 3s-7-6-7-11a7 7 0 0 1 14 0 M10 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M18 14v8 M14 18h8',
   trash:'M3 6h18M9 6V3h6v3m4 0-1 14H6L5 6m5 4v6m4-6v6',
+  extras:'M12 3v18 M3 12h18 M5.6 5.6l12.8 12.8 M18.4 5.6 5.6 18.4',
   settings:'m10 3-.6 2.4-2 .9-2.2-1.1-2 2 1.1 2.2-.9 2L1 12v2.8l2.4.6.9 2-1.1 2.2 2 2 2.2-1.1 2 .9.6 2.4h2.8l.6-2.4 2-.9 2.2 1.1 2-2-1.1-2.2.9-2 2.4-.6V12l-2.4-.6-.9-2 1.1-2.2-2-2-2.2 1.1-2-.9L12.8 3z M11.4 10.1a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6z',
 };
 export function merchantNav({slug,active,canManage,count}:MerchantNavigation):string {
@@ -16,7 +17,7 @@ export function merchantNav({slug,active,canManage,count}:MerchantNavigation):st
   const items:Array<[MerchantSection,string,string]>=[['products','Productos',base]];
   if(canManage)items.push(['new-product','Producto+',base+'/productos/nuevo'],['orders','Pedidos',base+'/pedidos'],
     ['points','Puntos de entrega',merchantPointsUrl(slug)],['new-point','Punto Entrega+',merchantNewPointUrl(slug)],
-    ['trash','Papelera',merchantTrashUrl(slug)],['settings','Ajustes',base+'?vista=ajustes']);
+    ['extras','Extras',base+'/extras'],['trash','Papelera',merchantTrashUrl(slug)],['settings','Ajustes',base+'?vista=ajustes']);
   return `<nav class="merchant-nav" aria-label="Opciones de tienda">${items.map(([id,label,href])=>
     `<a class="merchant-nav-link${id==='settings'?' merchant-nav-settings':''}" href="${href}" title="${label}" aria-label="${label}"${active===id?' aria-current="page"':''}>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${icons[id]}"/></svg><span class="merchant-nav-label">${label}</span>${id==='orders'&&count!==undefined?`<strong data-live-count>${count}</strong>`:''}</a>`).join('')}</nav>`;
@@ -37,7 +38,10 @@ export const merchantNavCss=`
   .merchant-nav-label{display:none}
   .merchant-nav-link [data-live-count]{position:absolute;inset:auto 0 1px auto;font-size:.62rem}
 }
-/* Keep all seven 44px targets visible on 320px-wide phones. */
+@media(max-width:420px){
+  .merchant-workspace .merchant-nav{margin-inline:-6px;max-width:none;gap:0}
+}
+/* Preserve 44px targets; the bar scrolls horizontally on narrow phones. */
 @media(max-width:350px){
   .merchant-workspace .merchant-nav{max-width:none;margin-inline:-12px;padding-inline:3px;gap:0}
 }

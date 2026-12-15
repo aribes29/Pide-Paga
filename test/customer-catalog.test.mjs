@@ -322,3 +322,53 @@ test('domicilio es explícito, preserva el recibo y solo se guarda en tiendas ac
     assert.equal(raw.prepare('SELECT sale_units FROM store_products WHERE id=?').get(a).sale_units,4);
   }finally{raw.close();}
 });
+
+test('extras de tienda con foto: válidos en productos futuros, aislados por tienda y con precio guardado en el pedido',async()=>{
+  const {request,raw}=setup();
+  const seed=readFileSync(new URL('../drizzle/0025_noctiva_trial_extras.sql',import.meta.url),'utf8');
+  try {
+    raw.exec(seed);raw.exec(seed);
+    assert.equal(raw.prepare('SELECT count(*) n FROM store_extras').get().n,4);
+    raw.exec(`INSERT INTO stores VALUES ('otra','Otra tienda');
+      INSERT INTO store_products(id,store_slug,name,description,price_cents,created_at,stock_units,sale_units) VALUES
+      ('${a}','noctiva','Original','Descripción',450,1,8,5),
+      ('${b}','noctiva','Shirota','Descripción',450,1,8,5),
+      ('${d}','otra','Otro producto','Descripción',450,1,8,5)`);
+    const merchant={Cookie:cookie(await login(request,'owner','/auth/google'))},cust={Cookie:cookie(await login(request,'cliente'))};
+    const manage='/tiendas/noctiva/extras',catalog='/comprar/noctiva';
+    assert.match(await (await request(manage,{headers:merchant})).text(),/Semillas de calabaza/);
+    const p=(prefix,id)=>prefix+'/productos/'+id;
+    const picture='/extras/_lino/foto';
+    for(const id of [a,b])assert.match(await (await request(p(catalog,id),{headers:cust})).text(),/<details class="client-extra-picker">.*Extras.*_lino/s);
+    assert.doesNotMatch(await (await request(p('/comprar/otra',d),{headers:cust})).text(),/client-extra-picker/);
+    assert.equal((await request('/comprar/otra'+picture,{headers:cust})).status,404);
+    assert.equal((await request(catalog+picture)).status,401);
+    const image=await request(catalog+picture,{headers:cust});
+    assert.equal(image.headers.get('Content-Type'),'image/webp');
+    assert.equal(Buffer.from(await image.arrayBuffer()).toString('ascii',8,12),'WEBP');
+    const form=(name,label,price,active,file)=>{
+      const f=new FormData();
+      for(const [k,v] of Object.entries({name,label,price}))f.set(k,v);
+      if(active)f.set('active','1');
+      if(file)f.set('photo',file);
+      return f;
+    };
+    const save=(url,body,from=origin)=> request(manage+url,{method:'POST',headers:{...merchant,Origin:from},body});
+    assert.equal((await save('/_lino',form('Semillas de lino','Lino','0,20',true),'https://other.invalid')).status,403);
+    assert.equal((await save('/nuevo',form('Extra nuevo','Nuevo','0,25',true,new File(['<svg/>'],'test.png',{type:'image/png'})))).status,422);
+    assert.equal((await save('/_lino',form('Semillas de lino','Lino','0,20',true))).status,303);
+    assert.equal((await save('/nuevo',form('Extra nuevo','Nuevo','0,25',true,new File([photo],'test.png',{type:'image/png'})))).status,303);
+    assert.match(await (await request(p(catalog,b),{headers:cust})).text(),/Extra nuevo/);
+    const customerPost=(url,fields)=>request(url,{method:'POST',headers:{...cust,Origin:origin},body:new URLSearchParams(fields)});
+    assert.equal((await customerPost(p(catalog,a)+'/anadir',[['quantity','2'],['extra','_lino']])).status,303);
+    const id='aa000000-0000-4000-8000-000000000001';
+    const checkout=await customerPost(catalog+'/realizar-pedido',{pedido:id,total:'940'});
+    assert.equal(checkout.status,303);
+    const order=raw.prepare('SELECT unit_cents,units,extras_label FROM customer_order_lines WHERE order_id=?').get(id);
+    assert.deepEqual({...order},{unit_cents:470,units:2,extras_label:'Semillas de lino'});
+    assert.equal((await save('/_lino',form('Lino alternativo','Lino','0,65',false))).status,303);
+    assert.equal((await request(catalog+picture,{headers:cust})).status,404);
+    assert.doesNotMatch(await (await request(p(catalog,b),{headers:cust})).text(),/value="_lino"/);
+    assert.equal(raw.prepare('SELECT unit_cents FROM customer_order_lines WHERE order_id=?').get(id).unit_cents,470);
+  } finally {raw.close();}
+});
