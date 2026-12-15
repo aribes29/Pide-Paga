@@ -43,14 +43,23 @@ export const d1Orders=(db:Database)=>({
       .bind(scope.slug,...merchantArgs(scope)).first<{count:number;lifetime:number;revision:number}>();
   },
   async list(scope:Scope,page:number,trashed=false) {
-    const {results}=await db.prepare(`SELECT ${publicFields} FROM customer_orders WHERE store_slug=? AND merchant_trashed_at IS ${trashed?'NOT ':''}NULL AND ${owner}
+    const {results}=await db.prepare(`SELECT ${publicFields} FROM customer_orders WHERE store_slug=? AND merchant_trashed_at IS ${trashed?'NOT ':''}NULL AND merchant_purged_at IS NULL AND ${owner}
       ORDER BY created_at DESC,id DESC LIMIT 25 OFFSET ?`).bind(...merchantArgs(scope),(page-1)*24).all<Order>();
     return {orders:results.slice(0,24),next:results.length>24};
   },
   async setTrashed(scope:Scope,id:string,trashed:boolean) {
     return await db.prepare(`UPDATE customer_orders SET merchant_trashed_at=?
-      WHERE store_slug=? AND id=? AND merchant_trashed_at IS ${trashed?'':'NOT '}NULL AND ${owner} RETURNING id`)
+      WHERE store_slug=? AND id=? AND merchant_trashed_at IS ${trashed?'':'NOT '}NULL AND merchant_purged_at IS NULL AND ${owner} RETURNING id`)
       .bind(trashed?scope.now:null,scope.slug,id,scope.tokenHash,scope.now,scope.now).first<{id:string}>() !== null;
+  },
+  archived(scope:Scope,id:string) {
+    return db.prepare(`SELECT id FROM customer_orders WHERE store_slug=? AND merchant_trashed_at IS NOT NULL
+      AND merchant_purged_at IS NULL AND ${owner} AND id=?`).bind(...merchantArgs(scope),id).first<{id:string}>();
+  },
+  async purgeFromMerchant(scope:Scope,id:string) {
+    return await db.prepare(`UPDATE customer_orders SET merchant_purged_at=?
+      WHERE store_slug=? AND id=? AND merchant_trashed_at IS NOT NULL AND merchant_purged_at IS NULL AND ${owner} RETURNING id`)
+      .bind(scope.now,scope.slug,id,scope.tokenHash,scope.now,scope.now).first<{id:string}>() !== null;
   },
   async detail(scope:Scope,id:string) {
     const order=await db.prepare(`SELECT ${publicFields} FROM customer_orders WHERE store_slug=? AND merchant_trashed_at IS NULL AND ${owner} AND id=?`)

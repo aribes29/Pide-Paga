@@ -1,3 +1,4 @@
+import { trashConfirmDialog, trashConfirmPage, trashConfirmTrigger } from './trash-confirm.js';
 import { backLink } from './back-link.js';
 import { labelPoint, merchantTrashUrl } from './delivery-paths.js';
 import type { Order } from './adapters/d1-orders.js';
@@ -10,7 +11,7 @@ const euro=new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'});
 const date=new Intl.DateTimeFormat('es-ES',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Madrid'});
 export const money=(cents:number)=>euro.format(cents/100);
 export const orderRef=(id:string)=>id.slice(0,8).toUpperCase();
-export const merchantOrderPath=new RegExp('^/tiendas/([a-z0-9]+(?:-[a-z0-9]+)*)/pedidos(?:/('+orderIdPattern+')(?:/(borrar|recuperar))?)?$');
+export const merchantOrderPath=new RegExp('^/tiendas/([a-z0-9]+(?:-[a-z0-9]+)*)/pedidos(?:/('+orderIdPattern+')(?:/(borrar|recuperar|eliminar))?)?$');
 export const merchantOrderStatusPath=/^\/tiendas\/([a-z0-9]+(?:-[a-z0-9]+)*)\/pedidos\/estado$/;
 type Scope={slug:string;tokenHash:string;now:number};
 const deliveryLabel=(o:Order):string|null=>o.delivery_point_kind&&o.delivery_point_code
@@ -36,13 +37,27 @@ export function liveOrderTools(base:string,count:number,{refreshList=false,setti
 
 const trashIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/></svg>';
 const moveOrder=(url:string,ref:string)=>`<form class="compact-form order-trash-form" action="${url}/borrar" method="post"><button type="submit" class="danger-button point-delete" aria-label="Enviar pedido ${ref} a la papelera" title="Enviar a la papelera">${trashIcon}</button></form>`;
+const orderPurgeTitle='¿Eliminar el pedido definitivamente?';
+const orderPurgeWarning=(reference:string)=>`El pedido ${reference} desaparecerá de la gestión de la tienda y no podrás recuperarlo. Se conservará el recibo del cliente y no cambiarán las existencias.`;
+function purgeOrder(slug:string,id:string){
+  const reference=orderRef(id);
+  return {action:'/tiendas/'+encodeURIComponent(slug)+'/pedidos/'+id+'/eliminar',dialogId:'order-purge-'+id,label:'pedido '+reference,title:orderPurgeTitle,warning:orderPurgeWarning(reference)};
+}
+export function orderPurgePage(slug:string,name:string,id:string) {
+  const confirm=purgeOrder(slug,id);
+  return merchantPage(name,confirm.title,trashConfirmPage(confirm.action,merchantTrashUrl(slug),confirm.warning),{nav:{slug,active:'trash',canManage:true}});
+}
 export function orderTrashSection(slug:string,orders:readonly Order[],status:string|null,page:number,next:boolean){
   const trash=merchantTrashUrl(slug),base='/tiendas/'+encodeURIComponent(slug);
   const links=(p:number)=>trash+'?pagina-pedidos='+p;
   return `<section class="inventory" aria-labelledby="order-trash-title"><h2 id="order-trash-title">Pedidos borrados</h2>
     ${status==='recuperado'?'<p class="notice success" role="status" data-notice-query="pedido">Pedido recuperado.</p>':''}
-    ${orders.length?`<ul class="trash-list">${orders.map(o=>`<li><div><strong>Pedido ${orderRef(o.id)}</strong><br>${meta(o)} · ${money(o.total_cents)}</div>
-      <form class="compact-form" action="${base}/pedidos/${o.id}/recuperar" method="post"><button type="submit">Recuperar<span class="sr-only"> pedido ${orderRef(o.id)}</span></button></form></li>`).join('')}</ul>`:'<p>No hay pedidos borrados en esta página.</p>'}
+    ${orders.length?`<ul class="trash-list">${orders.map(o=>{
+      const purge=purgeOrder(slug,o.id);
+      return `<li><div><strong>Pedido ${orderRef(o.id)}</strong><br>${meta(o)} · ${money(o.total_cents)}</div>
+        <div class="trash-actions"><form class="compact-form" action="${base}/pedidos/${o.id}/recuperar" method="post"><button type="submit">Recuperar<span class="sr-only"> pedido ${orderRef(o.id)}</span></button></form>
+        ${trashConfirmTrigger(purge)}</div>${trashConfirmDialog(purge)}</li>`;
+    }).join('')}</ul>`:'<p>No hay pedidos borrados en esta página.</p>'}
     ${page>1||next?`<nav class="catalog-pages" aria-label="Páginas de pedidos borrados">${page>1?`<a href="${links(page-1)}">Anteriores</a>`:''}${next?`<a href="${links(page+1)}">Siguientes</a>`:''}</nav>`:''}
   </section>`;
 }
