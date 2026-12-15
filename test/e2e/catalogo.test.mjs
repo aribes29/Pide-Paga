@@ -1423,7 +1423,19 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
         const [first,create]=await Promise.all([
           board.locator('.extras-list-layout li').first().boundingBox(),addExtra.boundingBox(),
         ]);
-        assert.ok(first&&create&&create.x>=first.x+first.width&&create.y<first.y+first.height&&create.y+create.height>first.y);
+        assert.ok(first&&create&&create.height>=44);
+        if(width>=800){
+          assert.ok(create.x>=first.x+first.width&&create.y<first.y+first.height&&create.y+create.height>first.y);
+        }else{
+          const layout=await board.locator('.extras-list-layout').boundingBox();
+          const cards=await board.locator('.extras-list-layout li').evaluateAll(rows=>rows.map(row=>{
+            const {left,right}=row.getBoundingClientRect();return {left,right};
+          }));
+          assert.ok(layout&&cards.length>=2);
+          const edge=layout.x+layout.width;
+          assert.ok(create.y+create.height<=first.y&&Math.abs(create.x+create.width-edge)<1);
+          assert.ok(cards.every(card=>Math.abs(card.left-layout.x)<1&&Math.abs(card.right-edge)<1));
+        }
         const firstExtra=board.locator('.extras-list-layout li').first();
         const label=await firstExtra.locator('.extra-description strong').boundingBox();
         const price=await firstExtra.locator('.extra-list-price').boundingBox();
