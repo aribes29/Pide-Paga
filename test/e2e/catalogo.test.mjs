@@ -1435,9 +1435,12 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       await preview.setViewportSize({width:390,height:844});
       await preview.goto(localOrigin+'/comprar/noctiva/productos/'+id);
       const extras=preview.locator('details.client-extra-picker');
-      assert.equal(await extras.getAttribute('open'),null);
+      assert.notEqual(await extras.getAttribute('open'),null);
       const trigger=extras.locator('summary'),strip=extras.locator('.client-extra-grid');
       assert.equal(await trigger.innerText(),'Extras');
+      await strip.waitFor();
+      await trigger.click();
+      assert.equal(await extras.getAttribute('open'),null);
       await trigger.click();
       for(const width of [390,1366]){
         await preview.setViewportSize({width,height:844});
@@ -1472,7 +1475,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       await f.getByRole('button',{name:'Guardar extra'}).click();
       await board.locator('.extras-manager li').filter({hasText:'Semillas de chía'}).getByText(/Agotado/).waitFor();
       await preview.reload();
-      await preview.locator('details.client-extra-picker summary').click();
+      await preview.locator('details.client-extra-picker .client-extra-grid').waitFor();
       assert.equal(await chia.count(),0);
       const del=board.getByRole('link',{name:'Eliminar definitivamente Coco rallado'});
       await del.click();
@@ -1485,7 +1488,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       await del.waitFor({state:'detached'});
       assert.equal(raw.prepare("SELECT count(*) n FROM store_extras WHERE name='Coco rallado'").get().n,0);
       await preview.reload();
-      await preview.locator('details.client-extra-picker summary').click();
+      await preview.locator('details.client-extra-picker .client-extra-grid').waitFor();
       assert.equal(await preview.locator('.client-extra-tile').filter({hasText:'Coco'}).count(),0);
     });
 
