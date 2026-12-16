@@ -29,7 +29,14 @@ const withPoint=(href:string,point:DeliveryPoint|null)=>{
   const [path,fragment]=href.split('#',2);
   return path+(path.includes('?')?'&':'?')+'punto='+encodeURIComponent(point.id)+(fragment?'#'+fragment:'');
 };
-const pointBanner=(p:DeliveryPoint|null)=>p?`<p class="notice client-delivery"><strong>${escape(labelPoint(p))}</strong>${p.address?' · '+escape(p.address):''}</p>`:'';
+const pointBanner=(p:DeliveryPoint|null,inCatalog=false)=>{
+  if(!p)return '';
+  const label=`<strong>${escape(labelPoint(p))}</strong>${p.address?' · '+escape(p.address):''}`;
+  if(!inCatalog||p.kind!=='pickup')return `<p class="notice client-delivery">${label}</p>`;
+  return `<div class="notice client-delivery client-delivery-dismissible" data-pickup-banner>
+    <p>${label}</p><button type="button" class="client-delivery-close" data-close-pickup-banner aria-label="Cerrar mensaje de recogida">×</button>
+  </div>`;
+};
 type DeliveryContext={point:DeliveryPoint|null;pickup:readonly DeliveryPoint[];home:boolean;homeAddress?:string;addressError?:boolean;pointError?:boolean;shopHours?:string};
 type RemovedCartLine={id:string;variant:string;units:number};
 
@@ -435,7 +442,7 @@ export async function customerRoute(req:Request,db:Database,session:string,now:n
   const delivery={point,pickup,home:homeAvailable,homeAddress,addressError,pointError,shopHours};
   if(checkoutError&&!addressError&&!pointError&&cart.some(row=>!row.available))checkoutError='No se ha podido realizar el pedido. Revisa los productos o extras que ya no están disponibles.';
   const show=url.searchParams.get('ver')==='pedido'||!!checkoutError;
-  return reply(screen(store.name,pointBanner(point)+catalog(base,items.products,page,items.next,categories,category,point)+(receipt?orderNotice(receipt):'')+
+  return reply(screen(store.name,pointBanner(point,true)+catalog(base,items.products,page,items.next,categories,category,point)+(receipt?orderNotice(receipt):'')+
     `<p data-cart-message role="status">${url.searchParams.get('anadido')==='1'?'Producto añadido al carrito.':''}</p>`+
     cartDialog(withPoint(categoryUrl(base,category,page),point),cartContents(base,cart,delivery,checkoutError,show&&url.searchParams.get('quitado')==='1'),show,slug==='noctiva'),
     {store,hero:true,dock:cartDock(withPoint(checkoutUrl(base,category,page),point),cart)}),checkoutError?409:200,html);

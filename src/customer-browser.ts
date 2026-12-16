@@ -261,6 +261,11 @@ function mountCustomerControls() {
   pageListeners?.abort();
   pageListeners = new AbortController();
   const options = {signal:pageListeners.signal};
+  document.querySelector<HTMLButtonElement>('[data-close-pickup-banner]')?.addEventListener('click',event=>{
+    const button=event.currentTarget as HTMLButtonElement;
+    button.closest('[data-pickup-banner]')?.remove();
+    document.getElementById('customer-products')?.focus({preventScroll:true});
+  },options);
   const dialog=document.querySelector<HTMLDialogElement>('#customer-cart');
   const open=document.querySelector<HTMLAnchorElement>('[data-open-cart]');
   const close=document.querySelectorAll<HTMLAnchorElement>('[data-close-cart]');

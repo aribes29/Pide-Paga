@@ -1681,7 +1681,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
   } finally {await browser?.close();server.closeAllConnections();server.close();raw.close();await rm(certDir,{recursive:true,force:true});}
 });
 
-test('centra los distintivos de NOCTIVA y conserva sus colores entre carta y ficha',async()=>{
+test('centra los distintivos de NOCTIVA y conserva sus colores entre carta, ficha y tienda',async()=>{
   const {request,raw,env}=setup();
   let browser;
   try{
@@ -1698,6 +1698,14 @@ test('centra los distintivos de NOCTIVA y conserva sus colores entre carta y fic
       {headers:{Cookie:start.headers.getSetCookie()[0].split(';')[0]}},1_000_000,
       async()=>({subject:'fixture-culture-customer',email:'catalogo@example.com'}));
     const cookie=callback.headers.getSetCookie().at(-1).split(';')[0];
+    const merchantStart=await request('/auth/google');
+    const merchant=await request('/auth/google/callback?code=fixture&state='+new URL(merchantStart.headers.get('Location')).searchParams.get('state'),
+      {headers:{Cookie:merchantStart.headers.getSetCookie()[0].split(';')[0]}},1_000_000,
+      async()=>({subject:'fixture-culture-merchant',email:owner}));
+    const merchantCookie=merchant.headers.getSetCookie().find(c=>c.startsWith('__Host-noctiva-merchant=')).split(';')[0];
+    const merchantCatalog=await request('/tiendas/noctiva',{headers:{Cookie:merchantCookie}});
+    assert.equal(merchantCatalog.status,200);
+    const merchantHtml=await merchantCatalog.text();
     const catalog=await request('/comprar/noctiva',{headers:{Cookie:cookie}});
     assert.equal(catalog.status,200);
     browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE || undefined});
@@ -1706,9 +1714,11 @@ test('centra los distintivos de NOCTIVA y conserva sus colores entre carta y fic
     await page.route('**/*',async route=>{
       const url=new URL(route.request().url());
       if(url.origin!==origin)return route.abort();
+      if(url.pathname==='/tiendas/noctiva')return route.fulfill({contentType:'text/html; charset=utf-8',body:merchantHtml});
       if(url.pathname==='/comprar/noctiva')return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
       const asset=url.pathname.startsWith('/comprar/noctiva/productos/')
-        ?await request(url.pathname,{headers:{Cookie:cookie}}):await worker.fetch(new Request(url),env);
+        ?await request(url.pathname,{headers:{Cookie:cookie}}):url.pathname.startsWith('/tiendas/noctiva/')
+        ?await request(url.pathname,{headers:{Cookie:merchantCookie}}):await worker.fetch(new Request(url),env);
       return route.fulfill({status:asset.status,headers:Object.fromEntries(asset.headers),body:Buffer.from(await asset.arrayBuffer())});
     });
     await page.goto(origin+'/comprar/noctiva');
@@ -1749,6 +1759,19 @@ test('centra los distintivos de NOCTIVA y conserva sus colores entre carta y fic
           });
           assert.deepEqual(appearance,[colors[tone],'rgb(255, 255, 255)']);
         }
+      }
+    }
+    await page.goto(origin+'/tiendas/noctiva');
+    for(const width of [390,1366]){
+      await page.setViewportSize({width,height:844});
+      const badges=await page.locator('.card-product-badges .noctiva-culture').evaluateAll(elements=>elements.map(el=>{
+        const style=getComputedStyle(el);return [el.dataset.culture,style.backgroundColor,style.color];
+      }));
+      assert.equal(badges.length,5);
+      assert.equal(new Set(badges.map(([tone])=>tone)).size,5);
+      for(const [tone,background,text] of badges){
+        assert.equal(background,colors[tone]);
+        assert.equal(text,'rgb(255, 255, 255)');
       }
     }
   }finally{await browser?.close();raw.close();}
@@ -1900,6 +1923,14 @@ test('gestión NOCTIVA a 360 px: editar sin perder cambios, inventario y navegac
     assert.equal(bg,'rgb(255, 246, 233)','mantiene el fondo crema de la tarjeta');
     for(const width of [320,360,430,1366,1920]){
       await page.setViewportSize({width,height:800});
+      await page.waitForFunction(desktop=>{
+        const row=document.querySelector('[data-product-list-panel] .catalog-with-stock>li');
+        const panel=document.querySelector('[data-product-list-panel]');
+        const anchor=document.querySelector('[data-points-width-anchor]');
+        if(!row||!panel||!anchor)return false;
+        const expected=(desktop?anchor:panel).getBoundingClientRect().right;
+        return Math.abs(row.getBoundingClientRect().right-expected)<1.5;
+      },width>=1024);
       const sizes=await first.locator('.card-stock-stepper,.card-price-control').evaluateAll(controls=>controls.map(el=>{
         const box=el.getBoundingClientRect();
         const field=el.closest('[data-card-field]').getBoundingClientRect();
@@ -2147,5 +2178,68 @@ test('actualiza existencias y retiradas en carta y ficha abiertas sin recargar n
     assert.equal(await detail.getByRole('link',{name:'Volver a productos'}).isVisible(),true);
     await detail.locator('[data-cart-count]').getByText('0 artículos',{exact:true}).waitFor();
     assert.equal(raw.prepare('SELECT count(*) n FROM customer_orders').get().n,0);
+  }finally{await browser?.close();raw.close();}
+});
+
+test('cierra solo el mensaje fijo de recogida sin cambiar el punto ni el pedido',async()=>{
+  const {request,raw,env}=setup();
+  let browser;
+  try{
+    const id=crypto.randomUUID(),point=crypto.randomUUID();
+    raw.prepare("INSERT INTO store_products(id,store_slug,name,description,price_cents,created_at,stock_units,sale_units) VALUES (?,'noctiva','Producto de prueba','Descripción',450,1,3,3)").run(id);
+    raw.prepare("INSERT INTO delivery_points(id,store_slug,kind,code,name,address) VALUES (?,'noctiva','pickup','RECOGIDA-01','Punto de prueba','Avenida de la Prueba, número 13, 43850 Cambrils, Tarragona')").run(point);
+    const start=await request('/auth/google?modo=cliente');
+    const session=await request('/auth/google/callback?code=fixture&state='+new URL(start.headers.get('Location')).searchParams.get('state'),
+      {headers:{Cookie:start.headers.getSetCookie()[0].split(';')[0]}},1_000_000,
+      async()=>({subject:'fixture-pickup-banner',email:'recogida@example.com'}));
+    const cookie=session.headers.getSetCookie().at(-1).split(';')[0];
+    browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE || undefined});
+    const page=await browser.newPage({viewport:{width:1366,height:800},reducedMotion:'reduce'});
+    page.setDefaultTimeout(7500);
+    await page.route('**/*',async route=>{
+      const req=route.request(),url=new URL(req.url());
+      if(url.origin!==origin)return route.abort();
+      const method=req.method(),headers={...req.headers(),cookie,...(method==='POST'?{origin}:{})};
+      const response=await request(url.pathname+url.search,{method,headers,body:req.postDataBuffer()??undefined})
+        ??await worker.fetch(new Request(url,{method,headers,body:req.postDataBuffer()??undefined}),env);
+      return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
+    });
+    await page.goto(origin+'/comprar/noctiva?punto='+point);
+    await page.getByRole('button',{name:'Añadir Producto de prueba'}).click();
+    await page.getByRole('link',{name:/Ver pedido.*4,50/}).click();
+    const form=page.locator('form[action*="/realizar-pedido"]');
+    const order=await form.locator('input[name="pedido"]').inputValue();
+    const total=await form.locator('input[name="total"]').inputValue();
+    const response=await request('/comprar/noctiva/realizar-pedido?punto='+point,{method:'POST',
+      headers:{Cookie:cookie,Origin:origin},body:new URLSearchParams({pedido:order,total,punto:point})});
+    assert.equal(response.status,303);
+    await page.goto(origin+response.headers.get('Location'));
+    const receipt=page.locator('[data-order-receipt]');
+    await receipt.waitFor();
+    assert.equal(await receipt.getByRole('button').count(),0);
+    const banner=page.locator('[data-pickup-banner]');
+    const close=banner.getByRole('button',{name:'Cerrar mensaje de recogida'});
+    assert.match(await banner.innerText(),/Recogida: Punto de prueba · Avenida de la Prueba/);
+    for(const width of [320,390,1366]){
+      await page.setViewportSize({width,height:800});
+      const look=await banner.evaluate(el=>{
+        const text=el.querySelector('p').getBoundingClientRect();
+        const button=el.querySelector('button');
+        const b=button.getBoundingClientRect(),box=el.getBoundingClientRect();
+        return [b.left>=text.right,b.right<=box.right,b.width,b.height,getComputedStyle(button).color];
+      });
+      assert.deepEqual(look,[true,true,44,44,'rgb(50, 27, 73)']);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    }
+    await close.focus();
+    await page.keyboard.press('Enter');
+    await banner.waitFor({state:'detached'});
+    assert.equal(await page.evaluate(()=>document.activeElement?.id),'customer-products');
+    assert.equal(new URL(page.url()).searchParams.get('punto'),point);
+    assert.deepEqual({...raw.prepare('SELECT delivery_point_id AS point, total_cents AS total FROM customer_orders').get()},{point,total:450});
+    await page.getByRole('button',{name:'Añadir Producto de prueba'}).click();
+    await page.getByRole('link',{name:/Ver pedido.*4,50/}).click();
+    assert.equal(await page.locator('input[name="punto"][value="'+point+'"]').isChecked(),true);
+    assert.equal(await banner.count(),0);
   }finally{await browser?.close();raw.close();}
 });

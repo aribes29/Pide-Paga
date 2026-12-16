@@ -6,7 +6,7 @@ let mountedPanel: HTMLElement | null = null;
 let alignedPanel: HTMLElement | null = null;
 let stopWidthAlignment: (()=>void)|undefined;
 function mountMerchantWidth() {
-  const panel=document.querySelector<HTMLElement>('[data-order-list-panel],[data-point-panel]');
+  const panel=document.querySelector<HTMLElement>('[data-order-list-panel],[data-point-panel],[data-product-list-panel]');
   if(panel===alignedPanel)return;
   stopWidthAlignment?.();stopWidthAlignment=undefined;
   alignedPanel=panel;

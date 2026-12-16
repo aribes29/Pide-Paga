@@ -139,7 +139,7 @@ export function catalogSection(base:string, items:readonly ProductSummary[], pag
       `<strong>${escape(item.name)}</strong>${availability}<span class="catalog-price" id="price-${item.id}">${eur.format(item.price_cents/100)}</span>`}</span></a>${counts}</li>`;
   }).join('');
   const inventory=items.map(item=>`<li><a href="${productUrl(base,item.id)}">${escape(item.name)}</a><strong>${stockText(item.stock_units)}</strong></li>`).join('');
-  return `<section class="catalog" id="catalog-heading" aria-labelledby="catalog-label"><h2 id="catalog-label"${base==='/tiendas/noctiva'?' class="sr-only"':''}>Productos</h2>
+  return `<section class="catalog" id="catalog-heading" aria-labelledby="catalog-label"${inlineStock?' data-product-list-panel':''}><h2 id="catalog-label"${base==='/tiendas/noctiva'?' class="sr-only"':''}>Productos</h2>
     ${notice?`<p class="catalog-notice" role="status">${escape(notice)}</p>`:''}
     ${inlineStock&&inventoryNotice?`<p class="catalog-notice" role="status">${escape(inventoryNotice)}</p>`:''}
     ${links?`<ul class="catalog-grid${inlineStock?' catalog-with-stock':''}">${links}</ul>`:'<p>No hay productos en esta página.</p>'}
@@ -174,7 +174,7 @@ export const catalogCss=`[hidden]{display:none!important}.orders-live{margin:1re
 .order-row-actions{display:inline-flex;align-items:center;gap:.72rem;flex:none}
 @media(min-width:740px){.order-row-actions{gap:1.1rem}}
 @media(min-width:1024px){
-  [data-order-list-panel][data-merchant-width-aligned]{box-sizing:border-box;inline-size:var(--merchant-aligned-width);max-inline-size:100%}
+  [data-order-list-panel][data-merchant-width-aligned],[data-product-list-panel][data-merchant-width-aligned]{box-sizing:border-box;inline-size:var(--merchant-aligned-width);max-inline-size:100%}
 }
 .order-trash-form .point-delete{min-width:44px;min-height:44px;padding:.4rem;display:grid;place-items:center}
 .order-trash-form .point-delete svg{width:20px;height:20px}
