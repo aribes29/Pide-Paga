@@ -166,7 +166,7 @@ html:has(body.noctiva-ui.merchant-ui){scroll-padding-bottom:calc(84px + env(safe
 .noctiva-ui.merchant-ui .catalog .catalog-with-stock>li{
   width:100%;max-width:none;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);
   margin:0;border:1px solid var(--merchant-edge);border-radius:18px;background:var(--merchant-cream);
-  color:var(--merchant-ink);color-scheme:light;box-shadow:0 6px 16px #10071924;overflow:hidden;
+  color:var(--merchant-ink);color-scheme:only light;box-shadow:0 6px 16px #10071924;overflow:hidden;
 }
 .noctiva-ui.merchant-ui .catalog .catalog-with-stock>li>a{
   display:flex;flex-direction:row;align-items:center;gap:.65rem;min-width:0;min-height:56px;
@@ -190,7 +190,7 @@ html:has(body.noctiva-ui.merchant-ui){scroll-padding-bottom:calc(84px + env(safe
 .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-product-badges .noctiva-culture{font-size:.72rem;line-height:1.15;padding:.22rem .48rem;font-weight:700}
 .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-edit-copy{margin:0;color:var(--merchant-muted);font-size:.8rem}
 .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock{
-  --step-height:40px;
+  --step-height:40px;--stock-control-width:4.75rem;
   display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem .45rem;align-items:start;
   margin:0;padding:.48rem .6rem .58rem;background:transparent;border:0;border-top:1px solid #eee1d7;border-radius:0;
 }
@@ -204,6 +204,10 @@ html:has(body.noctiva-ui.merchant-ui){scroll-padding-bottom:calc(84px + env(safe
 }
 .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock :is(input,button):focus-visible{outline:2px solid #694682;outline-offset:2px}
 .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock input[aria-invalid=true]{border-color:#a34749;background:#fff1ef}
+/* Keep the inputs compact even when their grid columns have more room. */
+.noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock :is(.card-stock-stepper,.card-price-control){
+  inline-size:min(100%,var(--stock-control-width));justify-self:start;
+}
 .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-price-control{display:block;min-width:0}
 .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-price-control input{color:#704207}
 .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock-stepper{display:flex;position:relative;min-width:0}
@@ -231,6 +235,7 @@ html:has(body.noctiva-ui.merchant-ui){scroll-padding-bottom:calc(84px + env(safe
   .noctiva-ui.merchant-ui .catalog .catalog-with-stock{grid-template-columns:minmax(0,1fr)}
   .noctiva-ui.merchant-ui .catalog .catalog-with-stock>li{grid-template-columns:minmax(12rem,.9fr) minmax(0,1.7fr);align-items:center}
   .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock{
+    --stock-control-width:7rem;
     grid-template-columns:repeat(3,minmax(0,1fr)) minmax(5.5rem,.75fr);border-top:0;border-left:1px solid #eee1d7;
   }
   .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock .card-stock-save{grid-column:4;grid-row:1;align-self:end}

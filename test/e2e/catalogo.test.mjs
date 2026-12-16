@@ -1892,8 +1892,15 @@ test('gestión NOCTIVA a 360 px: editar sin perder cambios, inventario y navegac
     assert.match(await card.innerText(),/Yocool Helveticus.*400 g · Toca para editar/s);
     const bg=await card.locator('..').evaluate(el=>getComputedStyle(el).backgroundColor);
     assert.equal(bg,'rgb(255, 246, 233)','mantiene el fondo crema de la tarjeta');
-    for(const width of [320,360,430,1366]){
+    for(const width of [320,360,430,1366,1920]){
       await page.setViewportSize({width,height:800});
+      const sizes=await first.locator('.card-stock-stepper,.card-price-control').evaluateAll(controls=>controls.map(el=>{
+        const box=el.getBoundingClientRect();
+        const field=el.closest('[data-card-field]').getBoundingClientRect();
+        return {width:box.width,startsWithLabel:Math.abs(box.left-field.left)<1};
+      }));
+      assert.equal(sizes.length,3);
+      assert.ok(sizes.every(el=>el.startsWithLabel&&Math.abs(el.width-(width>=1020?112:76))<1),JSON.stringify({width,sizes}));
       const [formBox,saveBox,inventory,saleField,priceField]=await Promise.all([
         first.boundingBox(),save.boundingBox(),stock.boundingBox(),sale.boundingBox(),first.getByLabel('Precio (€)',{exact:true}).boundingBox()]);
       assert.ok(formBox&&saveBox&&saveBox.width<formBox.width*.8&&saveBox.width<110&&saveBox.height>=38&&saveBox.height<=44);
