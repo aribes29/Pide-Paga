@@ -391,7 +391,7 @@ body.commerce-ui.noctiva-ui:not(.light){--bg:#1b1226;--surface:#2a1b3d;--ink:#ff
 .noctiva-product-summary>div{display:flex;justify-content:space-between;gap:.7rem}
 .noctiva-product-summary dd{margin:0;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:650}
 .noctiva-product-total{font-weight:700;color:var(--detail-ink);font-size:1rem}
-.customer-noctiva .noctiva-product .client-add-item{grid-area:auto;min-height:48px}
+.customer-noctiva .noctiva-product .client-order-config .client-add-item{grid-area:auto;justify-self:end;inline-size:fit-content;min-inline-size:0;max-inline-size:94%;min-height:48px;padding-inline:clamp(.85rem,3vw,1.65rem);white-space:normal;text-align:center}
 .noctiva-product .client-add-item [hidden]{display:none}
 .noctiva-product-facts{display:grid;gap:.65rem;margin-top:.75rem}
 .noctiva-product-fact{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:1rem;padding:.85rem 1rem}
