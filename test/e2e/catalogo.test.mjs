@@ -1681,13 +1681,18 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
   } finally {await browser?.close();server.closeAllConnections();server.close();raw.close();await rm(certDir,{recursive:true,force:true});}
 });
 
-test('centra los distintivos sobre el borde de la carta de NOCTIVA en móvil y escritorio',async()=>{
+test('centra los distintivos de NOCTIVA y conserva sus colores entre carta y ficha',async()=>{
   const {request,raw,env}=setup();
   let browser;
   try{
     const names=['Yocool PREMIUM','Yocool Helveticus','Yocool Shirota','Yocool Gasseri','Yocool Original Reuteri'];
     const insert=raw.prepare("INSERT INTO store_products(id,store_slug,name,description,price_cents,created_at,stock_units,sale_units) VALUES (?,'noctiva',?,?,450,?,5,5)");
-    for(const [i,name] of names.entries())insert.run(crypto.randomUUID(),name,'Producto de prueba',i+1);
+    const products=names.map((name,i)=>({name,id:crypto.randomUUID(),order:i+1}));
+    for(const {id,name,order} of products)insert.run(id,name,'Producto de prueba',order);
+    const colors={
+      premium:'rgb(164, 106, 23)',helveticus:'rgb(118, 84, 173)',shirota:'rgb(72, 116, 159)',
+      gasseri:'rgb(77, 120, 72)',reuteri:'rgb(162, 92, 41)',
+    };
     const start=await request('/auth/google?modo=cliente');
     const callback=await request('/auth/google/callback?code=fixture&state='+new URL(start.headers.get('Location')).searchParams.get('state'),
       {headers:{Cookie:start.headers.getSetCookie()[0].split(';')[0]}},1_000_000,
@@ -1702,7 +1707,8 @@ test('centra los distintivos sobre el borde de la carta de NOCTIVA en móvil y e
       const url=new URL(route.request().url());
       if(url.origin!==origin)return route.abort();
       if(url.pathname==='/comprar/noctiva')return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
-      const asset=await worker.fetch(new Request(url),env);
+      const asset=url.pathname.startsWith('/comprar/noctiva/productos/')
+        ?await request(url.pathname,{headers:{Cookie:cookie}}):await worker.fetch(new Request(url),env);
       return route.fulfill({status:asset.status,headers:Object.fromEntries(asset.headers),body:Buffer.from(await asset.arrayBuffer())});
     });
     await page.goto(origin+'/comprar/noctiva');
@@ -1717,13 +1723,32 @@ test('centra los distintivos sobre el borde de la carta de NOCTIVA en móvil y e
           const a=card.getBoundingClientRect(),b=badge.getBoundingClientRect(),p=picture.getBoundingClientRect();
           return {centerDelta:Math.abs((b.left+b.right-a.left-a.right)/2),above:b.top<p.top,overlap:b.bottom>p.top,
             fits:b.left>=a.left&&b.right<=a.right,visible:getComputedStyle(card).overflow==='visible',
-            color:getComputedStyle(badge).backgroundColor,bg:getComputedStyle(card).backgroundColor};
+            tone:badge.dataset.culture,color:getComputedStyle(badge).backgroundColor,text:getComputedStyle(badge).color,bg:getComputedStyle(card).backgroundColor};
         }));
         assert.equal(cards.length,5);
-        assert.equal(new Set(cards.map(card=>card.color)).size,5);
+        assert.equal(new Set(cards.map(card=>card.tone)).size,5);
+        for(const card of cards){
+          assert.equal(card.color,colors[card.tone]);
+          assert.equal(card.text,'rgb(255, 255, 255)');
+        }
         assert.ok(cards.every(card=>card.centerDelta<1&&card.above&&card.overlap&&card.fits&&card.visible));
         assert.ok(cards.every(card=>card.bg===(light?'rgb(236, 232, 226)':'rgb(41, 37, 31)')));
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+      }
+    }
+    for(const {id} of products){
+      await page.goto(origin+'/comprar/noctiva/productos/'+id);
+      const badge=page.locator('.noctiva-product-media .noctiva-culture');
+      for(const width of [390,1366]){
+        await page.setViewportSize({width,height:844});
+        for(const light of [false,true]){
+          await page.evaluate(light=>document.body.classList.toggle('light',light),light);
+          const tone=await badge.getAttribute('data-culture');
+          const appearance=await badge.evaluate(el=>{
+            const style=getComputedStyle(el);return [style.backgroundColor,style.color];
+          });
+          assert.deepEqual(appearance,[colors[tone],'rgb(255, 255, 255)']);
+        }
       }
     }
   }finally{await browser?.close();raw.close();}
@@ -1861,17 +1886,23 @@ test('gestión NOCTIVA a 360 px: editar sin perder cambios, inventario y navegac
     await first.waitFor();
     assert.equal(await save.isDisabled(),true);
     const card=page.getByRole('link',{name:'Yocool Helveticus',exact:true});
-    assert.match(await card.innerText(),/Helveticus.*Helveticus.*400 g · Toca para editar/s);
+    assert.equal(await card.locator('.card-product-badges').innerText(),'Helveticus');
+    assert.equal(await card.locator('[data-availability]').count(),0);
+    assert.doesNotMatch(await card.innerText(),/Quedan|Queda 1|Visible|Agotado/);
+    assert.match(await card.innerText(),/Yocool Helveticus.*400 g · Toca para editar/s);
     const bg=await card.locator('..').evaluate(el=>getComputedStyle(el).backgroundColor);
     assert.equal(bg,'rgb(255, 246, 233)','mantiene el fondo crema de la tarjeta');
     for(const width of [320,360,430,1366]){
       await page.setViewportSize({width,height:800});
       const [formBox,saveBox,inventory,saleField,priceField]=await Promise.all([
         first.boundingBox(),save.boundingBox(),stock.boundingBox(),sale.boundingBox(),first.getByLabel('Precio (€)',{exact:true}).boundingBox()]);
-      assert.ok(formBox&&saveBox&&saveBox.width<formBox.width*.8&&saveBox.height>=48);
+      assert.ok(formBox&&saveBox&&saveBox.width<formBox.width*.8&&saveBox.width<110&&saveBox.height>=38&&saveBox.height<=44);
       assert.ok(inventory&&saleField&&priceField&&Math.abs(inventory.y-saleField.y)<2&&Math.abs(inventory.y-priceField.y)<2);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       assert.equal(await first.locator('[data-card-field=price] [data-card-step]').count(),0);
+      assert.equal(await save.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(72, 102, 76)');
+      const step=await first.locator('[data-card-step]').first().boundingBox();
+      assert.ok(step&&step.width<40&&step.height<=40);
     }
     await page.setViewportSize({width:360,height:800});
     const addInventory=first.getByRole('button',{name:'Aumentar unidades en inventario',exact:true});

@@ -129,13 +129,13 @@ export function catalogSection(base:string, items:readonly ProductSummary[], pag
       <p id="level-error-${item.id}" data-level-error class="card-stock-note notice error" role="alert" hidden></p>
       ${feedback?`<p class="card-stock-note${feedback.error?' notice error':''}" role="${feedback.error?'alert':'status'}">${escape(feedback.text)}</p>`:''}
       </form>`:`<div class="card-stock"><span>En inventario <b>${item.stock_units}</b></span><span>A la venta <b>${item.sale_units}</b></span><span>Precio <b>${eur.format(item.price_cents/100)}</b></span></div>`):'';
-    const status=!item.catalog_visible?'No visible':item.sale_units===0?'Agotado':item.sale_units<=3?(inlineStock?(item.sale_units===1?'Queda 1':`Quedan ${item.sale_units}`):'Quedan pocas unidades'):'Visible';
+    const status=!item.catalog_visible?'No visible':item.sale_units===0?'Agotado':item.sale_units<=3?'Quedan pocas unidades':'Visible';
     const tone=!item.catalog_visible?'hidden':item.sale_units===0?'out':item.sale_units<=3?'low':'visible';
     const variety=inlineStock?noctivaVariety(item.name):null;
     const weight=item.quantity_milli!==null&&item.unit?`${qty.format(item.quantity_milli/1000)} ${escape(item.unit)} · `:'';
     const availability=`<small class="product-availability" data-availability="${tone}">${status}</small>`;
     return `<li><a href="${url}" aria-label="${escape(item.name)}"${inlineStock?` aria-describedby="catalog-edit-${item.id}"`:` aria-describedby="price-${encodeURIComponent(item.id)}"`}>${picture}<span class="catalog-caption">${inlineStock?
-      `<span class="card-product-badges">${variety?`<span class="noctiva-culture" data-culture="${variety.tone}">${variety.label}</span>`:''}${availability}</span><strong>${escape(item.name)}</strong><small class="card-edit-copy" id="catalog-edit-${item.id}">${weight}Toca para editar</small>`:
+      `${variety?`<span class="card-product-badges"><span class="noctiva-culture" data-culture="${variety.tone}">${variety.label}</span></span>`:''}<strong>${escape(item.name)}</strong><small class="card-edit-copy" id="catalog-edit-${item.id}">${weight}Toca para editar</small>`:
       `<strong>${escape(item.name)}</strong>${availability}<span class="catalog-price" id="price-${item.id}">${eur.format(item.price_cents/100)}</span>`}</span></a>${counts}</li>`;
   }).join('');
   const inventory=items.map(item=>`<li><a href="${productUrl(base,item.id)}">${escape(item.name)}</a><strong>${stockText(item.stock_units)}</strong></li>`).join('');

@@ -313,11 +313,7 @@ body.commerce-ui.noctiva-ui:not(.light){--bg:#1b1226;--surface:#2a1b3d;--ink:#ff
 .customer-noctiva .catalog-grid{--card-bg:#ece8e2;--card-ink:#2b2530;--card-description:#514759;--card-price:#805018;--card-weight:#625172;--card-unavailable:#e1dbd6;padding-block-start:.7rem;row-gap:clamp(1.3rem,3vw,1.8rem)}
 .customer-noctiva:not(.light) .catalog-grid{--card-bg:#29251f;--card-ink:#fff5ee;--card-description:#d4c7d8;--card-price:#f0ad5d;--card-weight:#d5c6e0;--card-unavailable:#312d28}
 .customer-noctiva .catalog-grid>li{position:relative;background:var(--card-bg);color:var(--card-ink);border:0;overflow:visible;box-shadow:0 6px 16px #0f091a40}
-.customer-noctiva .catalog-caption>.noctiva-culture{position:absolute;inset-block-start:0;inset-inline:0;margin-inline:auto;width:max-content;max-width:calc(100% - .8rem);transform:translateY(-50%);z-index:1;padding:.28rem .65rem;background:var(--culture-badge,#7654ad);color:#fff;font-weight:700;letter-spacing:.025em;text-transform:uppercase;box-shadow:0 2px 6px #17101b3d}
-.customer-noctiva .catalog-caption>.noctiva-culture[data-culture=premium]{--culture-badge:#a46a17}
-.customer-noctiva .catalog-caption>.noctiva-culture[data-culture=reuteri]{--culture-badge:#a25c29}
-.customer-noctiva .catalog-caption>.noctiva-culture[data-culture=gasseri]{--culture-badge:#4d7848}
-.customer-noctiva .catalog-caption>.noctiva-culture[data-culture=shirota]{--culture-badge:#48749f}
+.customer-noctiva .catalog-caption>.noctiva-culture{position:absolute;inset-block-start:0;inset-inline:0;margin-inline:auto;width:max-content;max-width:calc(100% - .8rem);transform:translateY(-50%);z-index:1;padding:.28rem .65rem;font-weight:700;letter-spacing:.025em;text-transform:uppercase;box-shadow:0 2px 6px #17101b3d}
 @media(hover:hover) and (prefers-reduced-motion:no-preference){
   .customer-noctiva .catalog-grid>li{transition:transform .16s ease,box-shadow .16s ease}
   .customer-noctiva .catalog-grid>li:hover{transform:translateY(-2px);box-shadow:0 8px 18px #0f091a65}
@@ -335,6 +331,13 @@ body.commerce-ui.noctiva-ui:not(.light){--bg:#1b1226;--surface:#2a1b3d;--ink:#ff
 .noctiva-culture[data-culture=reuteri]{color:#733e1a;background:#f4d6ad}
 .noctiva-culture[data-culture=gasseri]{color:#2e5038;background:#dbe9d2}
 .noctiva-culture[data-culture=shirota]{color:#2d4d69;background:#dbe9f5}
+/* Carta y ficha comparten la paleta de cliente; sus tamaños y posiciones son independientes. */
+.customer-noctiva .noctiva-culture{background:var(--culture-badge,#7654ad);color:#fff}
+.customer-noctiva .noctiva-culture[data-culture=premium]{--culture-badge:#a46a17}
+.customer-noctiva .noctiva-culture[data-culture=helveticus]{--culture-badge:#7654ad}
+.customer-noctiva .noctiva-culture[data-culture=shirota]{--culture-badge:#48749f}
+.customer-noctiva .noctiva-culture[data-culture=gasseri]{--culture-badge:#4d7848}
+.customer-noctiva .noctiva-culture[data-culture=reuteri]{--culture-badge:#a25c29}
 .customer-noctiva .noctiva-low-stock{color:#754414;background:#f6e1bf;font-size:.8125rem;font-weight:600;border-radius:8px;padding:.16rem .35rem}
 .customer-noctiva .catalog-grid .noctiva-unavailable{background:var(--card-unavailable)}
 .customer-noctiva .catalog-grid .noctiva-unavailable img{opacity:.64;filter:saturate(.55)}
@@ -358,7 +361,6 @@ body.commerce-ui.noctiva-ui:not(.light){--bg:#1b1226;--surface:#2a1b3d;--ink:#ff
 .noctiva-product-media .product-photo{display:block;width:100%;height:auto;max-height:300px;aspect-ratio:16/10;object-fit:cover;object-position:left center;margin:0;padding:0;border:0;border-radius:0}
 .noctiva-product-media .noctiva-culture,.noctiva-product-stock{border-radius:2rem;padding:.38rem .64rem;font-size:.81rem;font-weight:700;line-height:1.2}
 .noctiva-product-media .noctiva-culture{text-transform:uppercase;letter-spacing:.045em}
-.noctiva-product-media .noctiva-culture[data-culture=premium]{background:#a46a17;color:#fff}
 .noctiva-product-stock{color:#ffe8b7;background:#372540}
 .noctiva-product-media:not(.no-photo) .noctiva-culture{position:absolute;inset:.7rem auto auto .7rem}
 .noctiva-product-media:not(.no-photo) .noctiva-product-stock{position:absolute;inset:auto auto .7rem .7rem}
