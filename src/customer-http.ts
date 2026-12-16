@@ -37,6 +37,7 @@ const itemPath=new RegExp('^/comprar/([a-z0-9]+(?:-[a-z0-9]+)*)/productos/('+ide
 const checkoutPath=/^\/comprar\/([a-z0-9]+(?:-[a-z0-9]+)*)\/realizar-pedido$/;
 const shopPath=/^\/comprar\/([a-z0-9]+(?:-[a-z0-9]+)*)$/;
 const logout='<form class="compact-form" action="/cliente/salir" method="post"><button type="submit">Cerrar sesión</button></form>';
+const dockLogout='<form class="compact-form" action="/cliente/salir" method="post"><button type="submit" class="client-dock-logout" aria-label="Cerrar sesión" title="Cerrar sesión"><span>Cerrar sesión</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 4H5v16h5m5-12 4 4-4 4m-7-4h11"/></svg></button></form>';
 type ScreenOptions={store?:CustomerStore; hero?:boolean; dock?:string};
 const cover=(store:CustomerStore,main:boolean)=>store.slug==='noctiva'
   ?commerceCover(store.name,'TIENDA · REUS',main,'/comprar/noctiva','Yocool · Fermentos lácteos artesanos')
@@ -121,7 +122,7 @@ const dockTotal=(cart:Cart)=>cart.some(row=>!row.available)?'Por revisar':money(
 const cartDock=(href:string,cart:Cart)=>`<footer class="client-dock" aria-label="Navegación y pedido"><div class="client-dock-inner">
   ${backLink('/comprar','Volver a tiendas')}
   <a class="client-order-link" data-open-cart aria-haspopup="dialog" href="${escape(href)}"><span>Ver pedido</span><strong data-cart-count>${countLabel(cart)}</strong><strong data-cart-total>${dockTotal(cart)}</strong> ${cartIcon}</a>
-  ${logout}
+  ${dockLogout}
   </div></footer>`;
 const orderNotice=(receipt:Order)=>`<p class="notice success" role="status" data-order-receipt data-notice-only data-notice-query="pedido">Pedido de prueba ${orderRef(receipt.id)} recibido. No se ha realizado ningún cobro.${receipt.home_delivery_address?` <strong>A domicilio</strong> · ${escape(receipt.home_delivery_address)}. Entrega sujeta a confirmación de la tienda.`:receipt.delivery_point_kind&&receipt.delivery_point_code?` <strong>${escape(labelPoint({kind:receipt.delivery_point_kind,code:receipt.delivery_point_code,name:receipt.delivery_point_name}))}</strong>${receipt.delivery_point_address?' · '+escape(receipt.delivery_point_address):''}.`:''}</p>`;
 function cartContents(base:string,cart:Cart,{point,pickup,home,homeAddress,addressError,pointError,shopHours}:DeliveryContext,error?:string,removed=false,undo?:RemovedCartLine){
@@ -139,16 +140,16 @@ function cartContents(base:string,cart:Cart,{point,pickup,home,homeAddress,addre
       </form>`;
     const price=`<strong class="cart-line-price">${row.available?money(row.units*row.price_cents):row.sale_units===0?'Agotado':row.units>row.sale_units?'Quedan '+row.sale_units:'Revisar'}</strong>`;
     const remove=`<form class="compact-form" action="${escape(withPoint(actions+'/quitar',point))}" method="post" data-cart-mutation>${variant}<button class="remove-line" type="submit" aria-label="Quitar ${name} del carrito" title="Quitar del carrito"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/></svg>${noctiva?'<span>Eliminar</span>':''}</button></form>`;
-    const unitPrice=row.price_cents>0&&(noctiva||row.units>1)?`<small>${money(row.price_cents)} por unidad</small>`:'';
+    const unitPrice=row.price_cents!==null&&row.units>1?`<small>${money(row.price_cents)} por unidad</small>`:'';
     if(noctiva){
-      let extras:{name:string;price_cents:number}[]=[];
+      let extras:{name:string;label?:string;price_cents:number}[]=[];
       try{extras=JSON.parse(row.extras_snapshot??'[]');}catch{/* No badge for missing metadata. */}
       const variety=row.name?noctivaVariety(row.name):null;
       const weight=row.quantity_milli!==null&&row.unit?amount.format(row.quantity_milli/1000)+' '+row.unit:'';
       const summary=variety?.tone==='premium'?'Mezcla de 4 cultivos':variety?.summary;
       return `<li class="noctiva-cart-line">${row.has_photo?`<img class="noctiva-cart-photo" src="${escape(actions+'/foto')}" width="64" height="64" alt="" loading="lazy">`:'<span class="noctiva-cart-photo no-photo" aria-hidden="true">·</span>'}
-        <div class="cart-line-info"><strong>${name}</strong>${weight||summary?`<small class="noctiva-cart-line-meta">${escape([weight,summary].filter(Boolean).join(' · '))}</small>`:''}
-        ${extras.length?`<div class="noctiva-cart-extras">${extras.map(e=>`<span class="noctiva-cart-extra"><span aria-hidden="true">✓</span> <span>+ ${escape(e.name)}</span><small> · ${money(e.price_cents)}</small></span>`).join('')}</div>`:(row.extras_label?`<small>+ ${escape(row.extras_label)}</small>`:'')}${unitPrice}</div>
+        <div class="cart-line-info"><strong>${name}</strong>${weight||summary?`<small class="noctiva-cart-line-meta">${escape([weight,summary].filter(Boolean).join(' · '))}</small>`:''}${unitPrice}</div>
+        ${extras.length?`<div class="noctiva-cart-extras">${extras.map(e=>`<span class="noctiva-cart-extra" title="${escape(e.name)}"><span aria-hidden="true">✓</span> <span>${escape(e.label||e.name)}</span><small> · +${money(e.price_cents)}</small></span>`).join('')}</div>`:(row.extras_label?`<div class="noctiva-cart-extras"><small>+ ${escape(row.extras_label)}</small></div>`:'')}
         <div class="cart-line-actions">${price}${stepper}${remove}</div></li>`;
     }
     return `<li><div class="cart-line-info"><strong>${name}</strong>
@@ -219,7 +220,7 @@ function noctivaDetail(store:CustomerStore,item:CustomerDetail,extras:readonly E
   const extrasPrice=picked.reduce((n,e)=>n+e.price_cents,0)*quantity;
   const priceTotal=money(item.price_cents*quantity+extrasPrice);
   const stock=limit===0?'Agotado':limit===1?'Queda 1':'Quedan '+limit;
-  const ingredients=item.ingredients?.trim().replace(/\bazucar\b/giu,word=>word[0]==='A'?'Azúcar':'azúcar');
+  const ingredients=item.ingredients?.trim().replace(/\bLECHE(?=\s)/g,(word,offset)=>offset===0?'Leche':'leche').replace(/\bazucar\b/giu,word=>word[0]==='A'?'Azúcar':'azúcar');
   const milk=!!variety||/\bleche\b/iu.test(ingredients??'');
   const preserve=!!variety;
   const back=withPoint(base+'#customer-products',point);

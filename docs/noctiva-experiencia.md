@@ -1,6 +1,6 @@
 # Experiencia de compra de NOCTIVA
 
-La marca conserva la noche ciruela y su portada original. La carta usa tarjetas gris cálido (carbón en modo noche y gris claro en modo día) y conserva el fondo crema de la foto. Las etiquetas centradas sobresalen por encima de la foto y usan colores más intensos para distinguir los cultivos. El acento salvia señala la compra; los colores de las etiquetas distinguen los cultivos aunque compartan el mismo tarro. Las fichas desconocidas mantienen su descripción real; no se deducen cepas, precio, peso, fecha o lote para otros productos.
+La marca conserva la noche ciruela y su portada original. La carta usa tarjetas crema en ambos modos, con la misma superficie que la ficha. Las etiquetas centradas sobresalen por encima de la foto y usan colores más intensos para distinguir los cultivos. El acento salvia señala la compra; los colores de las etiquetas distinguen los cultivos aunque compartan el mismo tarro. Las fichas desconocidas mantienen su descripción real; no se deducen cepas, precio, peso, fecha o lote para otros productos.
 
 - La carta y la ficha leen precio, peso, disponibilidad e imagen del catálogo. La cifra «Quedan…» es la disponibilidad para la venta, no una reserva. La ficha y el carrito recalculan los importes de los extras; el servidor valida disponibilidad y total al pedir.
 - El carrito permite ajustar una variante o recuperar una línea quitada. Un ajuste comprueba la cantidad anterior y las existencias de todas las variantes juntas. Recuperar no duplica una línea que ya volvió a añadirse. Nada se cobra ni se descuenta stock hasta que el servidor registra el pedido de prueba; no hay pasarela de pago.
@@ -15,3 +15,5 @@ En móvil se apilan la foto a sangre, datos y compra; en escritorio la compra qu
 
 ## Carrito
 NOCTIVA mantiene el diálogo del carrito: en móvil los artículos y la entrega se apilan, mientras que en escritorio el resumen queda a la derecha. Foto, peso y extras salen del catálogo de la tienda; el precio por línea y sus extras provienen del mismo cálculo del servidor que valida el pedido. Las tarjetas de entrega son opciones nativas y solo muestran puntos registrados o reparto habilitado. Al cambiar una cantidad se conserva la opción y la dirección mientras sigan disponibles. El modo de prueba no cobra, ni presupone que una dirección está dentro del radio.
+
+En móvil, la cabecera de cliente es más baja y la salida se muestra como un icono con etiqueta accesible. Las tarjetas conservan foco de teclado sin subrayado, los botones de cantidad son círculos de 44 px y la acción ocupa todo el ancho de compra. El carrito usa el nombre corto configurado para cada extra y solo muestra el precio unitario cuando la línea contiene más de una unidad.
