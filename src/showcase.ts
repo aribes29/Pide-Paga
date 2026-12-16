@@ -143,7 +143,6 @@ html:has(body.noctiva-ui.merchant-ui){scroll-padding-bottom:calc(84px + env(safe
   .noctiva-ui.merchant-ui .commerce-masthead .client-brand{min-height:48px;padding-inline:.38rem}
   .noctiva-ui.merchant-ui .commerce-masthead .store-subtitle{font-size:clamp(.72rem,3.35vw,.83rem);line-height:1.22;margin:.16rem 0 0}
   .noctiva-ui.merchant-ui .commerce-masthead .client-hero-art{inset-inline-start:42%}
-  .noctiva-ui.merchant-ui .commerce-masthead .client-hero-art .hero{object-position:70% 53%}
   .noctiva-ui.merchant-ui:not(.light) .commerce-masthead .client-hero-art::after{
     background:linear-gradient(90deg,#1b1226 0%,#1b1226df 30%,#1b122621 63%,transparent 100%)
   }
