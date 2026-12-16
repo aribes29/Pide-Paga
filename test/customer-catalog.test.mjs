@@ -49,10 +49,50 @@ test('cliente Google ve todas las tiendas sin permisos de gestión ni productos 
       assert.equal((await request('/comprar/noctiva/productos/'+id+'/foto',{headers})).status,404);
     }
     const detail='/comprar/noctiva/productos/'+a;
-    assert.match(await (await request(detail,{headers})).text(),/Descripción visible.*Cantidad por producto.*250 g/s);
+    const productPage=await (await request(detail,{headers})).text();
+    assert.match(productPage,/Descripción visible.*Datos del producto"><li>250 g<\/li><li class="noctiva-product-price">3,50/s);
+    assert.doesNotMatch(productPage,/Unidades a la venta/i);
+    assert.match(productPage,/name="quantity"[^>]+max="5"/);
+    assert.match(shop,/Añadir <svg class="client-cart-icon"/);
+    const cssPath=shop.match(/href="(\/carta-cliente\.css\?v=[0-9a-f]+)"/)?.[1];
+    assert.ok(cssPath);
+    const stylesheet=await request(cssPath);
+    assert.equal(stylesheet.status,200);
+    assert.match(await stylesheet.text(),/client-order-link>\[data-cart-count\]/);
+    assert.match(shop,/Volver a tiendas<\/span>.*Ver pedido.*data-cart-count>0 artículos<\/strong>.*Cerrar sesión/s);
+    assert.match(shop,/data-open-cart[^>]*><span>Ver pedido<\/span><strong data-cart-count>[^<]+<\/strong><strong data-cart-total>[^<]+<\/strong> <svg class="client-cart-icon"/);
     assert.equal((await request(detail+'/foto',{headers})).headers.get('Content-Type'),'image/png');
     assert.equal(raw.prepare('SELECT count(*) n FROM store_memberships').get().n,1);
   } finally {raw.close();}
+});
+
+test('el carrito ajusta cantidades de forma atómica y deshace el borrado sin duplicar la línea',async()=>{
+  const {request,raw}=setup();
+  try{
+    raw.exec(`INSERT INTO store_products(id,store_slug,name,description,price_cents,created_at,stock_units,sale_units)
+      VALUES ('${a}','noctiva','Fermentado','Descripción',450,1,3,3);`);
+    const base='/comprar/noctiva', product=base+'/productos/'+a;
+    const one={Cookie:cookie(await login(request,'carrito-uno'))}, other={Cookie:cookie(await login(request,'carrito-dos'))};
+    const post=(path,form,identity=one)=>request(path,{method:'POST',headers:{...identity,Origin:origin,Accept:'application/json'},body:new URLSearchParams(form)});
+    const line=()=>raw.prepare('SELECT units FROM customer_cart_items').get()?.units;
+    assert.equal((await post(product+'/anadir',{quantity:'1',quick:'1'})).status,200);
+    const inc={actual:'1',paso:'1',variant:'[]'};
+    const both=await Promise.all([post(product+'/ajustar',inc),post(product+'/ajustar',inc)]);
+    assert.deepEqual(both.map(r=>r.status).sort(),[200,409]);
+    assert.equal(line(),2);
+    assert.equal((await post(product+'/ajustar',{...inc,actual:'2'},other)).status,409);
+    raw.exec('UPDATE store_products SET sale_units=1;');
+    assert.equal((await post(product+'/ajustar',{...inc,actual:'2'})).status,409);
+    assert.equal((await post(product+'/ajustar',{...inc,actual:'2',paso:'-1'})).status,200);
+    assert.equal(line(),1);
+    const removed=await (await post(product+'/quitar',{variant:'[]'})).json();
+    assert.match(removed.cart,/Deshacer/);
+    assert.equal(line(),undefined);
+    assert.equal((await post(product+'/deshacer',{variant:'[]',cantidad:'1'})).status,200);
+    assert.equal((await post(product+'/deshacer',{variant:'[]',cantidad:'1'})).status,409);
+    assert.equal(line(),1);
+    assert.equal(raw.prepare('SELECT sale_units FROM store_products').get().sale_units,1);
+  }finally{raw.close();}
 });
 
 test('el carrito aísla sesiones y tiendas, suma enteros sin reservar stock antes de realizar el pedido',async()=>{
@@ -80,8 +120,8 @@ test('el carrito aísla sesiones y tiendas, suma enteros sin reservar stock ante
     assert.equal((await add(b,'2')).status,303);
     assert.equal((await add(d,'1','otra')).status,303);
     const cart=await (await request(base,{headers})).text();
-    assert.match(cart,/Fermentado.*3 unidades.*10,50.*Yocur.*2 unidades.*2,40.*Total a pagar:.*12,90/s);
-    assert.match(cart,/<button type="submit">Realizar pedido/);
+    assert.match(cart,/Fermentado.*10,50.*3 unidades.*Yocur.*2,40.*2 unidades.*Total a pagar:.*12,90/s);
+    assert.match(cart,/<button type="submit">Realizar pedido · [^<]+ <svg class="client-cart-icon"/);
     assert.match(await (await request(base,{headers:other})).text(),/Tu carrito está vacío/);
     assert.match(await (await request('/comprar/otra',{headers})).text(),/Total a pagar:.*4,70/);
     assert.equal(raw.prepare('SELECT sale_units FROM store_products WHERE id=?').get(a).sale_units,5);
@@ -130,22 +170,80 @@ test('realizar pedido guarda líneas y descuenta stock una sola vez; solo la tie
     assert.equal((await request(shop+'/pedidos/'+id,{headers:staff})).status,403);
     assert.equal((await request('/tiendas/otra/pedidos/'+id,{headers:otherOwner})).status,404);
     assert.equal((await request(shop+'/pedidos/'+id,{headers:first})).headers.get('Location'),'/auth/google');
-    assert.match(await (await request(shop,{headers:merchant})).text(),/Pedidos<\/span><strong id="merchant-order-count" data-live-count>1/);
+    assert.match(await (await request(shop,{headers:merchant})).text(),/Pedidos<\/span><strong data-live-count>1/);
     const statusPath=shop+'/pedidos/estado';
     assert.equal((await request(statusPath,{headers:staff})).status,403);
     assert.equal((await request(statusPath,{headers:first})).status,401);
-    assert.deepEqual(await (await request(statusPath+'?lista=1&desde=1',{headers:merchant})).json(),{count:1});
-    const live=await (await request(statusPath+'?lista=1&desde=0',{headers:merchant})).json();
+    assert.deepEqual(await (await request(statusPath,{headers:merchant})).json(),{count:1,lifetime:1,revision:0});
+    assert.deepEqual(await (await request(statusPath+'?lista=1&version=1:0',{headers:merchant})).json(),{count:1,lifetime:1,revision:0});
+    const live=await (await request(statusPath+'?lista=1&version=0:0',{headers:merchant})).json();
     assert.equal(live.count,1);assert.equal(live.orders[0].id,id);assert.equal(live.next,false);
     assert.match(await (await request(shop+'/pedidos',{headers:merchant})).text(),new RegExp(id));
     raw.prepare("UPDATE store_products SET name='Cambiado', price_cents=700 WHERE id=?").run(a);
     const details=await (await request(shop+'/pedidos/'+id,{headers:merchant})).text();
     assert.match(details,/Fermentado original.*3 × 3,50.*10,50/s);
+    assert.doesNotMatch(details,/Pedido de prueba\. Sin pago registrado\./);
     assert.doesNotMatch(details,/Cambiado|cliente@gmail/);
+    const row=shop+'/pedidos/'+id,bin=shop+'/productos/papelera';
+    assert.equal((await request(row+'/borrar',{headers:merchant})).status,405);
+    assert.equal((await post(row+'/borrar',{},staff)).status,403);
+    assert.equal((await post('/tiendas/otra/pedidos/'+id+'/borrar',{},otherOwner)).status,404);
+    assert.equal((await post(row+'/borrar',{},merchant,'https://other.invalid')).status,403);
+    assert.equal((await post(row+'/borrar',{},merchant)).status,303);
+    assert.equal((await request(row,{headers:merchant})).status,404);
+    const archived=await (await request(statusPath+'?lista=1',{headers:merchant})).json();
+    assert.deepEqual(archived,{count:0,lifetime:1,revision:1,next:false,orders:[]});
+    assert.match(await (await request(bin,{headers:merchant})).text(),new RegExp(id+'/recuperar'));
+    assert.match(await (await request(base+'?pedido='+id,{headers:first})).text(),/Pedido de prueba.*recibido/);
+    assert.deepEqual(raw.prepare('SELECT stock_units,sale_units FROM store_products WHERE id=?').get(a),stock);
+    assert.equal((await post(row+'/recuperar',{},merchant)).status,303);
+    assert.equal((await post(row+'/recuperar',{},merchant)).status,404);
+    assert.equal((await request(row,{headers:merchant})).status,200);
+    assert.doesNotMatch(await (await request(bin,{headers:merchant})).text(),new RegExp(id+'/recuperar'));
+    assert.deepEqual(await (await request(statusPath,{headers:merchant})).json(),{count:1,lifetime:1,revision:2});
+
     const stale=await (await request(base,{headers:second})).text();
-    assert.match(stale,/Retirar del carrito.*Quedan 2.*Realizar pedido/s);
-    assert.equal((await post(base+'/productos/'+a+'/quitar',{},second)).status,303);
-    assert.match(await (await request(base,{headers:second})).text(),/Tu carrito está vacío/);
+    assert.match(stale,/Quedan 2.*aria-label="Quitar Cambiado del carrito".*<svg.*Realizar pedido/s);
+    const removed=await post(base+'/productos/'+a+'/quitar',{},second);
+    assert.equal(removed.status,303);
+    const destination=removed.headers.get('Location');
+    assert.match(destination,/quitado=1/);
+    const emptyWithNotice=await (await request(destination,{headers:second})).text();
+    assert.match(emptyWithNotice,/role="status" data-notice-query="quitado">Producto eliminado\.<\/p>.*Tu carrito está vacío/s);
+    const repeated=await post(base+'/productos/'+a+'/quitar',{},second);
+    assert.equal(repeated.status,303);
+    assert.doesNotMatch(repeated.headers.get('Location'),/quitado=1/);
+    const product=shop+'/productos/'+a;
+    assert.equal((await post(product+'/eliminar',{confirmar:'1'},merchant)).status,404);
+    assert.equal((await post(product+'/borrar',{},merchant)).status,303);
+    assert.equal((await post(product+'/eliminar',{confirmar:'1'},merchant)).status,303);
+    assert.equal(raw.prepare('SELECT id FROM store_products WHERE id=?').get(a),undefined);
+    assert.match(await (await request(row,{headers:merchant})).text(),/Fermentado original.*3 × 3,50.*10,50/s);
+
+    const purge=row+'/eliminar';
+    assert.equal((await request(purge,{headers:merchant})).status,404,'un pedido activo no se puede purgar');
+    assert.equal((await post(purge,{confirmar:'1'},merchant)).status,404);
+    assert.equal((await post(row+'/borrar',{},merchant)).status,303);
+    const trash=await (await request(bin,{headers:merchant})).text();
+    assert.match(trash,new RegExp(purge));
+    assert.match(await (await request(purge,{headers:merchant})).text(),/no podrás recuperarlo/);
+    assert.equal((await post(purge,{},merchant)).status,400);
+    assert.equal((await post(purge,{confirmar:'1'},staff)).status,403);
+    assert.equal((await post('/tiendas/otra/pedidos/'+id+'/eliminar',{confirmar:'1'},otherOwner)).status,404);
+    assert.equal((await post(purge,{confirmar:'1'},merchant,'https://other.invalid')).status,403);
+    const purged=await post(purge,{confirmar:'1'},merchant);
+    assert.equal(purged.status,303);
+    assert.equal(purged.headers.get('Location'),bin);
+    const after=await (await request(bin,{headers:merchant})).text();
+    assert.doesNotMatch(after,new RegExp(id));
+    assert.equal((await post(row+'/recuperar',{},merchant)).status,404);
+    assert.equal((await post(purge,{confirmar:'1'},merchant)).status,404);
+    assert.equal((await request(row,{headers:merchant})).status,404);
+    assert.match(await (await request(base+'?pedido='+id,{headers:first})).text(),/Pedido de prueba.*recibido/);
+    assert.equal((await confirm(id,first)).headers.get('Location'),base+'?pedido='+id);
+    assert.equal(count(),1);
+    assert.deepEqual(await (await request(statusPath,{headers:merchant})).json(),{count:0,lifetime:1,revision:3});
+
   } finally {raw.close();}
 });
 
@@ -215,7 +313,7 @@ test('el botón rápido y los extras usan precios del servidor y no dividen el s
     const headers={Cookie:cookie(await login(request,'cliente')),Origin:origin};
     const send=(url,entries,extraHeaders={})=>request(url,{method:'POST',headers:{...headers,...extraHeaders},body:new URLSearchParams(entries)});
     const empty=await (await request(path,{headers})).text();
-    assert.match(empty,/<dialog class="client-cart" id="customer-cart" aria-labelledby="cart-title">/);
+    assert.match(empty,/<dialog class="client-cart noctiva-cart" id="customer-cart" aria-labelledby="cart-title">/);
     const quick=await send(post+'/anadir',{quantity:'1',quick:'1'},{Accept:'application/json'});
     assert.equal(quick.status,200);assert.equal((await quick.json()).count,'1 artículo');
     assert.equal((await send(post+'/anadir',{quantity:'1',extra:'inventado'})).status,422);
@@ -230,5 +328,209 @@ test('el botón rápido y los extras usan precios del servidor y no dividen el s
     assert.equal(raw.prepare('SELECT sale_units FROM store_products WHERE id=?').get(natural).sale_units,0);
     const sold=await (await request(path,{headers})).text();
     assert.match(sold,/Natural.*Agotado/s);assert.doesNotMatch(sold,/aria-label="Añadir Natural"/);
+  }finally{raw.close();}
+});
+
+test('domicilio es explícito, preserva el recibo y solo se guarda en tiendas activadas',async()=>{
+  const {request,raw}=setup();
+  try{
+    raw.exec(`INSERT INTO store_products(id,store_slug,name,description,price_cents,created_at,stock_units,sale_units)
+      VALUES ('${a}','noctiva','Fermentado','Descripción',350,1,7,5);`);
+    const base='/comprar/noctiva', shop='/tiendas/noctiva';
+    const customer={Cookie:cookie(await login(request,'cliente-domicilio'))}, other={Cookie:cookie(await login(request,'otro-domicilio'))};
+    const merchant={Cookie:cookie(await login(request,'owner','/auth/google'))};
+    const post=(path,body,h=customer)=>request(path,{method:'POST',headers:{...h,Origin:origin},body:new URLSearchParams(body)});
+    const id=crypto.randomUUID(),address='Calle <Luz>, 12, 43201 Reus';
+    const payload={pedido:id,total:'350',punto:'domicilio',direccion:address};
+    assert.equal((await post(base+'/productos/'+a+'/anadir',{quantity:'1'})).status,303);
+    assert.doesNotMatch(await(await request(base+'?ver=pedido',{headers:customer})).text(),/value="domicilio"/);
+    assert.equal((await post(base+'/realizar-pedido',payload)).status,409);
+    raw.exec("INSERT INTO store_operating_settings (store_slug,address,latitude,longitude,home_delivery) VALUES ('noctiva','Reus',41.15,1.10,1)");
+    const menu=await(await request(base+'?ver=pedido',{headers:customer})).text();
+    assert.match(menu,/type="radio" name="punto" value="domicilio"[^>]+>\s*<span><strong>A domicilio/);
+    assert.match(menu,/Entrega sujeta a confirmación/);
+    const withoutMode=await post(base+'/realizar-pedido',{...payload,punto:''});
+    assert.equal(withoutMode.status,409);
+    assert.match(await withoutMode.text(),/id="checkout-point-error"[^>]+>Elige un punto de entrega para continuar/);
+
+    const missing=await post(base+'/realizar-pedido',{...payload,direccion:' '});
+    assert.equal(missing.status,409);
+    const page=await missing.text();
+    assert.match(page,/role="alert" data-notice-only data-address-error><p>Indica la dirección/);
+    assert.match(page,/id="checkout-address"[^>]+aria-invalid="true" autofocus/);
+    assert.equal(raw.prepare('SELECT count(*) n FROM customer_orders').get().n,0);
+    const result=await post(base+'/realizar-pedido',payload);
+    assert.equal(result.status,303);
+    assert.equal(raw.prepare('SELECT home_delivery_address FROM customer_orders').get().home_delivery_address,address);
+    assert.match(await(await request(base+'?pedido='+id,{headers:customer})).text(),/A domicilio<\/strong> · Calle &lt;Luz&gt;/);
+    assert.doesNotMatch(await(await request(base+'?pedido='+id,{headers:other})).text(),/Calle &lt;Luz&gt;/);
+    assert.match(await(await request(shop+'/pedidos/'+id,{headers:merchant})).text(),/A domicilio<\/strong> · Calle &lt;Luz&gt;/);
+    const listing=await (await request(shop+'/pedidos',{headers:merchant})).text();
+    assert.match(listing,/class="order-list-meta"><a[^>]+>Pedido [0-9A-F]+<\/a>\s*<small class="order-list-delivery">A domicilio<\/small><time/);
+    assert.doesNotMatch(listing,/Calle &lt;Luz&gt;/);
+
+    assert.doesNotMatch(await(await request(shop+'/pedidos/estado?lista=1',{headers:merchant})).text(),/Calle/);
+    raw.exec("UPDATE store_operating_settings SET home_delivery=0 WHERE store_slug='noctiva'");
+    assert.equal((await post(base+'/realizar-pedido',payload)).headers.get('Location'),result.headers.get('Location'));
+    assert.equal(raw.prepare('SELECT sale_units FROM store_products WHERE id=?').get(a).sale_units,4);
+  }finally{raw.close();}
+});
+
+test('extras de tienda con foto: válidos en productos futuros, aislados por tienda y con precio guardado en el pedido',async()=>{
+  const {request,raw}=setup();
+  const seed=readFileSync(new URL('../drizzle/0025_noctiva_trial_extras.sql',import.meta.url),'utf8');
+  try {
+    raw.exec(seed);raw.exec(seed);
+    assert.equal(raw.prepare('SELECT count(*) n FROM store_extras').get().n,4);
+    raw.exec(`INSERT INTO stores VALUES ('otra','Otra tienda');
+      INSERT INTO store_products(id,store_slug,name,description,price_cents,created_at,stock_units,sale_units) VALUES
+      ('${a}','noctiva','Original','Descripción',450,1,8,5),
+      ('${b}','noctiva','Shirota','Descripción',450,1,8,5),
+      ('${d}','otra','Otro producto','Descripción',450,1,8,5)`);
+    const merchant={Cookie:cookie(await login(request,'owner','/auth/google'))},cust={Cookie:cookie(await login(request,'cliente'))};
+    const manage='/tiendas/noctiva/extras',catalog='/comprar/noctiva';
+    const manager=await (await request(manage,{headers:merchant})).text();
+    assert.doesNotMatch(manager,/Los extras activos y disponibles/);
+    assert.match(manager,/<div class="extras-list-layout">\s*<a class="action-link extras-new"[^>]+>\+ Nuevo extra<\/a>\s*<ul>/);
+    assert.match(manager,/Semillas de calabaza/);
+    assert.match(manager,/<h2 class="merchant-title sr-only">Extras<\/h2>/);
+    const p=(prefix,id)=>prefix+'/productos/'+id;
+    const picture='/extras/_lino/foto';
+    for(const id of [a,b])assert.match(await (await request(p(catalog,id),{headers:cust})).text(),/id="client-extras-title">Extras<\/h2>.*class="client-extra-grid".*_lino/s);
+    assert.doesNotMatch(await (await request(p('/comprar/otra',d),{headers:cust})).text(),/client-extra-grid/);
+    assert.equal((await request('/comprar/otra'+picture,{headers:cust})).status,404);
+    assert.equal((await request(catalog+picture)).status,401);
+    const image=await request(catalog+picture,{headers:cust});
+    assert.equal(image.headers.get('Content-Type'),'image/webp');
+    assert.equal(Buffer.from(await image.arrayBuffer()).toString('ascii',8,12),'WEBP');
+    const form=(name,label,price,active,file)=>{
+      const f=new FormData();
+      for(const [k,v] of Object.entries({name,label,price}))f.set(k,v);
+      if(active)f.set('active','1');
+      if(file)f.set('photo',file);
+      return f;
+    };
+    const save=(url,body,from=origin)=> request(manage+url,{method:'POST',headers:{...merchant,Origin:from},body});
+    assert.equal((await save('/_lino',form('Semillas de lino','Lino','0,20',true),'https://other.invalid')).status,403);
+    assert.equal((await save('/nuevo',form('Extra nuevo','Nuevo','0,25',true,new File(['<svg/>'],'test.png',{type:'image/png'})))).status,422);
+    assert.equal((await save('/_lino',form('Semillas de lino','Lino','0,20',true))).status,303);
+    assert.equal((await save('/nuevo',form('Extra nuevo','Nuevo','0,25',true,new File([photo],'test.png',{type:'image/png'})))).status,303);
+    const requestJson=(url,body,extra={})=>request(manage+url,{method:'POST',
+      headers:{...merchant,Origin:origin,Accept:'application/json',...extra},body});
+    const rejected=await requestJson('/nuevo',form('Archivo malo','Malo','0,25',true,new File(['no es imagen'],'extra.png',{type:'image/png'})));
+    assert.equal(rejected.status,422);
+    assert.deepEqual(await rejected.json(),{error:'Usa una foto válida en JPEG, PNG o WebP de hasta 1,5 MB.'});
+    const oversized=await requestJson('/_lino',form('Semillas de lino','Lino','0,20',true,new File([new Uint8Array(2_000_000)],'grande.png',{type:'image/png'})));
+    assert.equal(oversized.status,413);
+    assert.match((await oversized.json()).error,/1,5 MB/);
+    const updated=await requestJson('/_lino',form('Semillas de lino','Lino','0,20',true,new File([photo],'test.png',{type:'image/png'})));
+    assert.equal(updated.status,200);
+    assert.deepEqual(await updated.json(),{location:manage+'?guardado=1'});
+    assert.equal(updated.headers.has('Location'),false);
+    assert.equal((await request(catalog+picture,{headers:cust})).headers.get('Content-Type'),'image/png');
+    assert.match(await (await request(p(catalog,b),{headers:cust})).text(),/Extra nuevo/);
+    const customerPost=(url,fields)=>request(url,{method:'POST',headers:{...cust,Origin:origin},body:new URLSearchParams(fields)});
+    assert.equal((await customerPost(p(catalog,a)+'/anadir',[['quantity','2'],['extra','_lino']])).status,303);
+    const id='aa000000-0000-4000-8000-000000000001';
+    const checkout=await customerPost(catalog+'/realizar-pedido',{pedido:id,total:'940'});
+    assert.equal(checkout.status,303);
+    const order=raw.prepare('SELECT unit_cents,units,extras_label FROM customer_order_lines WHERE order_id=?').get(id);
+    assert.deepEqual({...order},{unit_cents:470,units:2,extras_label:'Semillas de lino'});
+    const detailUrl='/tiendas/noctiva/pedidos/'+id;
+    const compact=await (await request(detailUrl,{headers:merchant})).text();
+    assert.match(compact,/order-line-name">Original<\/strong>\s*<small class="order-line-extras" title="Extras: Semillas de lino">Extras: Lino<\/small>.*order-line-quantity">2 × 4,70.*order-line-total">9,40/s);
+    assert.equal((await save('/_lino',form('Lino alternativo','Lino','0,65',false))).status,303);
+    const historical=await (await request(detailUrl,{headers:merchant})).text();
+    assert.match(historical,/Extras: Semillas de lino<\/small>/);
+    assert.doesNotMatch(historical,/Lino alternativo/);
+    assert.equal((await request(catalog+picture,{headers:cust})).status,404);
+    assert.doesNotMatch(await (await request(p(catalog,b),{headers:cust})).text(),/value="_lino"/);
+    assert.equal(raw.prepare('SELECT unit_cents FROM customer_order_lines WHERE order_id=?').get(id).unit_cents,470);
+    const exhausted=form('Lino alternativo','Lino','0,65',true);
+    exhausted.set('sold_out','1');
+    assert.equal((await save('/_lino',exhausted)).status,303);
+    assert.match(await (await request(manage,{headers:merchant})).text(),/0,65.*Agotado/);
+    assert.doesNotMatch(await (await request(p(catalog,b),{headers:cust})).text(),/value="_lino"/);
+    assert.equal((await request(catalog+picture,{headers:cust})).status,404);
+    assert.equal((await customerPost(p(catalog,b)+'/anadir',[['quantity','1'],['extra','_lino']])).status,422);
+    exhausted.delete('sold_out');
+    assert.equal((await save('/_lino',exhausted)).status,303);
+    assert.equal((await request(catalog+picture,{headers:cust})).status,200);
+    const remove=(values,from=origin)=>request(manage+'/_lino/eliminar',{method:'POST',headers:{...merchant,Origin:from},body:new URLSearchParams(values)});
+    assert.equal((await remove({confirmar:'1'},'https://other.invalid')).status,403);
+    assert.equal((await remove({})).status,400);
+    assert.equal((await remove({confirmar:'1'})).status,303);
+    assert.equal(raw.prepare("SELECT count(*) n FROM store_extras WHERE store_slug='noctiva' AND id='_lino'").get().n,0);
+    assert.equal((await request(catalog+picture,{headers:cust})).status,404);
+    assert.equal(raw.prepare('SELECT unit_cents FROM customer_order_lines WHERE order_id=?').get(id).unit_cents,470);
+
+  } finally {raw.close();}
+});
+
+test('los primeros planos del piloto reemplazan solo las fotos originales de NOCTIVA',()=>{
+  const {raw}=setup();
+  const migrate=name=>raw.exec(readFileSync(new URL('../drizzle/'+name+'.sql',import.meta.url),'utf8'));
+  const picture=id=>raw.prepare("SELECT photo,photo_type,label,price_cents,active FROM store_extras WHERE store_slug='noctiva' AND id=?").get(id);
+  try{
+    migrate('0025_noctiva_trial_extras');
+    const before=picture('_calabaza');
+    raw.prepare("UPDATE store_extras SET photo=?,photo_type='image/png',price_cents=20 WHERE store_slug='noctiva' AND id='_lino'").run(photo);
+    const custom=picture('_lino');
+    raw.exec(`INSERT INTO stores VALUES ('otra','Otra tienda');
+      INSERT INTO store_extras(store_slug,id,name,label,price_cents,active,photo,photo_type) SELECT 'otra',id,name,label,price_cents,active,photo,photo_type FROM store_extras WHERE store_slug='noctiva' AND id='_calabaza'`);
+    migrate('0026_noctiva_trial_extra_photo_closeups');
+    migrate('0026_noctiva_trial_extra_photo_closeups');
+    const after=picture('_calabaza');
+    assert.notDeepEqual(after.photo,before.photo);
+    assert.equal(after.photo_type,'image/webp');
+    assert.equal(after.label,before.label);
+    assert.equal(after.price_cents,before.price_cents);
+    assert.equal(after.active,before.active);
+    assert.deepEqual(picture('_lino'),custom);
+    assert.deepEqual(raw.prepare("SELECT photo FROM store_extras WHERE store_slug='otra' AND id='_calabaza'").get().photo,before.photo);
+  }finally{raw.close();}
+});
+
+test('renueva solo el lino, la chía y la miel de muestra, sin alterar fotos personalizadas',()=>{
+  const {raw}=setup();
+  const migrate=name=>raw.exec(readFileSync(new URL('../drizzle/'+name+'.sql',import.meta.url),'utf8'));
+  const picture=id=>raw.prepare("SELECT photo,name,price_cents,active FROM store_extras WHERE store_slug='noctiva' AND id=?").get(id);
+  try{
+    migrate('0025_noctiva_trial_extras');
+    migrate('0026_noctiva_trial_extra_photo_closeups');
+    const before=Object.fromEntries(['_lino','_chia','_calabaza','_miel'].map(id=>[id,picture(id)]));
+    migrate('0027_noctiva_extra_distinct_photos');
+    for(const id of ['_lino','_chia','_miel']){
+      const after=picture(id);
+      assert.notDeepEqual(after.photo,before[id].photo);
+      assert.deepEqual({...after,photo:null},{...before[id],photo:null});
+    }
+    assert.deepEqual(picture('_calabaza'),before._calabaza);
+    raw.prepare("UPDATE store_extras SET photo=?,photo_type='image/png',price_cents=25 WHERE store_slug='noctiva' AND id='_chia'").run(photo);
+    const custom=picture('_chia'),flax=picture('_lino');
+    migrate('0027_noctiva_extra_distinct_photos');
+    assert.deepEqual(picture('_chia'),custom);
+    assert.deepEqual(picture('_lino'),flax);
+  } finally {raw.close();}
+});
+test('NOCTIVA presenta peso, precio y disponibilidad reales en la carta de cliente',async()=>{
+  const {request,raw}=setup();
+  try{
+    raw.exec(`INSERT INTO store_products(id,store_slug,name,description,quantity_milli,unit,price_cents,created_at,stock_units,sale_units)
+      VALUES ('${a}','noctiva','Yocool MIXTO','Descripción anterior',400000,'g',450,1,5,5),
+      ('${b}','noctiva','Yocool Shirota','Descripción anterior',400000,'g',489,2,3,3),
+      ('${c}','noctiva','Yocool Helveticus','Descripción anterior',300000,'g',490,3,1,0)`);
+    raw.prepare('UPDATE store_products SET catalog_visible=1 WHERE id=?').run(c);
+    const customer=await login(request,'cliente'),headers={Cookie:cookie(customer)};
+    const page=await (await request('/comprar/noctiva',{headers})).text();
+    assert.match(page,/data-culture="premium">4 cultivos.*Yocool MIXTO.*4,50.*400 g.*100 g de cada uno.*Quedan 5/s);
+    assert.match(page,/data-culture="shirota">Shirota.*4,89.*400 g.*Quedan 3/s);
+    assert.match(page,/class="noctiva-unavailable".*data-culture="helveticus".*4,90.*300 g.*Agotado/s);
+    assert.match(page,/Elaborado en Reus.*Conservar en frío.*Contiene leche.*Pequeños lotes/s);
+    const detail=await (await request('/comprar/noctiva/productos/'+a,{headers})).text();
+    assert.match(detail,/Reducir cantidad.*cart-quantity.*Aumentar cantidad/s);
+    assert.match(detail,/Añadir al pedido.*data-subtotal.*4,50/s);
+    assert.doesNotMatch(detail,/class="client-subtotal"/);
+    assert.match(detail,/Mezcla de los cuatro cultivos: Original, Shirota, Gasseri y Helveticus, 100 g de cada uno/);
   }finally{raw.close();}
 });

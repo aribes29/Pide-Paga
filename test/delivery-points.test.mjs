@@ -41,14 +41,23 @@ test('el QR lleva a la mesa tras Google y los pedidos guardan un punto válido d
       assert.match(printable,/<html lang="es" class="point-poster">/);
       assert.match(printable,/<meta name="color-scheme" content="only light">/);
     }
-    for(const [printable, pointUrl] of [[poster,brasa+'/'+id],[posterNoctiva,noctiva+'/'+pickupId]]){
+    for(const [printable, pointUrl, filename] of [[poster,brasa+'/'+id,'pide-paga-a-07.png'],[posterNoctiva,noctiva+'/'+pickupId,'pide-paga-centro.png']]){
       const path=pointUrl+'/qr-png';
       assert.ok(printable.includes('<img src="'+path+'"'));
       assert.equal((await request(path)).status,401);
       const png=await request(path,{headers:merchant});
       assert.equal(png.status,200);
       assert.equal(png.headers.get('Content-Type'),'image/png');
-      assert.deepEqual([...new Uint8Array(await png.arrayBuffer()).slice(0,8)], [137,80,78,71,13,10,26,10]);
+      const thumbnail=Buffer.from(await png.arrayBuffer());
+      assert.deepEqual([...thumbnail.subarray(0,8)], [137,80,78,71,13,10,26,10]);
+      assert.equal(png.headers.get('Content-Disposition'),null);
+      const downloaded=await request(path+'?descargar=1',{headers:merchant});
+      assert.equal(downloaded.status,200);
+      assert.equal(downloaded.headers.get('Content-Type'),'image/png');
+      assert.equal(downloaded.headers.get('Content-Disposition'),'attachment; filename="'+filename+'"');
+      assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()),thumbnail);
+      assert.ok(printable.includes('href="'+path+'?descargar=1" download="'+filename+'"'));
+      assert.equal((await request(path+'?descargar=1')).status,401);
     }
     const styles=await (await request('/puntos-entrega.css')).text();
     assert.match(styles,/html\.point-poster\{color-scheme:only light\}/);
@@ -75,7 +84,7 @@ test('el QR lleva a la mesa tras Google y los pedidos guardan un punto válido d
     assert.match(await(await request('/tiendas/brasa-y-barrio/pedidos/'+tableOrder,{headers:merchant})).text(),/Mesa A-07/);
     assert.equal((await post(request,customer.headers,'/comprar/noctiva/productos/'+natural+'/anadir',{quantity:'1'})).status,303);
     const pickupView=await(await request('/comprar/noctiva?ver=pedido',{headers:customer.headers})).text();
-    assert.match(pickupView,/Punto de recogida.*Comercio colaborador \(prueba\).*Calle de prueba, 1/s);
+    assert.match(pickupView,/Punto de entrega.*Comercio colaborador \(prueba\).*Calle de prueba, 1/s);
     const pickupOrder=crypto.randomUUID();
     assert.equal((await post(request,customer.headers,'/comprar/noctiva/realizar-pedido',{pedido:pickupOrder,total:'320',punto:pickupId})).status,303);
     assert.match(await(await request('/tiendas/noctiva/pedidos/'+pickupOrder,{headers:merchant})).text(),/Recogida: Comercio colaborador \(prueba\)/);
@@ -83,11 +92,35 @@ test('el QR lleva a la mesa tras Google y los pedidos guardan un punto válido d
     assert.equal((await request(landing,{headers:customer.headers})).status,404);
     assert.equal((await request(brasa+'/'+id+'/qr',{headers:merchant})).status,404);
     assert.doesNotMatch(await(await request(brasa,{headers:merchant})).text(),/Mesa A-07/);
+    const trash='/tiendas/brasa-y-barrio/productos/papelera',pointRoute=brasa+'/'+id;
+    const trashHtml=await(await request(trash,{headers:merchant})).text();
+    assert.match(trashHtml,/Puntos de entrega borrados/);
+    assert.ok(trashHtml.includes(pointRoute+'/recuperar')&&trashHtml.includes(pointRoute+'/eliminar'));
+    const restored=await post(request,merchant,pointRoute+'/recuperar',{});
+    assert.equal(restored.headers.get('Location'),trash+'?punto=recuperado');
+    assert.doesNotMatch(await(await request(trash,{headers:merchant})).text(),/Mesa A-07/);
+    assert.equal((await request(landing,{headers:customer.headers})).status,200);
+    assert.equal((await post(request,merchant,pointRoute+'/eliminar',{confirmar:'1'})).status,404);
+    assert.equal((await post(request,merchant,pointRoute+'/borrar',{})).status,303);
     const replacement=await post(request,merchant,brasa,{kind:'table',code:'A-07'});
     assert.equal(replacement.status,303);
     const replacementId=pointMatch.exec(replacement.headers.get('Location'))[1];
     assert.notEqual(replacementId,id);
     assert.equal((await request(landing,{headers:customer.headers})).status,404);
+    const conflict=await post(request,merchant,pointRoute+'/recuperar',{});
+    assert.equal(conflict.headers.get('Location'),trash+'?punto=duplicado');
+    assert.match(await(await request(conflict.headers.get('Location'),{headers:merchant})).text(),/ya hay otro activo/);
+    const confirmation=await request(pointRoute+'/eliminar',{headers:merchant});
+    assert.equal(confirmation.status,200);
+    assert.match(await confirmation.text(),/¿Eliminar el punto definitivamente\?/);
+    assert.equal((await post(request,merchant,pointRoute+'/eliminar',{})).status,400);
+    assert.equal((await post(request,merchant,pointRoute+'/eliminar',{confirmar:'1'})).headers.get('Location'),trash);
+    assert.equal(raw.prepare('SELECT count(*) n FROM delivery_points WHERE id=?').get(id).n,0);
+    const order=raw.prepare('SELECT delivery_point_id, delivery_point_code FROM customer_orders WHERE id=?').get(tableOrder);
+    assert.equal(order.delivery_point_id,null);
+    assert.equal(order.delivery_point_code,'A-07');
+    assert.equal((await request(landing,{headers:customer.headers})).status,404);
+    assert.equal((await post(request,merchant,pointRoute+'/recuperar',{})).status,404);
     assert.match(await(await request('/tiendas/brasa-y-barrio/pedidos/'+tableOrder,{headers:merchant})).text(),/Mesa A-07/);
   }finally{raw.close();}
 });
@@ -111,6 +144,10 @@ test('solo titulares administran puntos; los códigos se aíslan por tienda y no
     assert.equal((await post(request,merchant,brasa,{kind:'table',code:'centro'})).status,303);
     assert.equal((await request(brasa+'/'+id+'/cartel',{headers:merchant})).status,404);
     assert.equal((await request('/comprar/brasa-y-barrio?punto='+id)).status,404);
+    assert.equal((await post(request,merchant,noctiva+'/'+id+'/borrar',{})).status,303);
+    assert.equal((await post(request,staff,noctiva+'/'+id+'/recuperar',{})).status,403);
+    assert.equal((await post(request,merchant,brasa+'/'+id+'/eliminar',{confirmar:'1'})).status,404);
+    assert.equal((await post(request,merchant,noctiva+'/'+id+'/eliminar',{confirmar:'1'},{Origin:'https://other.invalid'})).status,403);
   }finally{raw.close();}
 });
 
@@ -138,15 +175,37 @@ test('cada tienda separa la lista del formulario y conserva la vista al guardar 
       const saved=await post(request,headers,formUrl,point);
       assert.equal(saved.status,303);
       assert.match(saved.headers.get('Location'),pointMatch);
+      const fragmentHeaders={...headers,'X-Pide-Paga-Panel':'delivery-points'};
+      const partial=await request(saved.headers.get('Location'),{headers:fragmentHeaders});
+      assert.equal(partial.status,200);
+      assert.equal(partial.headers.get('X-Pide-Paga-Panel'),'delivery-points');
+      assert.match(partial.headers.get('Vary'),/X-Pide-Paga-Panel/i);
+      const markup=await partial.text();
+      assert.match(markup,/^<div[^>]*data-point-panel/);
+      assert.match(markup,/Punto guardado/);
+      assert.doesNotMatch(markup,/<!doctype|merchant-nav|<script/i);
+      const duplicate=await post(request,fragmentHeaders,formUrl,point);
+      assert.equal(duplicate.status,409);
+      assert.equal(duplicate.headers.get('X-Pide-Paga-Panel'),'delivery-points');
+      assert.match(await duplicate.text(),new RegExp('value="'+point.code+'"'));
       const confirmation=await(await request(saved.headers.get('Location'),{headers})).text();
       assert.match(confirmation,/Punto guardado/);
-      assert.match(confirmation,/Ver cartel QR/);
+      assert.match(confirmation,/class="point-toast" role="status" data-point-toast/);
+      assert.match(confirmation,/src="\/puntos-entrega\.js"/);
       assert.doesNotMatch(confirmation,/point-list-title|class="point-list"/);
       const list=await(await request(base,{headers})).text();
-      assert.match(list,/Ver e imprimir QR/);
+      assert.match(list,/data-point-preview/);
+      assert.match(list,/data-point-dialog/);
+      assert.match(list,/\/qr-png" width="72" height="72"/);
+      assert.match(list,/\/cartel\?imprimir=1" target="_blank" rel="noopener" aria-label="Imprimir/);
+      assert.match(list,/qr-png\?descargar=1" download="pide-paga-[^"]+\.png" aria-label="Descargar/);
+      assert.match(list,/rel="noopener" aria-label="Abrir enlace"/);
+      assert.match(list,/class="danger-button point-delete" aria-label="Borrar [^"]+" title="Borrar"><svg/);
       if(point.kind==='pickup'){
         assert.doesNotMatch(list,/Puntos registrados/);
-        assert.match(list,/<h1 class="merchant-title">Puntos de recogida<\/h1>/);
+        assert.match(list,/<h2 class="merchant-title sr-only">Puntos de recogida<\/h2>/);
+        assert.match(form,/<h2 class="merchant-title sr-only">Añadir punto de recogida<\/h2>/);
+        assert.doesNotMatch(form,/Registra solo comercios/);
         assert.match(list,/<h2 class="point-name">Recogida: Punto de prueba<\/h2>/);
       }else{
         assert.match(list,/Mesas registradas/);

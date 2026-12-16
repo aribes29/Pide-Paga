@@ -1,30 +1,18 @@
-import { maxStockUnits, parseStockUnits } from './application/inventory.js';
+import { readTrashConfirmation } from './trash-confirm.js';
+import { d1Orders } from './adapters/d1-orders.js';
+import { orderTrashSection } from './order-view.js';
+import { readBody } from './read-body.js';
+import { d1DeliveryPoints } from './adapters/d1-delivery-points.js';
+import { pointTrashSection } from './delivery-http.js';
+import { maxStockUnits, parseStockLevels, parseStockUnits } from './application/inventory.js';
 import type { Database } from './d1.js';
 import { d1Products } from './adapters/d1-products.js';
-import { maxPhotoBytes, validateProduct } from './application/product.js';
-import { catalogSection, productDetail, productsPage, trashPage } from './product-view.js';
+import { maxPhotoBytes, parseProductPrice, validateProduct } from './application/product.js';
+import { catalogSection, productDetail, productPurgePage, productsPage, trashPage } from './product-view.js';
 
 const limit=maxPhotoBytes+64*1024;
 type Reply=(body:BodyInit|null,status?:number,headers?:Record<string,string>)=>Response;
 
-export async function readBody(req:Request, limit:number):Promise<Blob|413|400> {
-  const length=Number(req.headers.get('Content-Length'));
-  if (length>limit) return 413;
-  const stream=req.body?.getReader();
-  if (!stream) return 400;
-  const pieces:Uint8Array<ArrayBuffer>[]=[];
-  let size=0;
-  try {
-    for (;;) {
-      const {done,value}=await stream.read();
-      if (done) break;
-      size+=value.length;
-      if (size>limit) { void stream.cancel().catch(()=>{}); return 413; }
-      pieces.push(Uint8Array.from(value));
-    }
-    return new Blob(pieces);
-  } catch { return 400; } finally {stream.releaseLock();}
-}
 async function readForm(req:Request):Promise<FormData|413|415|400> {
   const type=req.headers.get('Content-Type');
   if (!type || !/^multipart\/form-data\s*;/i.test(type)) return 415;
@@ -34,16 +22,16 @@ async function readForm(req:Request):Promise<FormData|413|415|400> {
   catch {return 400;}
 }
 const uuid = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const productPath=new RegExp('^/tiendas/([a-z0-9]+(?:-[a-z0-9]+)*)/productos/(?:(nuevo|papelera)|('+uuid+')(?:/(foto|editar|borrar|recuperar|stock|quitar-stock|poner-a-la-venta|retirar-de-la-venta))?)$');
-type ProductAction='nuevo'|'papelera'|'detalle'|'foto'|'editar'|'borrar'|'recuperar'|'stock'|'quitar-stock'|'poner-a-la-venta'|'retirar-de-la-venta';
+export const productPath=new RegExp('^/tiendas/([a-z0-9]+(?:-[a-z0-9]+)*)/productos/(?:(nuevo|papelera)|('+uuid+')(?:/(foto|editar|borrar|recuperar|eliminar|stock|quitar-stock|poner-a-la-venta|retirar-de-la-venta|ajustar-existencias))?)$');
+type ProductAction='nuevo'|'papelera'|'detalle'|'foto'|'editar'|'borrar'|'recuperar'|'eliminar'|'stock'|'quitar-stock'|'poner-a-la-venta'|'retirar-de-la-venta'|'ajustar-existencias';
 const html={'Content-Type':'text/html; charset=utf-8'};
 const localForm={...html,'Referrer-Policy':'same-origin'};
 const json={'Content-Type':'application/json; charset=utf-8'};
 const editForm={...localForm,'Content-Security-Policy':
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"};
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"};
 
-function pageNumber(url:URL) {
-  const requested=url.searchParams.get('pagina') ?? '';
+function pageNumber(url:URL,key='pagina') {
+  const requested=url.searchParams.get(key) ?? '';
   return /^[1-9][0-9]{0,3}$/.test(requested)?Number(requested):1;
 }
 export async function catalogForShop(url:URL, db:Database, slug:string,tokenHash:string,now:number,canManage:boolean) {
@@ -56,7 +44,14 @@ export async function catalogForShop(url:URL, db:Database, slug:string,tokenHash
   const stock=url.searchParams.get('stock');
   const edited=url.searchParams.get('actualizado')==='1';
   const notice=edited?'Cambios guardados.':saved?'Producto guardado en tu tienda.':restored?'Producto recuperado.':moved?'Producto enviado a la papelera.':undefined;
-  return catalogSection('/tiendas/'+encodeURIComponent(slug),products,page,hasNext,canManage,notice,stock==='1'?'Stock añadido al inventario.':stock==='quitado'?'Stock retirado del inventario.':undefined);
+  const levelNotice=url.searchParams.get('existencias');
+  const levelId=(url.searchParams.get('producto')??'');
+  const inline=canManage && slug==='noctiva' && products.some(p=>p.id===levelId) ?
+    levelNotice==='guardadas'?{id:levelId,text:'Cambios guardados.',error:false}:
+    levelNotice==='invalidas'?{id:levelId,text:'Introduce números enteros. Las unidades a la venta no pueden superar el inventario.',error:true}:
+    levelNotice==='precio'?{id:levelId,text:'Indica un precio en euros mayor que cero, con hasta dos decimales.',error:true}:
+    levelNotice==='conflicto'?{id:levelId,text:'El inventario o el precio han cambiado. Revisa los valores antes de guardar de nuevo.',error:true}:undefined:undefined;
+  return catalogSection('/tiendas/'+encodeURIComponent(slug),products,page,hasNext,canManage,notice,stock==='1'?'Stock añadido al inventario.':stock==='quitado'?'Stock retirado del inventario.':undefined,inline);
 }
 
 export async function productRoute(
@@ -73,12 +68,29 @@ export async function productRoute(
   const formAction=action==='nuevo'||action==='editar';
   const stockAction=action==='stock'||action==='quitar-stock';
   const saleAction=action==='poner-a-la-venta'||action==='retirar-de-la-venta';
-  const mutation=action==='borrar'||action==='recuperar'||stockAction||saleAction;
-  const allowed=formAction ? ['GET','POST'] : mutation ? ['POST'] : ['GET'];
+  const levelsAction=action==='ajustar-existencias';
+  if(levelsAction && shop.slug!=='noctiva')return reply(null,404);
+  const mutation=action==='borrar'||action==='recuperar'||stockAction||saleAction||levelsAction;
+  const allowed=formAction || action==='eliminar' ? ['GET','POST'] : mutation ? ['POST'] : ['GET'];
   if (!allowed.includes(req.method)) return reply(null,405,{Allow:allowed.join(', ')});
   if (action==='papelera') {
-    const page=pageNumber(url),{items,hasNext}=await repo.trash(scope,page);
-    return reply(trashPage(shop.name,base,items,page,hasNext),200,localForm);
+    const page=pageNumber(url);
+    const pointPage=pageNumber(url,'pagina-puntos');
+    const [{items,hasNext},pointTrash]=await Promise.all([repo.trash(scope,page),d1DeliveryPoints(db).trash(scope,pointPage)]);
+    const orderPage=pageNumber(url,'pagina-pedidos');
+    const {orders,next}=await d1Orders(db).list(scope,orderPage,true);
+    return reply(trashPage(shop.name,base,items,page,hasNext,pointTrashSection(shop.slug,pointTrash.points,url.searchParams.get('punto'),pointPage,pointTrash.hasNext)+orderTrashSection(shop.slug,orders,url.searchParams.get('pedido'),orderPage,next)),200,localForm);
+  }
+  if(action==='eliminar'&&id){
+    if(req.method==='GET'){
+      const archived=await repo.archived(scope,id);
+      return archived?reply(productPurgePage(shop.name,base,id,archived.name),200,localForm):reply(null,404);
+    }
+    const site=req.headers.get('Sec-Fetch-Site');
+    if(req.headers.get('Origin')!==url.origin||(site!==null&&site!=='same-origin'))return reply(null,403);
+    const invalid=await readTrashConfirmation(req);
+    if(invalid)return reply(null,invalid);
+    return await repo.purge(scope,id)?reply(null,303,{Location:base+'/productos/papelera'}):reply(null,404);
   }
   if (action==='foto' && id) {
     const result=await repo.photo(scope,id);
@@ -89,7 +101,8 @@ export async function productRoute(
   const item=id&&(action==='detalle'||action==='editar')?await repo.detail(scope,id):null;
   if (action==='detalle'||action==='editar') {
     if (!item) return reply(null,404);
-    if (action==='detalle') return reply(productDetail(shop.name,base,item,owner,undefined,owner?url.searchParams.get('venta'):null),200,localForm);
+    if (action==='detalle') return owner ? reply(productsPage(shop.name,base,undefined,item),200,editForm) :
+      reply(productDetail(shop.name,base,item,false),200,localForm);
   }
   const enhanced=formAction&&req.method==='POST'&&(req.headers.get('Accept')??'').split(',').some(t=>t.trim()==='application/json');
   const formPage=(status=200, feedback?:Parameters<typeof productsPage>[2])=>
@@ -102,6 +115,22 @@ export async function productRoute(
   if (requestOrigin!==url.origin || (site!==null && site!=='same-origin')) {
     console.warn('pide-paga.catalog.save.origin_rejected', {opaqueOrigin:requestOrigin===null||requestOrigin==='null'});
     return formAction?formPage(403,{error:'No se pudo verificar el envío. Recarga el formulario desde tu tienda y vuelve a intentarlo.'}):reply(null,403);
+  }
+  if(levelsAction&&id){
+    const type=req.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
+    if(type!=='application/x-www-form-urlencoded')return reply(null,415);
+    const body=await readBody(req,512);
+    if(typeof body==='number') return reply(null,body);
+    const values=new URLSearchParams(await body.text());
+    const levels=parseStockLevels(values), previous=parseStockLevels(values,{previous:true});
+    const price=values.getAll('price'), oldPrice=values.getAll('previousPrice');
+    const priceCents=price.length===1?parseProductPrice(price[0]):undefined;
+    const previousPriceCents=oldPrice.length===1?parseProductPrice(oldPrice[0]):undefined;
+    const result=!levels||!previous?'invalidas':!priceCents||!previousPriceCents?'precio':
+      await repo.setCatalogValues(scope,id,levels,previous,priceCents,previousPriceCents)?'guardadas':'conflicto';
+    if(result==='conflicto' && !await repo.detail(scope,id))return reply(null,404);
+    const destination=new URLSearchParams({pagina:String(pageNumber(url)),existencias:result,producto:id});
+    return reply(null,303,{Location:base+'?'+destination+'#existencias-'+id});
   }
   if ((stockAction||saleAction)&&id) {
     const field=saleAction?'sale':'stock';
@@ -130,7 +159,7 @@ export async function productRoute(
     }
     const destination=saleAction
       ? base+'/productos/'+id+'?venta='+(removing?'retirada':'anadida')+'#stock-heading'
-      : base+'?stock='+(removing?'quitado':'1')+'#inventory-heading';
+      : base+'?stock='+(removing?'quitado':'1')+(shop.slug==='noctiva'?'#catalog-heading':'#inventory-heading');
     return reply(null,303,{Location:destination});
   }
   if (mutation&&id) {
@@ -140,18 +169,29 @@ export async function productRoute(
   }
   const form=await readForm(req);
   if (typeof form==='number') return formPage(form,{error:form===413?'La foto supera el tamaño permitido.':'No se pudo leer el formulario. Vuelve a intentarlo.'});
+  const updatingLevels=action==='editar' && ['stockUnits','saleUnits','previousStock','previousSale'].some(key=>form.has(key));
+  const levels=action==='nuevo'?parseStockLevels(form,{allowEmpty:true}):updatingLevels?parseStockLevels(form):undefined;
+  const previous=updatingLevels?parseStockLevels(form,{previous:true}):undefined;
+  if((action==='nuevo' && !levels) || (updatingLevels && (!levels || !previous))){
+    const product=await validateProduct(form);
+    const get=(k:string)=>{const value=form.get(k);return typeof value==='string'?value.slice(0,6):'';};
+    return formPage(422,{error:'Introduce cantidades enteras. Las unidades a la venta no pueden superar el inventario.',
+      fields:'fields' in product?product.fields:undefined,
+      levels:{stock:get('stockUnits'),sale:get('saleUnits')}});
+  }
   const result=await validateProduct(form);
-  if ('error' in result) return formPage(422,result);
-  const remove=form.getAll('removePhoto');
-  if (remove.length && (action!=='editar'||remove.length!==1||remove[0]!=='1'||result.product.photo))
-    return formPage(422,{error:'Elige una nueva foto o marca «Quitar la foto actual», pero no ambas opciones.'});
+  if ('error' in result) return formPage(422,{...result,levels:levels?{stock:String(levels.stock),sale:String(levels.sale)}:undefined});
   let location:string;
   if(action==='editar'&&id) {
-    if(!await repo.update(scope,id,result.product,!!result.product.photo||remove.length===1)) return formPage(409,{error:'No se pudieron guardar los cambios. El producto ya no está disponible.'});
+    if(!await repo.update(scope,id,result.product,levels,previous)) {
+      const current=await repo.detail(scope,id);
+      return formPage(409,{error:!current?'El producto ya no está disponible.':
+        'El inventario o las unidades a la venta han cambiado. Vuelve a abrir la ficha y revisa las cantidades antes de guardar.'});
+    }
     location=base+'?actualizado=1#catalog-heading';
   } else {
     const newId=crypto.randomUUID();
-    if (!await repo.create(scope,newId,result.product)) return formPage(403,{error:'Ya no tienes una sesión de propietario activa. Vuelve a entrar a la tienda.'});
+    if (!await repo.create(scope,newId,result.product,levels??{stock:0,sale:0})) return formPage(403,{error:'Ya no tienes una sesión de propietario activa. Vuelve a entrar a la tienda.'});
     location=base+'?guardado='+newId+'#catalog-heading';
   }
   return enhanced?reply(JSON.stringify({location}),action==='editar'?200:201,{...json,Location:location}):reply(null,303,{Location:location});
