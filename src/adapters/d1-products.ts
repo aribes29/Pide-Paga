@@ -3,8 +3,8 @@ import { maxStockUnits, type StockLevels } from '../application/inventory.js';
 import type { Database } from '../d1.js';
 
 type Scope = Readonly<{slug:string;tokenHash:string;now:number}>;
-export type ProductSummary = {id:string;name:string;has_photo:number;price_cents:number;stock_units:number;sale_units:number;catalog_visible:number};
-export type ProductDetail = ProductSummary & {description:string;ingredients:string|null;quantity_milli:number|null;unit:string|null};
+export type ProductSummary = {id:string;name:string;has_photo:number;price_cents:number;stock_units:number;sale_units:number;catalog_visible:number;quantity_milli:number|null;unit:string|null};
+export type ProductDetail = ProductSummary & {description:string;ingredients:string|null};
 const membership=(write:boolean)=>`EXISTS (
   SELECT 1 FROM merchant_account_sessions a JOIN store_memberships m ON m.google_subject=a.google_subject
   WHERE m.store_slug=? ${write?"AND m.access_role='owner'":""} AND a.token_hash=? AND a.idle>? AND a.absolute>?
@@ -74,7 +74,7 @@ export const d1Products=(db:Database)=>({
     return {items:results.slice(0,pageSize),hasNext:results.length>pageSize};
   },
   async list(scope:Scope, page:number) {
-    const {results}=await db.prepare(`SELECT id,name,price_cents,stock_units,sale_units,catalog_visible,(photo_type IS NOT NULL) AS has_photo FROM store_products
+    const {results}=await db.prepare(`SELECT id,name,price_cents,stock_units,sale_units,catalog_visible,quantity_milli,unit,(photo_type IS NOT NULL) AS has_photo FROM store_products
        WHERE store_slug=? AND deleted_at IS NULL AND ${membership(false)} ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?`)
        .bind(scope.slug,...auth(scope),pageSize+1,(page-1)*pageSize).all<ProductSummary>();
     return {products:results.slice(0,pageSize),hasNext:results.length>pageSize};

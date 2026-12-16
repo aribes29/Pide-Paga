@@ -170,7 +170,7 @@ test('realizar pedido guarda líneas y descuenta stock una sola vez; solo la tie
     assert.equal((await request(shop+'/pedidos/'+id,{headers:staff})).status,403);
     assert.equal((await request('/tiendas/otra/pedidos/'+id,{headers:otherOwner})).status,404);
     assert.equal((await request(shop+'/pedidos/'+id,{headers:first})).headers.get('Location'),'/auth/google');
-    assert.match(await (await request(shop,{headers:merchant})).text(),/Pedidos<\/span><strong data-live-count>1/);
+    assert.match(await (await request(shop,{headers:merchant})).text(),/href="\/tiendas\/noctiva\/pedidos"[^>]*>(?:(?!<\/a>)[\s\S])*?<strong data-live-count[^>]*>1<\/strong>/);
     const statusPath=shop+'/pedidos/estado';
     assert.equal((await request(statusPath,{headers:staff})).status,403);
     assert.equal((await request(statusPath,{headers:first})).status,401);
@@ -565,12 +565,113 @@ test('consulta de disponibilidad solo devuelve stock publicado de esa tienda y n
     const check=id=>get(url+'?id='+id+'&detalle='+id).then(r=>r.json());
     const detail=await check(a);
     assert.deepEqual(detail.extras.sort((x,y)=>x.id.localeCompare(y.id)),[{id:'_chia',sold_out:1},{id:'_lino',sold_out:0},{id:'canela',sold_out:0}]);
-    assert.deepEqual(await check(d),{products:[],extras:[]});
+    assert.deepEqual(await check(d),{version:availability.version,products:[],extras:[]});
     raw.exec(`DELETE FROM store_extras WHERE id='_chia'; UPDATE store_products SET deleted_at=100 WHERE id='${a}';`);
-    assert.deepEqual(await check(a),{products:[],extras:[]});
+    assert.deepEqual(await check(a),{version:availability.version+2,products:[],extras:[]});
     assert.equal((await get(url+'?id='+a+'&id='+a)).status,400);
     assert.equal((await get(url+'?id='+a+'&detalle='+b)).status,400);
     assert.equal((await get(url+'?'+new URLSearchParams(Array.from({length:25},(_,i)=>['id',crypto.randomUUID()])))).status,400);
     assert.equal(raw.prepare('SELECT idle FROM customer_sessions').get().idle,idle);
+  }finally{raw.close();}
+});
+
+test('disponibilidad conserva versiones y eventos transaccionales sin precios, aislados por tienda y ficha',async()=>{
+  const {request,raw}=setup();
+  try{
+    raw.exec(`INSERT INTO stores(slug,name) VALUES ('otra','Otra tienda');
+      INSERT INTO store_products(id,store_slug,name,description,price_cents,created_at,stock_units,sale_units,catalog_visible) VALUES
+        ('${a}','noctiva','Fermentado','Ficha',450,1,3,3,1),
+        ('${b}','noctiva','Fuera de pantalla','Ficha',450,1,2,2,1),
+        ('${d}','otra','Otra tienda','Ficha',450,1,2,2,1);
+      INSERT INTO store_extras(store_slug,id,name,label,price_cents) VALUES
+        ('noctiva','_chia','Chía','Chía',10), ('otra','_otro','Privado de otra tienda','Otro',10);
+      INSERT INTO store_product_extras(product_id,id,name,price_cents) VALUES ('${b}','canela','Canela',20)`);
+    const headers={Cookie:cookie(await login(request,'versiones-stock'))};
+    const url='/comprar/noctiva/disponibilidad?id='+a+'&detalle='+a;
+    const get=cursor=>request(url+(cursor===undefined?'':'&version='+cursor),{headers});
+    const {version:start}=await (await get()).json();
+    assert.equal((await get(start)).status,304);
+    assert.equal((await get('01')).status,400);
+    assert.equal((await request('/comprar/desconocido/disponibilidad',{headers})).status,404);
+    raw.exec(`UPDATE store_products SET price_cents=500 WHERE id='${a}';
+      UPDATE store_extras SET price_cents=20 WHERE store_slug='noctiva';
+      UPDATE store_extras SET sold_out=1 WHERE store_slug='otra';
+      BEGIN;
+      UPDATE store_extras SET sold_out=1 WHERE store_slug='noctiva';
+      ROLLBACK;`);
+    assert.equal((await get(start)).status,304);
+    raw.exec(`UPDATE store_products SET sale_units=0 WHERE id='${a}';
+      UPDATE store_products SET sale_units=0 WHERE id='${b}';
+      UPDATE store_extras SET sold_out=1 WHERE store_slug='noctiva';
+      DELETE FROM store_product_extras WHERE product_id='${b}';`);
+    const delta=await (await get(start)).json();
+    assert.deepEqual(delta,{version:start+4,changes:[
+      {id:'noctiva:'+(start+1),version:start+1,tiendaId:'noctiva',tipo:'producto_agotado',entidad:'producto',entidadId:a,nombre:'Fermentado',estado:'agotado',stock:0},
+      {id:'noctiva:'+(start+3),version:start+3,tiendaId:'noctiva',tipo:'extra_agotado',entidad:'extra',entidadId:'_chia',nombre:'Chía',estado:'agotado'},
+    ]});
+    raw.exec(`UPDATE store_products SET sale_units=1 WHERE id='${a}';
+      UPDATE store_extras SET sold_out=0 WHERE store_slug='noctiva';`);
+    assert.deepEqual((await (await get(delta.version)).json()).changes.map(c=>c.tipo),['producto_disponible','extra_disponible']);
+    raw.exec(`DELETE FROM store_extras WHERE id='_chia'; UPDATE store_products SET deleted_at=100 WHERE id='${a}';`);
+    const retired=await (await get(delta.version+2)).json();
+    assert.equal(retired.version,delta.version+4);
+    assert.equal(retired.changes.at(-1).tipo,'producto_retirado');
+    assert.equal('stock' in retired.changes.at(-1),false);
+    raw.exec(`UPDATE store_products SET deleted_at=NULL WHERE id='${a}';`);
+    assert.equal((await (await get(retired.version)).json()).changes[0].tipo,'producto_disponible');
+    for(let i=0;i<130;i++)raw.prepare('UPDATE store_products SET sale_units=? WHERE id=?').run(i%2+1,a);
+    assert.equal(raw.prepare("SELECT count(*) n FROM customer_availability_events WHERE store_slug='noctiva'").get().n,128);
+    const old=await (await get(start)).json();
+    assert.ok(old.version>start+128);
+    assert.deepEqual(old.products,[{id:a,sale_units:2}]);
+    assert.deepEqual(old.extras,[]);
+    const onlyVersion=await (await request('/comprar/noctiva/disponibilidad',{headers})).json();
+    assert.deepEqual(onlyVersion,{version:old.version,products:[],extras:[]});
+    assert.deepEqual(await (await get(old.version+3)).json(),old);
+  }finally{raw.close();}
+});
+
+test('reconciliar el carrito quita retirados, fusiona variantes y respeta sesiones, agotados y precios',async()=>{
+  const {request,raw}=setup();
+  try{
+    raw.exec(`INSERT INTO store_products(id,store_slug,name,description,price_cents,created_at,stock_units,sale_units)
+      VALUES ('${a}','noctiva','Fermentado','Descripción',450,1,6,6),('${b}','noctiva','Otro','Descripción',450,1,6,6);
+      INSERT INTO store_extras(store_slug,id,name,label,price_cents) VALUES ('noctiva','_lino','Lino','Lino',10);`);
+    const base='/comprar/noctiva', path=base+'/carrito/reconciliar';
+    const one={Cookie:cookie(await login(request,'reconcilia-uno'))}, other={Cookie:cookie(await login(request,'reconcilia-dos'))};
+    const post=(route,form,identity=one)=>request(route,{method:'POST',headers:{...identity,Origin:origin,Accept:'application/json'},...(form?{body:new URLSearchParams(form)}:{})});
+    const add=(id,extra,identity)=>post(base+'/productos/'+id+'/anadir',{quantity:'1',...(extra?{extra}:{} )},identity);
+    assert.equal((await add(a,'_lino',one)).status,200);
+    assert.equal((await add(a,null,one)).status,200);
+    assert.equal((await add(b,null,one)).status,200);
+    assert.equal((await add(a,'_lino',other)).status,200);
+    raw.exec("UPDATE store_extras SET sold_out=1 WHERE id='_lino';");
+    assert.deepEqual((await (await post(path)).json()).removed,[]);
+    raw.exec(`UPDATE store_extras SET active=0 WHERE id='_lino'; UPDATE store_products SET deleted_at=100 WHERE id='${b}';`);
+    const r=await post(path);assert.equal(r.status,200);
+    const data=await r.json();
+    assert.deepEqual(data.removed,[{entity:'extra',id:'_lino',name:'Lino'},{entity:'producto',id:b,name:'Otro'}]);
+    assert.match(data.cart,/2 artículos/);
+    assert.doesNotMatch(data.cart,/Otro|Lino/);
+    assert.equal(raw.prepare("SELECT count(*) n FROM customer_cart_items WHERE variant='[\"_lino\"]'").get().n,1);
+    assert.deepEqual((await (await post(path)).json()).removed,[]);
+    assert.equal((await request(path,{method:'POST',headers:{...one,Origin:'https://otro.example'}})).status,403);
+  }finally{raw.close();}
+});
+
+test('dos clientes no pueden confirmar simultáneamente la última unidad',async()=>{
+  const {request,raw}=setup();
+  try{
+    raw.exec(`INSERT INTO store_products(id,store_slug,name,description,price_cents,created_at,stock_units,sale_units)
+      VALUES ('${a}','noctiva','Último tarro','Descripción',450,1,1,1);`);
+    const base='/comprar/noctiva';
+    const clients=await Promise.all(['ultimo-a','ultimo-b'].map(async name=>({Cookie:cookie(await login(request,name)),Origin:origin})));
+    const post=(route,fields,headers)=>request(base+route,{method:'POST',headers,body:new URLSearchParams(fields)});
+    assert.deepEqual((await Promise.all(clients.map(h=>post('/productos/'+a+'/anadir',{quantity:'1'},h)))).map(r=>r.status),[303,303]);
+    const placed=await Promise.all(clients.map(h=>post('/realizar-pedido',{pedido:crypto.randomUUID(),total:'450'},h)));
+    assert.deepEqual(placed.map(r=>r.status).sort(),[303,409]);
+    assert.match(await placed.find(r=>r.status===409).text(),/Último tarro:<\/strong> no quedan unidades/);
+    assert.equal(raw.prepare('SELECT count(*) n FROM customer_orders').get().n,1);
+    assert.equal(raw.prepare('SELECT sale_units n FROM store_products WHERE id=?').get(a).n,0);
   }finally{raw.close();}
 });

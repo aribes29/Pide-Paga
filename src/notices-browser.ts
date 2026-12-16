@@ -48,7 +48,8 @@ function leave(entry:Notice) {
   entry.timer=window.setTimeout(()=>stop(entry,true),exitMs);
 }
 function show(source:HTMLElement) {
-  const title=source.textContent?.trim().replace(/\s+/g,' ');
+  const availability=source.hasAttribute('data-availability-notice');
+  const title=(availability?source.querySelector('[data-availability-copy]')?.textContent:source.textContent)?.trim().replace(/\s+/g,' ');
   if(!title||source.closest('[hidden],dialog:not([open])')||source.id==='product-progress')return;
   const error=source.getAttribute('role')==='alert'||source.dataset.noticeTone==='error';
   const tone=error?'error':'success';
@@ -68,12 +69,15 @@ function show(source:HTMLElement) {
   toast.classList.add('platform-toast');
   toast.dataset.platformToastTone=tone;
   const entry:Notice={source,toast,temporary,key,timer:0,url:location.href,query:source.dataset.noticeQuery};
+  if(availability){
+    for(const prior of active)if(prior.source.hasAttribute('data-availability-notice'))stop(prior,true);
+  }
   seen.set(source,entry);
   active.add(entry);
   resize?.observe(toast);
   if(active.size>3)stop(active.values().next().value!,true);
   position();
-  entry.timer=window.setTimeout(()=>leave(entry),noticeDurationMs-(reduce.matches?0:exitMs));
+  entry.timer=window.setTimeout(()=>leave(entry),(availability?4500:noticeDurationMs)-(reduce.matches?0:exitMs));
 }
 function scan() {
   for(const entry of active){

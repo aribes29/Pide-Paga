@@ -1,3 +1,4 @@
+import { noctivaVariety } from './noctiva-variety.js';
 import type { MerchantSection } from './merchant-nav.js';
 import { trashConfirmDialog, trashConfirmPage, trashConfirmTrigger } from './trash-confirm.js';
 import { backLink } from './back-link.js';
@@ -38,40 +39,31 @@ export function productsPage(name:string, base:string, feedback?:FormError, item
   const note=feedback ? `<p class="notice error" role="alert">${escape(feedback.error)}</p>` : '';
   return productScreen(title,name,base,`${note}
   <p id="product-feedback" class="notice error" role="alert" tabindex="-1" hidden></p>
-  <div class="product-editor">
-  <form id="product-form" method="post" enctype="multipart/form-data" action="${action}" data-return-path="${base}"${item?' data-edit-product':''}>
+  <div class="product-editor"${base==='/tiendas/noctiva'?' data-noctiva-editor':''}>
+  <form id="product-form" method="post" enctype="multipart/form-data" action="${action}" data-return-path="${base}" data-preview-visible="${item?.catalog_visible??1}"${item?' data-edit-product':''}>
     ${item?`<input type="hidden" name="previousStock" value="${item.stock_units}"><input type="hidden" name="previousSale" value="${item.sale_units}">`:''}
     <div class="product-edit-grid">
       <div class="product-edit-copy">
         <h2 class="product-edit-heading">Producto</h2>
         <div><label for="name">Nombre del producto</label><input id="name" name="name" maxlength="120" required value="${val('name')}"></div>
-        <div><label for="description">Descripción</label><textarea id="description" name="description" rows="2" maxlength="1000" required>${val('description')}</textarea></div>
-        <div><label for="ingredients">Ingredientes (opcional)</label><textarea id="ingredients" name="ingredients" rows="2" maxlength="1000">${val('ingredients')}</textarea></div>
-    <aside class="product-customer-preview" aria-label="Vista previa para el cliente">
-      <strong>Vista previa para el cliente</strong>
-      <div class="product-preview-card">
-        <img data-product-preview-image alt="Foto del producto"${item?.has_photo?` src="${detail}/foto"`:' hidden'}>
-        <span data-product-no-photo${item?.has_photo?' hidden':''}>Sin foto</span>
-        <div><strong data-product-preview-name>${val('name')||'Nombre del producto'}</strong>
-          <span data-product-preview-price>${val('price')?val('price')+' €':'Precio por indicar'}</span></div>
-      </div>
-    </aside>
-
+        <div><label for="description">Descripción</label><textarea id="description" name="description" rows="3" maxlength="1000" required>${val('description')}</textarea><small>Se mostrará en la ficha del cliente.</small></div>
+        <div><label for="ingredients">Ingredientes (opcional)</label><textarea id="ingredients" name="ingredients" rows="3" maxlength="1000">${val('ingredients')}</textarea><small>Se mostrarán en la ficha del cliente.</small></div>
       </div>
       <div class="product-edit-values">
         <section><h2 class="product-edit-heading">Foto</h2>
           <div><label class="sr-only" for="photo">Foto (opcional)</label><div class="product-drop" data-product-drop>
           <input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="photo-formats">
           <button type="button" class="product-file-picker" data-product-picker hidden>${item?.has_photo?'Cambiar foto':'Seleccionar foto'}</button>
+          <img class="product-current-photo" data-product-upload-image alt="Foto actual del producto"${item?.has_photo?` src="${detail}/foto"`:' hidden'}><button type="button" class="product-file-picker" data-product-undo-photo hidden>Deshacer cambio de foto</button>
           <small id="photo-formats">JPEG, PNG o WebP. También puedes arrastrar una imagen.</small>
           </div>
           </div>
         </section>
         <section><h2 class="product-edit-heading">Precio y cantidad</h2>
         <div class="product-measures">
-          <label for="quantity">Cantidad por producto</label><input id="quantity" name="quantity" inputmode="decimal" maxlength="10" placeholder="250" value="${val('quantity')}">
+          <label for="quantity">Cantidad por producto</label><input id="quantity" name="quantity" inputmode="decimal" maxlength="10" placeholder="250" value="${val('quantity')}" aria-describedby="negative-quantity"><small id="negative-quantity" class="notice error" data-negative-for="quantity" hidden></small>
           <div class="product-edit-unit"><label for="unit">Unidad</label><select id="unit" name="unit">${units.map(unit=>`<option value="${unit}"${fields?.unit===unit?' selected':''}>${unitLabels[unit]}</option>`).join('')}</select></div>
-          <label for="price">Precio (€)</label><input id="price" name="price" inputmode="decimal" maxlength="9" placeholder="3,50" required value="${val('price')}">
+          <label for="price">Precio (€)</label><input id="price" name="price" inputmode="decimal" maxlength="9" placeholder="3,50" required value="${val('price')}" aria-describedby="negative-price"><small id="negative-price" class="notice error" data-negative-for="price" hidden></small>
         </div>
         </section>
         <fieldset class="initial-levels"><legend>${item?'Existencias':'Existencias iniciales'}</legend>
@@ -81,6 +73,17 @@ export function productsPage(name:string, base:string, feedback?:FormError, item
           </div>
         </fieldset>
         <p id="edit-level-error" data-level-error class="notice error" role="alert" hidden></p>
+      </div>
+      <aside class="product-customer-preview" aria-label="Vista previa para el cliente">
+      <strong>Vista previa para el cliente</strong>
+      <div class="product-preview-card"><small class="product-preview-culture" data-preview-culture hidden></small>
+        <img data-product-preview-image alt="Foto del producto"${item?.has_photo?` src="${detail}/foto"`:' hidden'}>
+        <span data-product-no-photo${item?.has_photo?' hidden':''}>Sin foto</span>
+        <div><strong data-product-preview-name>${val('name')||'Nombre del producto'}</strong>
+          <p data-preview-description>${val('description')}</p><span data-product-preview-price>${val('price')?val('price')+' €':'Precio por indicar'}</span><small data-preview-stock></small><button type="button" disabled>Añadir</button></div>
+      </div>
+    </aside>
+      <div class="product-edit-values product-edit-footer">
         <div class="product-edit-actions">
           <button form="product-form" type="submit">${item?'Modificar producto':'Guardar producto'}</button>
           <a href="${back}">Cancelar</a>
@@ -91,7 +94,7 @@ export function productsPage(name:string, base:string, feedback?:FormError, item
     <p id="product-progress" role="status"></p>
   </form>
   ${item?`<form id="product-trash-form" class="compact-form" action="${detail}/borrar" method="post" hidden></form>
-    <dialog id="product-trash-dialog" class="point-dialog" aria-labelledby="product-trash-title"><h2 id="product-trash-title">¿Enviar el producto a la papelera?</h2>
+    <dialog id="product-trash-dialog" class="point-dialog" aria-labelledby="product-trash-title"><h2 id="product-trash-title">¿Seguro que quieres eliminar este producto?</h2>
       <p>Podrás recuperarlo en la papelera de la tienda.</p><div class="trash-purge-buttons">
       <form method="dialog" class="compact-form"><button type="submit" autofocus>Cancelar</button></form>
       <button form="product-trash-form" type="submit" class="danger-button">Enviar a la papelera</button>
@@ -100,6 +103,14 @@ export function productsPage(name:string, base:string, feedback?:FormError, item
 
 const pagination=(base:string,page:number,hasNext:boolean,anchor='')=>page>1||hasNext?
   `<nav class="catalog-pages" aria-label="Páginas de productos">${page>1?`<a href="${base}?pagina=${page-1}${anchor}">Anterior</a>`:''}${hasNext?`<a href="${base}?pagina=${page+1}${anchor}">Siguiente</a>`:''}</nav>`:'';
+
+const cardStockField=(id:string,type:'stock'|'sale',value:number)=>{
+  const stock=type==='stock', field=`card-${type}-${id}`,label=stock?'En inventario':'A la venta';
+  const step=(up:boolean)=>`<button type="button" data-card-step="${up?1:-1}" aria-controls="${field}" aria-label="${up?'Aumentar':'Reducir'} unidades ${label.toLowerCase()}"><span aria-hidden="true">${up?'▲':'▼'}</span></button>`;
+  return `<div class="card-stock-field" data-card-field="${type}"><label for="${field}">${label}</label>
+    <div class="card-stock-stepper"><input type="number" id="${field}" name="${stock?'stockUnits':'saleUnits'}" min="0" max="${maxStockUnits}" step="1" inputmode="numeric" required value="${value}">
+      <div class="card-stock-arrows" data-card-arrows hidden>${step(true)}${step(false)}</div></div></div>`;
+};
 
 export function catalogSection(base:string, items:readonly ProductSummary[], page:number, hasNext:boolean, canManage:boolean, notice?:string, inventoryNotice?:string, inline?:{id:string;text:string;error:boolean}):string {
   const inlineStock=base==='/tiendas/noctiva';
@@ -111,19 +122,24 @@ export function catalogSection(base:string, items:readonly ProductSummary[], pag
     const price=(item.price_cents/100).toFixed(2).replace('.',',');
     const counts=inlineStock?(canManage?`<form class="card-stock compact-form" action="${url}/ajustar-existencias?pagina=${page}" method="post" aria-label="Existencias de ${escape(item.name)}" id="existencias-${item.id}">
       <input type="hidden" name="previousStock" value="${item.stock_units}"><input type="hidden" name="previousSale" value="${item.sale_units}"><input type="hidden" name="previousPrice" value="${price}"><input type="hidden" name="catalogVisible" value="${item.catalog_visible}">
-      <label>En inventario<input type="number" inputmode="numeric" name="stockUnits" min="0" max="${maxStockUnits}" step="1" required value="${item.stock_units}"></label>
-      <label>A la venta<input type="number" inputmode="numeric" name="saleUnits" min="0" max="${maxStockUnits}" step="1" required value="${item.sale_units}"></label>
-      <label>Precio (€)<input inputmode="decimal" name="price" maxlength="9" required value="${price}"></label>
-      <button type="submit">Guardar</button>
+      ${cardStockField(item.id,'stock',item.stock_units)}
+      ${cardStockField(item.id,'sale',item.sale_units)}
+      <label data-card-field="price"><span>Precio (€)</span><span class="card-price-control"><input inputmode="decimal" name="price" maxlength="9" required value="${price}"></span></label>
+      <button type="submit" class="card-stock-save">Guardar</button>
       <p id="level-error-${item.id}" data-level-error class="card-stock-note notice error" role="alert" hidden></p>
       ${feedback?`<p class="card-stock-note${feedback.error?' notice error':''}" role="${feedback.error?'alert':'status'}">${escape(feedback.text)}</p>`:''}
       </form>`:`<div class="card-stock"><span>En inventario <b>${item.stock_units}</b></span><span>A la venta <b>${item.sale_units}</b></span><span>Precio <b>${eur.format(item.price_cents/100)}</b></span></div>`):'';
     const status=!item.catalog_visible?'No visible':item.sale_units===0?'Agotado':item.sale_units<=3?'Quedan pocas unidades':'Visible';
     const tone=!item.catalog_visible?'hidden':item.sale_units===0?'out':item.sale_units<=3?'low':'visible';
-    return `<li><a href="${url}" aria-label="${escape(item.name)}"${inlineStock?'':` aria-describedby="price-${encodeURIComponent(item.id)}"`}>${picture}<span class="catalog-caption"><strong>${escape(item.name)}</strong><small class="product-availability" data-availability="${tone}">${status}</small>${inlineStock?'':`<span class="catalog-price" id="price-${encodeURIComponent(item.id)}">${eur.format(item.price_cents/100)}</span>`}</span></a>${counts}</li>`;
+    const variety=inlineStock?noctivaVariety(item.name):null;
+    const weight=item.quantity_milli!==null&&item.unit?`${qty.format(item.quantity_milli/1000)} ${escape(item.unit)} · `:'';
+    const availability=`<small class="product-availability" data-availability="${tone}">${status}</small>`;
+    return `<li><a href="${url}" aria-label="${escape(item.name)}"${inlineStock?` aria-describedby="catalog-edit-${item.id}"`:` aria-describedby="price-${encodeURIComponent(item.id)}"`}>${picture}<span class="catalog-caption">${inlineStock?
+      `${variety?`<span class="card-product-badges"><span class="noctiva-culture" data-culture="${variety.tone}">${variety.label}</span></span>`:''}<strong>${escape(item.name)}</strong><small class="card-edit-copy" id="catalog-edit-${item.id}">${weight}Toca para editar</small>`:
+      `<strong>${escape(item.name)}</strong>${availability}<span class="catalog-price" id="price-${item.id}">${eur.format(item.price_cents/100)}</span>`}</span></a>${counts}</li>`;
   }).join('');
   const inventory=items.map(item=>`<li><a href="${productUrl(base,item.id)}">${escape(item.name)}</a><strong>${stockText(item.stock_units)}</strong></li>`).join('');
-  return `<section class="catalog" id="catalog-heading" aria-labelledby="catalog-label"><h2 id="catalog-label"${base==='/tiendas/noctiva'?' class="sr-only"':''}>Productos</h2>
+  return `<section class="catalog" id="catalog-heading" aria-labelledby="catalog-label"${inlineStock?' data-product-list-panel':''}><h2 id="catalog-label"${base==='/tiendas/noctiva'?' class="sr-only"':''}>Productos</h2>
     ${notice?`<p class="catalog-notice" role="status">${escape(notice)}</p>`:''}
     ${inlineStock&&inventoryNotice?`<p class="catalog-notice" role="status">${escape(inventoryNotice)}</p>`:''}
     ${links?`<ul class="catalog-grid${inlineStock?' catalog-with-stock':''}">${links}</ul>`:'<p>No hay productos en esta página.</p>'}
@@ -158,7 +174,7 @@ export const catalogCss=`[hidden]{display:none!important}.orders-live{margin:1re
 .order-row-actions{display:inline-flex;align-items:center;gap:.72rem;flex:none}
 @media(min-width:740px){.order-row-actions{gap:1.1rem}}
 @media(min-width:1024px){
-  [data-order-list-panel][data-merchant-width-aligned]{box-sizing:border-box;inline-size:var(--merchant-aligned-width);max-inline-size:100%}
+  [data-order-list-panel][data-merchant-width-aligned],[data-product-list-panel][data-merchant-width-aligned]{box-sizing:border-box;inline-size:var(--merchant-aligned-width);max-inline-size:100%}
 }
 .order-trash-form .point-delete{min-width:44px;min-height:44px;padding:.4rem;display:grid;place-items:center}
 .order-trash-form .point-delete svg{width:20px;height:20px}
@@ -213,7 +229,7 @@ export const catalogCss=`[hidden]{display:none!important}.orders-live{margin:1re
   .merchant-workspace .catalog .catalog-with-stock .card-stock{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:.35rem .7rem;align-items:center;border-radius:0;margin:0;padding:.4rem .55rem}
   .merchant-workspace .catalog .catalog-with-stock .card-stock :is(label,span){display:grid;grid-template-columns:1fr;gap:.15rem}
   .merchant-workspace .catalog .catalog-with-stock .card-stock input{min-height:32px}
-  .merchant-workspace .catalog .catalog-with-stock .card-stock button{grid-column:4;grid-row:1;min-height:40px;padding:.25rem .6rem}
+  .merchant-workspace .catalog .catalog-with-stock .card-stock button[type=submit]{grid-column:4;grid-row:1;min-height:40px;padding:.25rem .6rem}
 }
 .merchant-workspace:not(.merchant-ui) main:has(>.product-editor){width:min(100%,72rem)}
 .merchant-workspace .product-editor{max-inline-size:65rem;margin-block:.6rem 1rem;padding:clamp(.65rem,2vw,.85rem);border:1px solid var(--line,#d5ddd6);border-radius:16px;background:var(--surface,#fff);container-type:inline-size}
@@ -275,9 +291,53 @@ export const catalogCss=`[hidden]{display:none!important}.orders-live{margin:1re
 @media(min-width:900px){
   .commerce-ui .catalog-grid .card-stock label,.commerce-ui .catalog-grid .card-stock>span{grid-template-columns:minmax(0,1.6fr) minmax(3.2rem,32%) minmax(0,1fr)}
 }
-.commerce-ui .catalog-grid .card-stock button{grid-column:1/-1;min-height:44px;padding:.25rem .4rem}
+.commerce-ui .catalog-grid .card-stock button[type=submit]{grid-column:1/-1;min-height:44px;padding:.25rem .4rem}
 .commerce-ui .catalog-grid .card-stock:target{outline:2px solid var(--accent);outline-offset:-2px}
 .commerce-ui .card-stock-note{grid-column:1/-1;margin:0;padding:4px;overflow-wrap:anywhere}
+.merchant-workspace [data-noctiva-editor]{background:#fff6e9;color:#2b1d3a;border:0;border-radius:20px;box-shadow:0 6px 24px #100a2050;padding:clamp(12px,3vw,24px)}
+.merchant-workspace [data-noctiva-editor] #product-form{background:transparent;color:inherit}
+[data-noctiva-editor] :is(.product-edit-copy,.product-edit-values){gap:.8rem}
+[data-noctiva-editor] .product-edit-grid :is(label,legend){font-weight:600}
+[data-noctiva-editor] .product-edit-heading{font-weight:700;color:#2b1d3a}
+.merchant-ui [data-noctiva-editor] .product-edit-copy textarea{block-size:auto;min-block-size:calc(3lh + 20px);field-sizing:content;max-block-size:15rem;line-height:1.45}
+.merchant-ui [data-noctiva-editor] .product-edit-grid :is(input:not([type=file]),textarea,select){background:#fffcf8;color:#2b1d3a;border-radius:12px;border-color:#93819a}
+[data-noctiva-editor] .product-edit-grid :is(input:not([type=file]),select){min-block-size:48px}
+[data-noctiva-editor] .product-drop:has(.product-file-picker),[data-noctiva-editor] .product-drop{grid-template-columns:minmax(0,1fr);background:#f8eddf;border:1px dashed #9b83a6;border-radius:16px;display:grid;gap:8px;padding:12px;text-align:start}
+[data-noctiva-editor] .product-drop[data-dragover]{background:#eee3f8;border-color:#5b407a}
+[data-noctiva-editor] .product-current-photo{inline-size:100%;max-block-size:210px;object-fit:contain;background:#fff6e9;border-radius:12px;grid-row:1}
+[data-noctiva-editor] :is([hidden],img[hidden],button[hidden]){display:none!important}
+[data-noctiva-editor] .product-file-picker{min-block-size:48px;color:#42275e;background:#eee3f8;border-radius:12px}
+[data-noctiva-editor] :is(small,.product-customer-preview strong){color:#5d456a}
+[data-noctiva-editor] .product-measures{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:4px 10px}
+[data-noctiva-editor] .product-measures>label[for=quantity]{grid-column:1;grid-row:1;margin-bottom:0}
+[data-noctiva-editor] .product-measures>#quantity{grid-column:1;grid-row:2}
+[data-noctiva-editor] .product-edit-unit{grid-column:2;grid-row:1/span 2;display:grid;grid-template-rows:subgrid;text-align:start}
+[data-noctiva-editor] .product-edit-unit label{text-align:start}
+[data-noctiva-editor] .product-edit-unit select{padding-inline:8px 26px}
+[data-noctiva-editor] .product-measures>:is(label[for=price],#price,small){grid-column:1/-1}
+[data-noctiva-editor] #negative-quantity:not([hidden]){grid-row:3}
+[data-noctiva-editor] .product-stock-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px}
+[data-noctiva-editor] .product-stock-values label{grid-row:1}
+[data-noctiva-editor] .product-stock-values input{grid-row:2}
+[data-noctiva-editor] .product-customer-preview{grid-column:1/-1;min-width:0}
+[data-noctiva-editor] .product-preview-card{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:0;max-inline-size:20rem;padding:0;overflow:hidden;border:0;border-radius:18px;background:#fff6e9;box-shadow:0 3px 14px #2b1d3a30}
+[data-noctiva-editor] .product-preview-card :is(img,[data-product-no-photo]){width:100%;height:130px;object-fit:cover;border-radius:0;background:#f6ead8;color:#594465}
+[data-noctiva-editor] .product-preview-card>div{padding:.75rem;min-width:0}
+[data-noctiva-editor] .product-preview-card p{max-block-size:3lh;overflow:hidden;margin:.25rem 0;color:#54415e;font-weight:450}
+[data-noctiva-editor] .product-preview-card [data-product-preview-price]{color:#805018;font-weight:700}
+[data-noctiva-editor] .product-preview-card button{min-block-size:48px;width:100%;background:#a9c2a5;color:#182a17;border-radius:12px;cursor:default}
+[data-noctiva-editor] .product-preview-culture{position:absolute;align-self:start;justify-self:center;top:8px;border-radius:99px;background:#e8c07e;padding:3px 10px}
+[data-noctiva-editor] .product-preview-culture[data-tone=helveticus]{background:#d7c1eb}
+[data-noctiva-editor] .product-preview-culture[data-tone=shirota]{background:#d4e4f0}
+[data-noctiva-editor] .product-preview-culture[data-tone=gasseri]{background:#c9e2c2}
+[data-noctiva-editor] .product-edit-footer{grid-column:1/-1;background:#fff6e9}
+[data-noctiva-editor] .product-edit-actions>button[type=submit]{width:100%;min-block-size:48px;background:#5f8f5a;color:#142711;border-radius:12px;padding-inline:.5rem;font-size:.93rem;line-height:1.2}
+[data-noctiva-editor] .product-edit-actions>a{min-block-size:48px;color:#5d387c}
+[data-noctiva-editor] .product-edit-actions .product-edit-trash{width:48px;height:48px;background:#f8e2df;color:#882a26;border-color:transparent;border-radius:12px}
+[data-noctiva-editor] .product-edit-actions:has(.product-edit-trash){grid-template-columns:minmax(0,1fr) max-content 48px}
+[data-noctiva-editor] :focus-visible{outline:2px solid #68408a;outline-offset:3px}
+@media(max-width:600px){[data-noctiva-editor] .product-edit-footer{position:sticky;bottom:calc(var(--merchant-dock-height,64px) + env(safe-area-inset-bottom));z-index:2;padding-block:.3rem;box-shadow:0 -4px 10px #2b1d3a18}}
+
 `;
 
 type StockFeedback={field:'stock'|'sale';error:string;value?:number};

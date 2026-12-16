@@ -36,20 +36,52 @@ export const customerCatalog=(db:Database)=>({
       .bind(slug,category,category,(page-1)*24).all<CustomerProduct>();
     return {products:results.slice(0,24),next:results.length>24};
   },
-  async availability(slug:string,ids:readonly string[],detail:string|null) {
-    // IDs are bounded at the HTTP edge. Only live customer catalogue rows are returned.
-    const {results:products}=await db.prepare(`SELECT id,sale_units FROM store_products
-      WHERE store_slug=? AND ${available} AND id IN (SELECT value FROM json_each(?))`)
-      .bind(slug,JSON.stringify(ids)).all<{id:string;sale_units:number}>();
-    if(!detail||!products.some(p=>p.id===detail))return {products,extras:[]};
-    const {results:extras}=await db.prepare(`SELECT e.id,0 AS sold_out FROM store_product_extras e
-      JOIN store_products p ON p.id=e.product_id
-      WHERE p.store_slug=?1 AND p.id=?2 AND p.deleted_at IS NULL AND p.catalog_visible=1
-      UNION ALL SELECT x.id,x.sold_out FROM store_extras x
-      WHERE x.store_slug=?1 AND x.active=1 AND EXISTS(SELECT 1 FROM store_products p
-        WHERE p.store_slug=?1 AND p.id=?2 AND p.deleted_at IS NULL AND p.catalog_visible=1)`)
-      .bind(slug,detail).all<{id:string;sold_out:number}>();
-    return {products,extras};
+  async availability(slug:string,ids:readonly string[],detail:string|null,since:number|null) {
+    // All reads use one SQLite snapshot, so the sequence always describes the payload.
+    // 128 events per store are retained; an older/future cursor gets a full snapshot.
+    const row=await db.prepare(`WITH current AS (
+        SELECT s.slug,coalesce(v.version,0) AS version,?4 AS cursor
+        FROM stores s LEFT JOIN customer_availability_versions v ON v.store_slug=s.slug WHERE s.slug=?1
+      )
+      SELECT version,CASE WHEN cursor=version THEN 'unchanged'
+        WHEN cursor>=version-128 AND cursor<version THEN 'changes' ELSE 'snapshot' END AS mode,
+      CASE WHEN cursor=version THEN NULL WHEN cursor>=version-128 AND cursor<version THEN
+        (SELECT json_group_array(json_object(
+          'id',store_slug||':'||event_version,'version',event_version,'tiendaId',store_slug,
+          'tipo',entity||'_'||state,'entidad',entity,'entidadId',entity_id,'nombre',name,'estado',state,'stock',units))
+          FROM (SELECT e.store_slug,e.version AS event_version,e.entity,e.entity_id,e.name,e.state,e.units
+            FROM customer_availability_events e
+            WHERE e.store_slug=current.slug AND e.version>current.cursor AND e.version<=current.version
+              AND ((e.entity='producto' AND e.entity_id IN (SELECT value FROM json_each(?2)))
+                OR (e.entity='extra' AND ?3 IS NOT NULL AND (e.product_id IS NULL OR e.product_id=?3)
+                  AND EXISTS (SELECT 1 FROM store_products p WHERE p.store_slug=current.slug AND p.id=?3
+                    AND p.deleted_at IS NULL AND p.catalog_visible=1)))
+            ORDER BY e.version))
+        ELSE
+          (SELECT json_object(
+            'products',json((SELECT json_group_array(json_object('id',id,'sale_units',sale_units))
+              FROM store_products WHERE store_slug=current.slug AND ${available}
+                AND id IN (SELECT value FROM json_each(?2)))),
+            'extras',json((SELECT json_group_array(json_object('id',id,'sold_out',sold_out))
+              FROM (SELECT e.id,0 AS sold_out FROM store_product_extras e
+                JOIN store_products p ON p.id=e.product_id WHERE p.store_slug=current.slug AND p.id=?3
+                  AND p.deleted_at IS NULL AND p.catalog_visible=1
+                UNION ALL SELECT x.id,x.sold_out FROM store_extras x
+                WHERE x.store_slug=current.slug AND x.active=1 AND EXISTS(SELECT 1 FROM store_products p
+                  WHERE p.store_slug=current.slug AND p.id=?3 AND p.deleted_at IS NULL AND p.catalog_visible=1))))))
+        END AS payload FROM current`)
+      .bind(slug,JSON.stringify(ids),detail,since).first<{version:number;mode:'unchanged'|'changes'|'snapshot';payload:string|null}>();
+    if(!row)return null;
+    if(row.mode==='unchanged')return {version:row.version,unchanged:true as const};
+    if(row.mode==='changes'){
+      const changes=(JSON.parse(row.payload!) as Array<Record<string,unknown>>).map(change=>{
+        if(change.stock===null)delete change.stock;
+        return change;
+      });
+      return {version:row.version,changes};
+    }
+    const snapshot=JSON.parse(row.payload!) as {products:{id:string;sale_units:number}[];extras:{id:string;sold_out:number}[]};
+    return {version:row.version,...snapshot};
   },
   detail(slug:string,id:string) {
     return db.prepare(`SELECT id,name,description,ingredients,quantity_milli,unit,price_cents,sale_units,(photo_type IS NOT NULL) AS has_photo,
@@ -69,20 +101,40 @@ export const customerCatalog=(db:Database)=>({
     return results;
   },
   async cart(session:string,slug:string):Promise<CartItem[]> {
-    const {results}=await db.prepare(`SELECT c.product_id AS id,c.name,c.price_cents,c.sale_units,c.units,c.variant,c.extras_label,
-      CASE WHEN c.store_slug='noctiva' THEN (
-        SELECT json_group_array(json(with_label)) FROM (
-          SELECT json_set(j.value,'$.label',coalesce(e.label,json_extract(j.value,'$.name'))) AS with_label
-          FROM json_each(c.extras_snapshot) j LEFT JOIN store_available_product_extras e
-            ON e.store_slug=c.store_slug AND e.product_id=c.product_id AND e.id=json_extract(j.value,'$.id')
-          ORDER BY CAST(j.key AS INTEGER)
-        )
-      ) ELSE c.extras_snapshot END AS extras_snapshot,c.available,
+    const {results}=await db.prepare(`SELECT c.product_id AS id,c.name,c.price_cents,c.sale_units,c.units,c.variant,c.extras_label,c.extras_snapshot,c.available,
       p.quantity_milli,p.unit,(p.photo_type IS NOT NULL) AS has_photo
       FROM customer_cart_priced c LEFT JOIN store_products p ON p.store_slug=c.store_slug AND p.id=c.product_id AND p.deleted_at IS NULL AND p.catalog_visible=1
       WHERE c.session_hash=? AND c.store_slug=? ORDER BY c.name COLLATE NOCASE,c.product_id,c.variant`)
       .bind(session,slug).all<Omit<CartItem,'available'>&{available:number}>();
     return results.map(row=>({...row,available:row.available===1}));
+  },
+  async reconcileCart(session:string,slug:string,now:number) {
+    // All reads and writes run in one D1 batch. Never remove an exhausted extra from
+    // a saved cart here; only permanent/administrative retirement changes a variant.
+    const liveProduct=`EXISTS(SELECT 1 FROM store_products p WHERE p.store_slug=c.store_slug
+      AND p.id=c.product_id AND p.deleted_at IS NULL AND p.catalog_visible=1)`;
+    const retainedExtra=`(EXISTS(SELECT 1 FROM store_extras e WHERE e.store_slug=c.store_slug AND e.id=j.value AND e.active=1)
+      OR EXISTS(SELECT 1 FROM store_product_extras e WHERE e.product_id=c.product_id AND e.id=j.value))`;
+    const scope=`c.session_hash=?1 AND c.store_slug=?2 AND EXISTS(SELECT 1 FROM customer_sessions s
+      WHERE s.token_hash=?1 AND s.idle>?3 AND s.absolute>?3)`;
+    const missing=`EXISTS(SELECT 1 FROM json_each(c.variant) j WHERE NOT ${retainedExtra})`;
+    const bind=(sql:string)=>db.prepare(sql).bind(session,slug,now);
+    const changed=bind(`SELECT DISTINCT 'producto' AS entity,c.product_id AS id,coalesce(c.name_at_add,'Producto') AS name
+      FROM customer_cart_items c WHERE ${scope} AND NOT ${liveProduct}
+      UNION SELECT DISTINCT 'extra',j.value,coalesce(e.name,'Extra') FROM customer_cart_items c
+      JOIN json_each(c.variant) j LEFT JOIN store_extras e ON e.store_slug=c.store_slug AND e.id=j.value
+      WHERE ${scope} AND ${liveProduct} AND NOT ${retainedExtra}`);
+    const merge=bind(`WITH revised AS (
+      SELECT c.product_id,c.units,c.name_at_add,
+        (SELECT json_group_array(id) FROM (SELECT j.value AS id FROM json_each(c.variant) j WHERE ${retainedExtra} ORDER BY j.value)) AS variant
+      FROM customer_cart_items c WHERE ${scope} AND ${liveProduct} AND ${missing}
+    ) INSERT INTO customer_cart_items(session_hash,store_slug,product_id,units,name_at_add,variant)
+      SELECT ?1,?2,product_id,sum(units),min(name_at_add),variant FROM revised GROUP BY product_id,variant
+      ON CONFLICT(session_hash,store_slug,product_id,variant) DO UPDATE SET units=customer_cart_items.units+excluded.units`);
+    const remove=bind(`DELETE FROM customer_cart_items AS c WHERE ${scope}
+      AND (NOT ${liveProduct} OR ${missing})`);
+    const [result]=await db.batch([changed,merge,remove]) as [{results:{entity:'producto'|'extra';id:string;name:string}[]}];
+    return result.results;
   },
   remove(session:string,slug:string,id:string,now:number,variant='[]') {
     return db.prepare(`DELETE FROM customer_cart_items WHERE session_hash=? AND store_slug=? AND product_id=? AND variant=?

@@ -86,6 +86,7 @@ export function storeSettingsForm(base:string,data:Settings,mapEnabled:boolean,f
         </svg><figcaption>Esquema del radio · vista orientativa sin calles</figcaption>
       </figure>
     </div>
+    ${mapEnabled?'<p class="store-map-feedback" data-store-map-feedback role="status" data-inline-only></p>':''}
     <div class="store-coordinates">
       <label>Latitud <input type="text" inputmode="decimal" maxlength="14" name="latitude" value="${latitude??''}" placeholder="41,1498"></label>
       <label>Longitud <input type="text" inputmode="decimal" maxlength="14" name="longitude" value="${longitude??''}" placeholder="1,1055"></label>
@@ -110,6 +111,9 @@ export const settingsCss=`
 .store-operating .store-map-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .store-operating .store-map-tools small{flex:1;min-width:min(100%,14rem)}
 .store-map-stage :is(iframe,svg){display:block;width:100%;height:clamp(220px,32vw,370px);border:1px solid var(--line,#b8c5bb);border-radius:12px}
+.store-map-stage{position:relative}
+.store-map-stage iframe[data-map-loading]{position:absolute;inset:0 auto auto 0;visibility:hidden;pointer-events:none}
+.store-map-feedback{min-block-size:1.4em;margin:-.35rem 0 0;font-size:.86rem;color:var(--muted,#526157)}
 .store-map-schematic svg{background:var(--soft,#edf5ef)}
 .store-map-grid{fill:none;stroke:var(--muted,#526157);opacity:.28;stroke-width:.7}
 .store-map-radius{fill:#4a89e743;stroke:#2776cd;stroke-width:1.25}

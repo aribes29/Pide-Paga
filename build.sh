@@ -3,6 +3,7 @@ set -euo pipefail
 mkdir -p dist/server dist/.openai
 ./node_modules/.bin/tsc --strict --target ES2022 --module ES2022 --lib ES2022,DOM,DOM.Iterable --outDir dist/server src/browser.ts src/showcase-browser.ts src/orders-browser.ts src/customer-browser.ts src/delivery-browser.ts src/notices-browser.ts src/store-settings-browser.ts src/store-map-browser.ts
 ./node_modules/.bin/tsc --noEmit --allowImportingTsExtensions --strict --target ES2022 --module ES2022 --moduleResolution Bundler --lib ES2022,DOM,DOM.Iterable src/product-browser.ts src/workspace-browser.ts
+./node_modules/.bin/esbuild src/customer-browser.ts --bundle --format=esm --platform=browser --target=es2022 --outfile=dist/server/customer-browser.js
 ./node_modules/.bin/esbuild src/product-browser.ts --bundle --format=esm --platform=browser --target=es2022 --outfile=dist/server/product-browser.js
 ./node_modules/.bin/esbuild src/workspace-browser.ts --bundle --format=esm --platform=browser --target=es2022 --outfile=dist/server/workspace-browser.js
 node --input-type=module - <<'NODE'
