@@ -193,6 +193,10 @@ if (main && scope && typeof fetch === 'function' && typeof DOMParser === 'functi
   window.addEventListener('popstate',()=>{
     const raw = new URL(location.href);
     const url = allowed(raw)?cleanWorkspaceHistory(raw,displayed,true):raw;
+    if(!document.dispatchEvent(new Event('pide-paga:workspace-pop',{cancelable:true}))){
+      history.pushState(null,'',displayed);
+      return;
+    }
     if (url.href!==raw.href)history.replaceState(history.state,'',url);
     if (url.pathname===displayed.pathname && url.search===displayed.search) { displayed=url; return; }
     if (busy) { pendingHistory=url; return; }
