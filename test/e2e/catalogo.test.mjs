@@ -1436,7 +1436,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
             if(headerCapture)await desktop.screenshot({path:join(headerCapture,'noctiva-tienda-escritorio.png')});
           }
           const desktopCard=await desktop.locator('.catalog-grid>li').first().boundingBox();
-          assert.ok(desktopCard && desktopCard.width>=700 && desktopCard.height<120,label);
+          assert.ok(desktopCard && desktopCard.width>=700 && desktopCard.height<120,JSON.stringify({label,desktopCard}));
           const desktopRow=await desktop.locator('.merchant-nav').boundingBox();
           const desktopButton=await shortcuts.first().boundingBox();
           assert.ok(desktopRow&&desktopRow.width>520,label);

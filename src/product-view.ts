@@ -205,7 +205,7 @@ export const catalogCss=`[hidden]{display:none!important}.orders-live{margin:1re
   .merchant-workspace .catalog .catalog-grid{display:block}
   .merchant-workspace .catalog .catalog-grid>li{width:100%;max-width:none;display:grid;grid-template-columns:minmax(0,1fr);margin-block:.45rem;border:1px solid var(--line,#d5ddd6);border-radius:12px;background:var(--surface,#fff);overflow:hidden}
   .merchant-workspace .catalog .catalog-with-stock>li{grid-template-columns:minmax(10rem,1fr) minmax(30rem,1.8fr)}
-  .merchant-workspace .catalog .catalog-grid>li>a{display:flex;align-items:center;border:0;border-radius:0;min-width:0;padding:.3rem .6rem;gap:.5rem}
+  .merchant-workspace .catalog .catalog-grid>li>a{display:flex;align-items:center;flex-direction:row;border:0;border-radius:0;min-width:0;padding:.3rem .6rem;gap:.5rem}
   .merchant-workspace .catalog .catalog-grid>li>a>:is(img,.catalog-no-photo){width:66px;height:53px;flex:none;border-radius:6px;object-fit:cover}
   .merchant-workspace .catalog .catalog-grid .catalog-caption{flex:1;min-width:0;padding:.25rem .4rem;grid-template-columns:minmax(0,1fr) max-content;gap:.25rem .5rem}
   .merchant-workspace .catalog .catalog-grid .product-availability{grid-column:1;grid-row:2}
