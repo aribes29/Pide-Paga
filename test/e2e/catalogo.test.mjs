@@ -2243,3 +2243,62 @@ test('cierra solo el mensaje fijo de recogida sin cambiar el punto ni el pedido'
     assert.equal(await banner.count(),0);
   }finally{await browser?.close();raw.close();}
 });
+
+test('Google Maps no desplaza el esquema y permite volver a intentar si falla',async()=>{
+  const {request,raw,env}=setup();env.GOOGLE_MAPS_BROWSER_KEY='test-placeholder-not-a-key';
+  let browser,allowFailure;
+  const waitForFailure=new Promise(resolve=>{allowFailure=resolve});
+  try{
+    const start=await request('/auth/google');
+    const auth=await request('/auth/google/callback?code=fixture&state='+new URL(start.headers.get('Location')).searchParams.get('state'),
+      {headers:{Cookie:start.headers.getSetCookie()[0].split(';')[0]}},1_000_000,
+      async()=>({subject:'fixture-map-loading',email:owner}));
+    const cookie=auth.headers.getSetCookie().find(c=>c.startsWith('__Host-noctiva-merchant=')).split(';')[0];
+    browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined});
+    const page=await browser.newPage({viewport:{width:1366,height:800}});
+    let mapRequests=0;
+    await page.route('**/*',async route=>{
+      const req=route.request(),url=new URL(req.url());
+      if(url.hostname==='maps.googleapis.com'&&url.pathname==='/maps/api/js'){
+        if(++mapRequests===1){await waitForFailure;return route.abort();}
+        return route.fulfill({contentType:'application/javascript',body:`window.google={maps:{
+          Map:class{constructor(el){el.textContent='Mapa ficticio';}setCenter(){}fitBounds(){}addListener(){}},
+          Marker:class{setPosition(){}setVisible(){}},
+          Circle:class{setCenter(){}setRadius(){}setVisible(){}getBounds(){}}
+        }};window.pidePagaMapsReady();`});
+      }
+      if(url.origin!==origin)return route.abort();
+      // Match the private host denying an opaque iframe's separate script request.
+      if(url.pathname==='/mapa-ajustes.js')return route.fulfill({status:403,body:''});
+      const headers={...req.headers(),cookie};
+      const response=await request(url.pathname+url.search,{method:req.method(),headers})
+        ??await worker.fetch(new Request(url,{method:req.method(),headers}),env);
+      return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
+    });
+    await page.goto(origin+'/tiendas/noctiva?vista=ajustes');
+    const stage=page.locator('.store-map-stage');
+    const grid=stage.locator('svg');
+    const frame=stage.locator('iframe');
+    const before=await grid.evaluate(el=>[el.offsetWidth,el.getBoundingClientRect().top+scrollY,el.getBoundingClientRect().height]);
+    await page.getByRole('button',{name:'Cargar Google Maps'}).click();
+    await page.getByText('El esquema seguirá visible mientras se carga el mapa.').waitFor();
+    assert.equal(await page.getByRole('button',{name:'Cargando Google Maps…'}).isDisabled(),true);
+    assert.deepEqual(await grid.evaluate(el=>[el.offsetWidth,el.getBoundingClientRect().top+scrollY,el.getBoundingClientRect().height]),before);
+    assert.equal(await frame.isVisible(),false);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    allowFailure();
+    const retry=page.getByRole('button',{name:'Reintentar Google Maps'});
+    await retry.waitFor();
+    assert.equal(await retry.isEnabled(),true);
+    assert.equal(await frame.count(),0);
+    assert.equal(await grid.isVisible(),true);
+    await page.setViewportSize({width:390,height:844});
+    await retry.click();
+    await page.frameLocator('.store-map-stage iframe').getByText('Mapa ficticio').waitFor();
+    await page.waitForFunction(()=>document.querySelector('[data-map-schematic]').hidden);
+    assert.equal(await frame.isVisible(),true);
+    assert.equal(await grid.isVisible(),false);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.equal(mapRequests,2);
+  }finally{allowFailure();await browser?.close();raw.close();}
+});

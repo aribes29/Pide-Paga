@@ -17,7 +17,17 @@ function setup(){
   const link=form.querySelector<HTMLAnchorElement>('[data-store-map-link]')!;
   const load=form.querySelector<HTMLButtonElement>('[data-load-store-map]');
   let frame:HTMLIFrameElement|undefined;
+  const feedback=form.querySelector<HTMLElement>('[data-store-map-feedback]');
   let ready=false;
+  let timer:number|undefined;
+  const clearWait=()=>{window.clearTimeout(timer);timer=undefined;};
+  function showFallback(){
+    clearWait();
+    frame?.remove();frame=undefined;ready=false;schematic.hidden=false;
+    if(load){load.hidden=false;load.disabled=false;load.textContent='Reintentar Google Maps';}
+    if(feedback)feedback.textContent='No se pudo cargar Google Maps. Puedes reintentar o introducir las coordenadas.';
+  }
+  options.signal.addEventListener('abort',clearWait,{once:true});
   const number=(s:string,limit:number)=>s.trim()&&Number.isFinite(Number(s.replace(',','.')))&&Math.abs(Number(s.replace(',','.')))<=limit?Number(s.replace(',','.')):null;
   function refresh(fit=false){
     const y=number(lat.value,90),x=number(lng.value,180),km=Number(radius.value);
@@ -35,11 +45,14 @@ function setup(){
   address.addEventListener('input',()=>refresh(),options);
   window.addEventListener('message',event=>{
     if(event.origin!=='null'||!frame||event.source!==frame.contentWindow||!event.data||typeof event.data!=='object')return;
-    if(event.data.kind==='pide-paga-map-ready'){ready=true;schematic.hidden=true;load?.remove();refresh(true);}
-    else if(event.data.kind==='pide-paga-map-error'){
-      frame.remove();frame=undefined;ready=false;schematic.hidden=false;
-      if(load){load.disabled=false;load.textContent='Reintentar Google Maps';}
+    if(event.data.kind==='pide-paga-map-ready'){
+      clearWait();
+      ready=true;schematic.hidden=true;frame.removeAttribute('data-map-loading');
+      if(load)load.textContent='Google Maps cargado';
+      if(feedback)feedback.textContent='';
+      refresh(true);
     }
+    else if(event.data.kind==='pide-paga-map-error')showFallback();
     else if(event.data.kind==='pide-paga-map-pin'&&ready){
       const y=event.data.lat,x=event.data.lng;
       if(typeof y==='number'&&typeof x==='number'&&Number.isFinite(y)&&Number.isFinite(x)&&Math.abs(y)<=90&&Math.abs(x)<=180){
@@ -53,9 +66,13 @@ function setup(){
     frame.title='Google Maps · Ubicación de la tienda';
     frame.setAttribute('sandbox','allow-scripts');
     frame.referrerPolicy='origin';
+    frame.setAttribute('data-map-loading','');
     frame.src='/mapa-ajustes';
     schematic.before(frame);
     load.disabled=true;
+    load.textContent='Cargando Google Maps…';
+    if(feedback)feedback.textContent='El esquema seguirá visible mientras se carga el mapa.';
+    timer=window.setTimeout(showFallback,16000);
   },options);
   setupHours(form,options);
   refresh();

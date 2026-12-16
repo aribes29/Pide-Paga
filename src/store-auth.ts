@@ -124,8 +124,13 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
     const key=mapsBrowserKey(env.GOOGLE_MAPS_BROWSER_KEY),expected=configuredOrigin(env.APP_ORIGIN);
     if(!key||url.origin!==expected)return respond(null,404);
     // Keep Google scripts in a sandboxed document, never in the merchant workspace.
-    const mapPolicy="default-src 'none'; sandbox allow-scripts; script-src 'self' https://maps.googleapis.com https://maps.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com; font-src https://fonts.gstatic.com; connect-src https://*.googleapis.com https://*.gstatic.com https://*.google.com; worker-src blob:; frame-ancestors 'self'; form-action 'none'; base-uri 'none'";
-    return respond(`<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mapa de la tienda</title><link rel="stylesheet" href="/mapa-ajustes.css"><main id="store-map" data-google-map="${key}"></main><script type="module" src="/mapa-ajustes.js"></script></html>`,200,
+    // The private Sites proxy can reject a module request from the opaque iframe origin.
+    // Inline only the built-in bootstrap, with its exact CSP hash, keeping the iframe isolated.
+    const mapBootstrap=storeMapScript.replace(/<\/script/gi,'<\\/script').replace(/\r\n?/g,'\n');
+    const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',encoding.encode(mapBootstrap)));
+    const allowBootstrap="'sha256-"+btoa(String.fromCharCode(...digest))+"'";
+    const mapPolicy="default-src 'none'; sandbox allow-scripts; script-src "+allowBootstrap+" https://maps.googleapis.com https://maps.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com; font-src https://fonts.gstatic.com; connect-src https://*.googleapis.com https://*.gstatic.com https://*.google.com; worker-src blob:; frame-ancestors 'self'; form-action 'none'; base-uri 'none'";
+    return respond(`<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mapa de la tienda</title><style>html,body,#store-map{height:100%;margin:0}body{font:16px system-ui}</style><main id="store-map" data-google-map="${key}"></main><script type="module">${mapBootstrap}</script></html>`,200,
       {'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'origin','Content-Security-Policy':mapPolicy});
   }
   if(path==='/avisos.css'&&req.method==='GET')return respond(noticeCss,200,{'Content-Type':'text/css; charset=utf-8'});
