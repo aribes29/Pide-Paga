@@ -5,7 +5,7 @@ export type CustomerStore = {slug:string; name:string};
 export type CustomerProduct = {id:string;name:string;description:string;quantity_milli:number|null;unit:string|null;price_cents:number;sale_units:number;has_photo:number;has_extras:number};
 export type CustomerDetail = CustomerProduct & {ingredients:string|null};
 export type CustomerExtra = {id:string;name:string;label:string;price_cents:number;has_photo:number;photo_revision:number};
-type CartItem = {id:string;name:string|null;price_cents:number;sale_units:number;units:number;variant:string;extras_label:string;available:boolean};
+type CartItem = {id:string;name:string|null;price_cents:number;sale_units:number;units:number;variant:string;extras_label:string;extras_snapshot:string;quantity_milli:number|null;unit:string|null;has_photo:number;available:boolean};
 const available='deleted_at IS NULL AND catalog_visible=1';
 const extraId=/^[a-z0-9_][a-z0-9_-]{0,31}$/;
 function variantKey(extras:readonly string[]) {
@@ -54,8 +54,10 @@ export const customerCatalog=(db:Database)=>({
     return results;
   },
   async cart(session:string,slug:string):Promise<CartItem[]> {
-    const {results}=await db.prepare(`SELECT product_id AS id,name,price_cents,sale_units,units,variant,extras_label,available
-      FROM customer_cart_priced WHERE session_hash=? AND store_slug=? ORDER BY name COLLATE NOCASE,product_id,variant`)
+    const {results}=await db.prepare(`SELECT c.product_id AS id,c.name,c.price_cents,c.sale_units,c.units,c.variant,c.extras_label,c.extras_snapshot,c.available,
+      p.quantity_milli,p.unit,(p.photo_type IS NOT NULL) AS has_photo
+      FROM customer_cart_priced c LEFT JOIN store_products p ON p.store_slug=c.store_slug AND p.id=c.product_id AND p.deleted_at IS NULL AND p.catalog_visible=1
+      WHERE c.session_hash=? AND c.store_slug=? ORDER BY c.name COLLATE NOCASE,c.product_id,c.variant`)
       .bind(session,slug).all<Omit<CartItem,'available'>&{available:number}>();
     return results.map(row=>({...row,available:row.available===1}));
   },

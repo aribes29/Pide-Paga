@@ -50,7 +50,7 @@ test('cliente Google ve todas las tiendas sin permisos de gestión ni productos 
     }
     const detail='/comprar/noctiva/productos/'+a;
     const productPage=await (await request(detail,{headers})).text();
-    assert.match(productPage,/Cantidad por unidad<\/dt><dd>250 g<\/dd>.*Precio por unidad.*Descripción visible/s);
+    assert.match(productPage,/Descripción visible.*Datos del producto"><li>250 g<\/li><li class="noctiva-product-price">3,50/s);
     assert.doesNotMatch(productPage,/Unidades a la venta/i);
     assert.match(productPage,/name="quantity"[^>]+max="5"/);
     assert.match(shop,/Añadir <svg class="client-cart-icon"/);
@@ -120,8 +120,8 @@ test('el carrito aísla sesiones y tiendas, suma enteros sin reservar stock ante
     assert.equal((await add(b,'2')).status,303);
     assert.equal((await add(d,'1','otra')).status,303);
     const cart=await (await request(base,{headers})).text();
-    assert.match(cart,/Fermentado.*3 unidades.*10,50.*Yocur.*2 unidades.*2,40.*Total a pagar:.*12,90/s);
-    assert.match(cart,/<button type="submit">Realizar pedido <svg class="client-cart-icon"/);
+    assert.match(cart,/Fermentado.*10,50.*3 unidades.*Yocur.*2,40.*2 unidades.*Total a pagar:.*12,90/s);
+    assert.match(cart,/<button type="submit">Realizar pedido · [^<]+ <svg class="client-cart-icon"/);
     assert.match(await (await request(base,{headers:other})).text(),/Tu carrito está vacío/);
     assert.match(await (await request('/comprar/otra',{headers})).text(),/Total a pagar:.*4,70/);
     assert.equal(raw.prepare('SELECT sale_units FROM store_products WHERE id=?').get(a).sale_units,5);
@@ -313,7 +313,7 @@ test('el botón rápido y los extras usan precios del servidor y no dividen el s
     const headers={Cookie:cookie(await login(request,'cliente')),Origin:origin};
     const send=(url,entries,extraHeaders={})=>request(url,{method:'POST',headers:{...headers,...extraHeaders},body:new URLSearchParams(entries)});
     const empty=await (await request(path,{headers})).text();
-    assert.match(empty,/<dialog class="client-cart" id="customer-cart" aria-labelledby="cart-title">/);
+    assert.match(empty,/<dialog class="client-cart noctiva-cart" id="customer-cart" aria-labelledby="cart-title">/);
     const quick=await send(post+'/anadir',{quantity:'1',quick:'1'},{Accept:'application/json'});
     assert.equal(quick.status,200);assert.equal((await quick.json()).count,'1 artículo');
     assert.equal((await send(post+'/anadir',{quantity:'1',extra:'inventado'})).status,422);
@@ -347,7 +347,7 @@ test('domicilio es explícito, preserva el recibo y solo se guarda en tiendas ac
     assert.equal((await post(base+'/realizar-pedido',payload)).status,409);
     raw.exec("INSERT INTO store_operating_settings (store_slug,address,latitude,longitude,home_delivery) VALUES ('noctiva','Reus',41.15,1.10,1)");
     const menu=await(await request(base+'?ver=pedido',{headers:customer})).text();
-    assert.match(menu,/value="domicilio">A domicilio/);
+    assert.match(menu,/type="radio" name="punto" value="domicilio"[^>]+>\s*<span><strong>A domicilio/);
     assert.match(menu,/Entrega sujeta a confirmación/);
     const withoutMode=await post(base+'/realizar-pedido',{...payload,punto:''});
     assert.equal(withoutMode.status,409);
@@ -523,7 +523,7 @@ test('NOCTIVA presenta peso, precio y disponibilidad reales en la carta de clien
     raw.prepare('UPDATE store_products SET catalog_visible=1 WHERE id=?').run(c);
     const customer=await login(request,'cliente'),headers={Cookie:cookie(customer)};
     const page=await (await request('/comprar/noctiva',{headers})).text();
-    assert.match(page,/data-culture="premium">Premium.*Yocool MIXTO.*4,50.*400 g.*100 g de cada uno.*Quedan 5/s);
+    assert.match(page,/data-culture="premium">4 cultivos.*Yocool MIXTO.*4,50.*400 g.*100 g de cada uno.*Quedan 5/s);
     assert.match(page,/data-culture="shirota">Shirota.*4,89.*400 g.*Quedan 3/s);
     assert.match(page,/class="noctiva-unavailable".*data-culture="helveticus".*4,90.*300 g.*Agotado/s);
     assert.match(page,/Elaborado en Reus.*Conservar en frío.*Contiene leche.*Pequeños lotes/s);
