@@ -297,9 +297,10 @@ body.commerce-ui.noctiva-ui:not(.light){--bg:#1b1226;--surface:#2a1b3d;--ink:#ff
 .commerce-ui.noctiva-ui .commerce-masthead .client-tag{font-weight:600;letter-spacing:.045em;font-size:clamp(.65rem,1.08vw,.8125rem)}
 @media(min-width:992px){
   .commerce-ui.noctiva-ui .commerce-masthead .client-hero-art{inset-inline:auto 0;width:min(68%,810px)}
-  .commerce-ui.noctiva-ui.merchant-ui .commerce-masthead .client-hero-art{width:min(48%,500px)}
+  .commerce-ui.noctiva-ui.merchant-ui .commerce-masthead .client-hero-art{width:min(48%,475px)}
   .commerce-ui.customer-noctiva .commerce-masthead .compact-hero .client-hero-art{width:min(68%,690px)}
   .commerce-ui.noctiva-ui .commerce-masthead .client-hero-art .night{object-position:72% 52%}
+  .commerce-ui.noctiva-ui.merchant-ui .commerce-masthead .client-hero-art .night{object-position:72% 52.5%}
   .commerce-ui.noctiva-ui .commerce-masthead .client-hero-art .day{object-position:72% 38.4%}
   .commerce-ui.noctiva-ui.merchant-ui .commerce-masthead .client-hero{min-height:66px;padding-block:7px}
   .commerce-ui.noctiva-ui.merchant-ui .commerce-masthead .client-shop-name{font-size:clamp(1.7rem,2.7vw,2.55rem)}

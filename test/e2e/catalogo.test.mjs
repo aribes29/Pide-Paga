@@ -1637,12 +1637,16 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
           const [first,second]=row.querySelectorAll('label');
           const spacing=second.getBoundingClientRect().left-first.getBoundingClientRect().right;
           row.scrollLeft=row.scrollWidth;
-          const moved=row.scrollLeft;
+          const moved=row.scrollLeft, excess=row.scrollWidth-row.clientWidth;
+          const allReachable=row.lastElementChild.getBoundingClientRect().right<=row.getBoundingClientRect().right+1;
           row.scrollLeft=0;
-          return {spacing,moved};
+          return {spacing,moved,excess,allReachable};
         });
         assert.ok(metrics.spacing>=0&&metrics.spacing<=4);
-        if(width<=390)assert.ok(metrics.moved>0,'en móvil permite deslizar la tira');
+        if(width<=390){
+          assert.ok(metrics.allReachable,'todos los extras son alcanzables en móvil');
+          if(metrics.excess>1)assert.ok(metrics.moved>0,'la tira se desplaza si no cabe');
+        }
         assert.equal(await preview.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       }
       await preview.setViewportSize({width:390,height:844});
