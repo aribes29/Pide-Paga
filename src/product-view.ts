@@ -1,3 +1,4 @@
+import { noctivaVariety } from './noctiva-variety.js';
 import type { MerchantSection } from './merchant-nav.js';
 import { trashConfirmDialog, trashConfirmPage, trashConfirmTrigger } from './trash-confirm.js';
 import { backLink } from './back-link.js';
@@ -103,6 +104,14 @@ export function productsPage(name:string, base:string, feedback?:FormError, item
 const pagination=(base:string,page:number,hasNext:boolean,anchor='')=>page>1||hasNext?
   `<nav class="catalog-pages" aria-label="Páginas de productos">${page>1?`<a href="${base}?pagina=${page-1}${anchor}">Anterior</a>`:''}${hasNext?`<a href="${base}?pagina=${page+1}${anchor}">Siguiente</a>`:''}</nav>`:'';
 
+const cardStockField=(id:string,type:'stock'|'sale',value:number)=>{
+  const stock=type==='stock', field=`card-${type}-${id}`,label=stock?'En inventario':'A la venta';
+  const step=(up:boolean)=>`<button type="button" data-card-step="${up?1:-1}" aria-controls="${field}" aria-label="${up?'Aumentar':'Reducir'} unidades ${label.toLowerCase()}"><span aria-hidden="true">${up?'▲':'▼'}</span></button>`;
+  return `<div class="card-stock-field" data-card-field="${type}"><label for="${field}">${label}</label>
+    <div class="card-stock-stepper"><input type="number" id="${field}" name="${stock?'stockUnits':'saleUnits'}" min="0" max="${maxStockUnits}" step="1" inputmode="numeric" required value="${value}">
+      <div class="card-stock-arrows" data-card-arrows hidden>${step(true)}${step(false)}</div></div></div>`;
+};
+
 export function catalogSection(base:string, items:readonly ProductSummary[], page:number, hasNext:boolean, canManage:boolean, notice?:string, inventoryNotice?:string, inline?:{id:string;text:string;error:boolean}):string {
   const inlineStock=base==='/tiendas/noctiva';
   const links=items.map(item=>{
@@ -113,16 +122,21 @@ export function catalogSection(base:string, items:readonly ProductSummary[], pag
     const price=(item.price_cents/100).toFixed(2).replace('.',',');
     const counts=inlineStock?(canManage?`<form class="card-stock compact-form" action="${url}/ajustar-existencias?pagina=${page}" method="post" aria-label="Existencias de ${escape(item.name)}" id="existencias-${item.id}">
       <input type="hidden" name="previousStock" value="${item.stock_units}"><input type="hidden" name="previousSale" value="${item.sale_units}"><input type="hidden" name="previousPrice" value="${price}"><input type="hidden" name="catalogVisible" value="${item.catalog_visible}">
-      <label data-card-field="stock">En inventario<input type="number" inputmode="numeric" name="stockUnits" min="0" max="${maxStockUnits}" step="1" required value="${item.stock_units}"></label>
-      <label data-card-field="sale">A la venta<input type="number" inputmode="numeric" name="saleUnits" min="0" max="${maxStockUnits}" step="1" required value="${item.sale_units}"></label>
-      <label data-card-field="price"><span>Precio<span class="sr-only"> (€)</span></span><span class="card-price-control"><input inputmode="decimal" aria-label="Precio (€)" name="price" maxlength="9" required value="${price}"><span class="card-price-symbol" aria-hidden="true">€</span></span></label>
-      <button type="submit">Guardar</button>
+      ${cardStockField(item.id,'stock',item.stock_units)}
+      ${cardStockField(item.id,'sale',item.sale_units)}
+      <label data-card-field="price"><span>Precio (€)</span><span class="card-price-control"><input inputmode="decimal" name="price" maxlength="9" required value="${price}"></span></label>
+      <button type="submit" class="card-stock-save">Guardar</button>
       <p id="level-error-${item.id}" data-level-error class="card-stock-note notice error" role="alert" hidden></p>
       ${feedback?`<p class="card-stock-note${feedback.error?' notice error':''}" role="${feedback.error?'alert':'status'}">${escape(feedback.text)}</p>`:''}
       </form>`:`<div class="card-stock"><span>En inventario <b>${item.stock_units}</b></span><span>A la venta <b>${item.sale_units}</b></span><span>Precio <b>${eur.format(item.price_cents/100)}</b></span></div>`):'';
     const status=!item.catalog_visible?'No visible':item.sale_units===0?'Agotado':item.sale_units<=3?(inlineStock?(item.sale_units===1?'Queda 1':`Quedan ${item.sale_units}`):'Quedan pocas unidades'):'Visible';
     const tone=!item.catalog_visible?'hidden':item.sale_units===0?'out':item.sale_units<=3?'low':'visible';
-    return `<li><a href="${url}" aria-label="${escape(item.name)}"${inlineStock?'':` aria-describedby="price-${encodeURIComponent(item.id)}"`}>${picture}<span class="catalog-caption"><strong>${escape(item.name)}</strong><small class="product-availability" data-availability="${tone}">${status}</small>${inlineStock?'':`<span class="catalog-price" id="price-${encodeURIComponent(item.id)}">${eur.format(item.price_cents/100)}</span>`}</span></a>${counts}</li>`;
+    const variety=inlineStock?noctivaVariety(item.name):null;
+    const weight=item.quantity_milli!==null&&item.unit?`${qty.format(item.quantity_milli/1000)} ${escape(item.unit)} · `:'';
+    const availability=`<small class="product-availability" data-availability="${tone}">${status}</small>`;
+    return `<li><a href="${url}" aria-label="${escape(item.name)}"${inlineStock?` aria-describedby="catalog-edit-${item.id}"`:` aria-describedby="price-${encodeURIComponent(item.id)}"`}>${picture}<span class="catalog-caption">${inlineStock?
+      `<span class="card-product-badges">${variety?`<span class="noctiva-culture" data-culture="${variety.tone}">${variety.label}</span>`:''}${availability}</span><strong>${escape(item.name)}</strong><small class="card-edit-copy" id="catalog-edit-${item.id}">${weight}Toca para editar</small>`:
+      `<strong>${escape(item.name)}</strong>${availability}<span class="catalog-price" id="price-${item.id}">${eur.format(item.price_cents/100)}</span>`}</span></a>${counts}</li>`;
   }).join('');
   const inventory=items.map(item=>`<li><a href="${productUrl(base,item.id)}">${escape(item.name)}</a><strong>${stockText(item.stock_units)}</strong></li>`).join('');
   return `<section class="catalog" id="catalog-heading" aria-labelledby="catalog-label"><h2 id="catalog-label"${base==='/tiendas/noctiva'?' class="sr-only"':''}>Productos</h2>
@@ -215,7 +229,7 @@ export const catalogCss=`[hidden]{display:none!important}.orders-live{margin:1re
   .merchant-workspace .catalog .catalog-with-stock .card-stock{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:.35rem .7rem;align-items:center;border-radius:0;margin:0;padding:.4rem .55rem}
   .merchant-workspace .catalog .catalog-with-stock .card-stock :is(label,span){display:grid;grid-template-columns:1fr;gap:.15rem}
   .merchant-workspace .catalog .catalog-with-stock .card-stock input{min-height:32px}
-  .merchant-workspace .catalog .catalog-with-stock .card-stock button{grid-column:4;grid-row:1;min-height:40px;padding:.25rem .6rem}
+  .merchant-workspace .catalog .catalog-with-stock .card-stock button[type=submit]{grid-column:4;grid-row:1;min-height:40px;padding:.25rem .6rem}
 }
 .merchant-workspace:not(.merchant-ui) main:has(>.product-editor){width:min(100%,72rem)}
 .merchant-workspace .product-editor{max-inline-size:65rem;margin-block:.6rem 1rem;padding:clamp(.65rem,2vw,.85rem);border:1px solid var(--line,#d5ddd6);border-radius:16px;background:var(--surface,#fff);container-type:inline-size}
@@ -277,7 +291,7 @@ export const catalogCss=`[hidden]{display:none!important}.orders-live{margin:1re
 @media(min-width:900px){
   .commerce-ui .catalog-grid .card-stock label,.commerce-ui .catalog-grid .card-stock>span{grid-template-columns:minmax(0,1.6fr) minmax(3.2rem,32%) minmax(0,1fr)}
 }
-.commerce-ui .catalog-grid .card-stock button{grid-column:1/-1;min-height:44px;padding:.25rem .4rem}
+.commerce-ui .catalog-grid .card-stock button[type=submit]{grid-column:1/-1;min-height:44px;padding:.25rem .4rem}
 .commerce-ui .catalog-grid .card-stock:target{outline:2px solid var(--accent);outline-offset:-2px}
 .commerce-ui .card-stock-note{grid-column:1/-1;margin:0;padding:4px;overflow-wrap:anywhere}
 .merchant-workspace [data-noctiva-editor]{background:#fff6e9;color:#2b1d3a;border:0;border-radius:20px;box-shadow:0 6px 24px #100a2050;padding:clamp(12px,3vw,24px)}

@@ -28,6 +28,7 @@ function mountProductControls() {
   };
   function bindOverview(){
     for(const card of document.querySelectorAll<HTMLFormElement>('form.card-stock')){
+      let savedTimer=0;
       const update=()=>{
         const same=[['stockUnits','previousStock'],['saleUnits','previousSale'],['price','previousPrice']]
           .every(([current,before])=>{
@@ -59,13 +60,42 @@ function mountProductControls() {
           if(problem){field.setAttribute('aria-invalid','true');if(error?.id)field.setAttribute('aria-describedby',error.id);}
           else {field.removeAttribute('aria-invalid');field.removeAttribute('aria-describedby');}
         }
+        for(const [field,limit] of [[stock,Number(stock.max)],[sale,stockIssue?Number(sale.max):stock.valueAsNumber]] as const){
+          const arrows=field.closest<HTMLElement>('.card-stock-stepper')?.querySelector<HTMLElement>('[data-card-arrows]');
+          if(!arrows)continue;
+          arrows.hidden=false;
+          const amount=field.valueAsNumber;
+          for(const arrow of arrows.querySelectorAll<HTMLButtonElement>('[data-card-step]')){
+            const unavailable=arrow.dataset.cardStep==='1'?(Number.isFinite(amount)?amount>=limit:limit<1):!Number.isFinite(amount)||amount<=0;
+            arrow.setAttribute('aria-disabled',String(unavailable));
+          }
+        }
         const save=card.querySelector<HTMLButtonElement>('button[type=submit]');
-        if(save)save.disabled=!!issue||same;
+        if(save){
+          save.disabled=!!issue||same;
+          const confirmation=card.querySelector<HTMLElement>('.card-stock-note[role=status]');
+          if(!same&&save.hasAttribute('data-card-saved')){
+            clearTimeout(savedTimer);delete save.dataset.cardSaved;save.textContent='Guardar';
+          }else if(same&&confirmation?.textContent?.trim()==='Cambios guardados.'&&!confirmation.hasAttribute('data-feedback-shown')){
+            confirmation.dataset.feedbackShown='';
+            save.dataset.cardSaved='';save.textContent='Guardado ✓';
+            clearTimeout(savedTimer);
+            savedTimer=window.setTimeout(()=>{if(save.isConnected){delete save.dataset.cardSaved;save.textContent='Guardar';}},2000);
+          }
+        }
       };
       card.addEventListener('input',update,options);
+      card.addEventListener('click',event=>{
+        const target=event.target instanceof Element?event.target.closest<HTMLButtonElement>('button[data-card-step]'):null;
+        if(!target||target.getAttribute('aria-disabled')==='true'||card.getAttribute('aria-busy')==='true')return;
+        const field=target.closest('.card-stock-stepper')?.querySelector<HTMLInputElement>('input');
+        if(!field)return;
+        if(target.dataset.cardStep==='1')field.stepUp();else field.stepDown();
+        field.dispatchEvent(new Event('input',{bubbles:true}));
+      },options);
       const observer=new MutationObserver(records=>{if(records.some(r=>r.target===card))update();});
       observer.observe(card,{childList:true});
-      options.signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
+      options.signal.addEventListener('abort',()=>{observer.disconnect();clearTimeout(savedTimer);},{once:true});
       update();
     }
   }

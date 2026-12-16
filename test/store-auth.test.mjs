@@ -176,7 +176,7 @@ test('guardar con solo los tres campos obligatorios muestra el producto sin foto
   const saved=raw.prepare('SELECT id,ingredients,quantity_milli,unit,photo,photo_type FROM store_products').get();
   for(const key of ['ingredients','quantity_milli','unit','photo','photo_type']) assert.equal(saved[key],null);
   const catalog=await request(r.headers.get('Location'),{headers:signed});
-  assert.match(await catalog.text(),/Sin foto<\/span><span class="catalog-caption"><strong>Solo lo esencial<\/strong>.*24,95/s);
+  assert.match(await catalog.text(),/Sin foto<\/span><span class="catalog-caption">.*?<strong>Solo lo esencial<\/strong>.*24,95/s);
   const path='/tiendas/noctiva/productos/'+saved.id;
   const details=await request(path,{headers:signed});
   assert.doesNotMatch(await details.text(),/<dt>Ingredientes|<dt>Cantidad/);

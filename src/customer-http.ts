@@ -1,3 +1,4 @@
+import { noctivaVariety } from './noctiva-variety.js';
 import { customerExtraPhotoPath, extraPhoto, extraPhotoResponse, extraPlaceholder } from './store-extras.js';
 import { noticeAssets } from './platform-notices.js';
 import { faviconLink } from './brand.js';
@@ -71,20 +72,6 @@ const categoryUrl=(base:string,category:string|null,page=1)=>{
 };
 const cartIcon='<svg class="client-cart-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 3h3l3 13h11l3-10H6M9 10h11M13 6l1 10M17 6l-1 10"/><circle cx="9.5" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/></svg>';
 const stepIcon=(up:boolean)=>`<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="${up?'M2.5 10.5 8 5l5.5 5.5z':'M2.5 5.5 8 11l5.5-5.5z'}"/></svg>`;
-const noctivaVarieties={
-  mixto:{tone:'premium',label:'4 cultivos',summary:'Mezcla de los cuatro cultivos: Original, Shirota, Gasseri y Helveticus, 100 g de cada uno.'},
-  reuteri:{tone:'reuteri',label:'Reuteri',summary:'Fermento lácteo artesano con dos cepas de L. reuteri.'},
-  gasseri:{tone:'gasseri',label:'Gasseri',summary:'Fermento lácteo artesano con cultivo Gasseri.'},
-  shirota:{tone:'shirota',label:'Shirota',summary:'Fermento lácteo artesano con cultivo Shirota.'},
-  helveticus:{tone:'helveticus',label:'Helveticus',summary:'Fermento lácteo artesano con cultivos Helveticus y B. longum.'},
-} as const;
-function noctivaVariety(name:string) {
-  const match=/^yocool\s+(mixto|premium|original(?: reuteri)?|gastrus|gasseri|shirota|helveticus)$/i.exec(name.trim());
-  if(!match)return null;
-  const variant=match[1].toLowerCase().replace(/^premium$/,'mixto');
-  const key=/^(original|gastrus)$/.test(variant)||variant==='original reuteri'?'reuteri':variant as keyof typeof noctivaVarieties;
-  return noctivaVarieties[key];
-}
 const culturePill=(v:NonNullable<ReturnType<typeof noctivaVariety>>)=>`<span class="noctiva-culture" data-culture="${v.tone}">${v.label}</span>`;
 const packSize=(item:CustomerProduct)=>item.quantity_milli!==null&&item.unit?amount.format(item.quantity_milli/1000)+' '+item.unit:'';
 function catalog(base:string,products:CustomerProduct[],page:number,next:boolean,categories:readonly string[],category:string|null,point:DeliveryPoint|null) {
