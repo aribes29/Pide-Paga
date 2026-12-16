@@ -1850,7 +1850,84 @@ test('ficha Yocool PREMIUM muestra stock real, calcula extras y confirma sin sal
     raw.prepare('UPDATE store_products SET sale_units=0 WHERE id=?').run(id);
     await page.getByRole('button',{name:/Añadir al pedido.*6,80/}).click();
     await media.getByText('Agotado',{exact:true}).waitFor();
-    assert.equal(await qty.isDisabled(),true);
+    assert.equal(await page.locator('#cart-quantity').isDisabled(),true);
+    assert.equal(await page.locator('[data-detail-form]').isVisible(),false);
     assert.equal(raw.prepare('SELECT units FROM customer_cart_items WHERE product_id=?').get(id).units,1);
+  }finally{await browser?.close();raw.close();}
+});
+
+test('actualiza existencias y retiradas en carta y ficha abiertas sin recargar ni cambiar precios',async()=>{
+  const {request,raw,env}=setup();
+  let browser;
+  try{
+    const first=crypto.randomUUID(),second=crypto.randomUUID();
+    const add=raw.prepare("INSERT INTO store_products(id,store_slug,name,description,price_cents,created_at,stock_units,sale_units,catalog_visible) VALUES (?,'noctiva',?,'Ficha',450,1,3,3,1)");
+    add.run(first,'Yocool Helveticus');add.run(second,'Yocool Gasseri');
+    raw.exec(`INSERT INTO store_extras(store_slug,id,name,label,price_cents,active,sold_out) VALUES
+      ('noctiva','_chia','Semillas de chía','Chía',10,1,0),
+      ('noctiva','_lino','Semillas de lino','Lino',20,1,0)`);
+    const start=await request('/auth/google?modo=cliente');
+    const session=await request('/auth/google/callback?code=fixture&state='+new URL(start.headers.get('Location')).searchParams.get('state'),
+      {headers:{Cookie:start.headers.getSetCookie()[0].split(';')[0]}},1_000_000,
+      async()=>({subject:'fixture-passive-catalogue',email:'catalogo@example.com'}));
+    const cookie=session.headers.getSetCookie().at(-1).split(';')[0];
+    browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE || undefined});
+    async function open(path){
+      const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
+      await page.clock.install();
+      await page.route('**/*',async route=>{
+        const req=route.request(),url=new URL(req.url());
+        if(url.origin!==origin)return route.abort();
+        const headers={...req.headers(),cookie};
+        const response=await request(url.pathname+url.search,{method:req.method(),headers,body:req.postDataBuffer()??undefined})
+          ??await worker.fetch(new Request(url,{method:req.method(),headers}),env);
+        return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
+      });
+      await page.goto(origin+path);
+      await page.locator('#client-main').evaluate(el=>el.dataset.keepNode='yes');
+      return page;
+    }
+    const root='/comprar/noctiva',slow='/disponibilidad';
+    const list=await open(root), detail=await open(root+'/productos/'+first);
+    async function refresh(page){
+      const done=page.waitForResponse(r=>new URL(r.url()).pathname===root+slow);
+      await page.clock.fastForward(12020);
+      assert.equal((await done).status(),200);
+      assert.equal(await page.locator('#client-main').getAttribute('data-keep-node'),'yes');
+    }
+    const tile=detail.locator('.client-extra-tile').filter({hasText:'Chía'});
+    await tile.locator('.client-extra-tile-content').click();
+    assert.equal(await tile.getByRole('checkbox').isChecked(),true);
+    assert.match(await detail.locator('[data-summary-total]').innerText(),/4,60/);
+    raw.exec(`UPDATE store_extras SET sold_out=1 WHERE id='_chia'; UPDATE store_products SET price_cents=950 WHERE id='${first}';`);
+    await refresh(detail);await refresh(list);
+    const soldToast=detail.locator('.platform-toast').filter({hasText:'El extra «Chía» se ha agotado.'});
+    await soldToast.waitFor();
+    assert.equal(await soldToast.getAttribute('data-platform-toast-tone'),'success');
+    assert.equal(await tile.getByRole('checkbox').isDisabled(),true);
+    assert.equal(await tile.getByRole('checkbox').isChecked(),false);
+    assert.ok(Number(await tile.evaluate(el=>getComputedStyle(el).opacity))<1);
+    assert.match(await detail.locator('[data-summary-total]').innerText(),/4,50/);
+    assert.match(await list.locator('#price-'+first).innerText(),/4,50/);
+    assert.equal(await list.locator('.platform-toast').count(),0);
+    raw.exec(`DELETE FROM store_extras WHERE id='_lino'; UPDATE store_products SET sale_units=0 WHERE id='${first}';`);
+    await refresh(detail);await refresh(list);
+    await detail.locator('.platform-toast').filter({hasText:'Yocool Helveticus se ha agotado.'}).waitFor();
+    assert.match(await detail.locator('.platform-toast').innerText(),/El extra «Lino» ya no está disponible/);
+    assert.equal(await detail.locator('input[value=_lino]').count(),0);
+    assert.equal(await detail.locator('[data-detail-form]').isVisible(),false);
+    assert.equal(await list.locator('[data-live-product="'+first+'"] [data-live-buy]').isVisible(),false);
+    await list.locator('[data-live-product="'+first+'"] [data-live-sold]').waitFor();
+    assert.equal(await list.locator('.platform-toast').getAttribute('data-platform-toast-tone'),'success');
+    await refresh(list);
+    assert.equal(await list.locator('.platform-toast').count(),0,'no repite el aviso si nada cambió');
+    raw.exec(`UPDATE store_products SET deleted_at=100 WHERE id IN ('${first}','${second}')`);
+    await refresh(detail);await refresh(list);
+    await list.locator('[data-live-empty]').waitFor();
+    assert.equal(await list.locator('.catalog-grid').count(),0);
+    await detail.locator('[data-live-sold]').getByText('Este producto ya no está en la carta.',{exact:true}).waitFor();
+    assert.equal(await detail.locator('[data-product-stock]').textContent(),'Retirado');
+    assert.equal(await detail.getByRole('link',{name:'Volver a productos'}).isVisible(),true);
+    assert.equal(raw.prepare('SELECT count(*) n FROM customer_orders').get().n,0);
   }finally{await browser?.close();raw.close();}
 });

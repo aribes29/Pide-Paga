@@ -36,6 +36,21 @@ export const customerCatalog=(db:Database)=>({
       .bind(slug,category,category,(page-1)*24).all<CustomerProduct>();
     return {products:results.slice(0,24),next:results.length>24};
   },
+  async availability(slug:string,ids:readonly string[],detail:string|null) {
+    // IDs are bounded at the HTTP edge. Only live customer catalogue rows are returned.
+    const {results:products}=await db.prepare(`SELECT id,sale_units FROM store_products
+      WHERE store_slug=? AND ${available} AND id IN (SELECT value FROM json_each(?))`)
+      .bind(slug,JSON.stringify(ids)).all<{id:string;sale_units:number}>();
+    if(!detail||!products.some(p=>p.id===detail))return {products,extras:[]};
+    const {results:extras}=await db.prepare(`SELECT e.id,0 AS sold_out FROM store_product_extras e
+      JOIN store_products p ON p.id=e.product_id
+      WHERE p.store_slug=?1 AND p.id=?2 AND p.deleted_at IS NULL AND p.catalog_visible=1
+      UNION ALL SELECT x.id,x.sold_out FROM store_extras x
+      WHERE x.store_slug=?1 AND x.active=1 AND EXISTS(SELECT 1 FROM store_products p
+        WHERE p.store_slug=?1 AND p.id=?2 AND p.deleted_at IS NULL AND p.catalog_visible=1)`)
+      .bind(slug,detail).all<{id:string;sold_out:number}>();
+    return {products,extras};
+  },
   detail(slug:string,id:string) {
     return db.prepare(`SELECT id,name,description,ingredients,quantity_milli,unit,price_cents,sale_units,(photo_type IS NOT NULL) AS has_photo,
       EXISTS(SELECT 1 FROM store_available_product_extras e WHERE e.store_slug=store_products.store_slug AND e.product_id=store_products.id) AS has_extras

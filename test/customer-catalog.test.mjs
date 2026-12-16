@@ -327,7 +327,8 @@ test('el botón rápido y los extras usan precios del servidor y no dividen el s
     assert.deepEqual(lines.map(x=>[x.unit_cents,x.units,x.extras_label]),[[320,1,''],[350,2,'Canela']]);
     assert.equal(raw.prepare('SELECT sale_units FROM store_products WHERE id=?').get(natural).sale_units,0);
     const sold=await (await request(path,{headers})).text();
-    assert.match(sold,/Natural.*Agotado/s);assert.doesNotMatch(sold,/aria-label="Añadir Natural"/);
+    assert.match(sold,/Natural.*Agotado/s);
+    assert.match(sold,/data-quick-add data-live-buy hidden>[\s\S]*?<button type="submit" disabled aria-label="Añadir Natural"/);
   }finally{raw.close();}
 });
 
@@ -532,5 +533,44 @@ test('NOCTIVA presenta peso, precio y disponibilidad reales en la carta de clien
     assert.match(detail,/Añadir al pedido.*data-subtotal.*4,50/s);
     assert.doesNotMatch(detail,/class="client-subtotal"/);
     assert.match(detail,/Mezcla de los cuatro cultivos: Original, Shirota, Gasseri y Helveticus, 100 g de cada uno/);
+  }finally{raw.close();}
+});
+
+test('consulta de disponibilidad solo devuelve stock publicado de esa tienda y no prolonga la sesión',async()=>{
+  const {request,raw}=setup();
+  try{
+    raw.exec(`INSERT INTO stores(slug,name) VALUES ('otra','Otra tienda');
+      INSERT INTO store_products(id,store_slug,name,description,price_cents,created_at,stock_units,sale_units,catalog_visible) VALUES
+        ('${a}','noctiva','Disponible','Ficha',450,1,3,3,1),
+        ('${b}','noctiva','Agotado','Ficha',450,2,0,0,1),
+        ('${c}','noctiva','No publicado','Ficha',450,3,0,0,0),
+        ('${d}','otra','Otra tienda','Ficha',450,4,3,3,1);
+      INSERT INTO store_extras(store_slug,id,name,label,price_cents,active,sold_out) VALUES
+        ('noctiva','_chia','Semillas de chía','Chía',10,1,1),
+        ('noctiva','_lino','Lino','Lino',30,1,0),
+        ('noctiva','_no','Oculto','Oculto',100,0,0),
+        ('otra','_otro','Otra tienda','Otro',100,1,1);
+      INSERT INTO store_product_extras(product_id,id,name,price_cents) VALUES ('${a}','canela','Canela',20)`);
+    const url='/comprar/noctiva/disponibilidad';
+    assert.equal((await request(url+'?id='+a)).status,401);
+    const headers={Cookie:cookie(await login(request,'watcher-stock'))};
+    const idle=raw.prepare('SELECT idle FROM customer_sessions').get().idle;
+    const get=path=>request(path,{headers},1_005_000);
+    const response=await get(url+'?id='+a+'&id='+b+'&id='+c+'&id='+d);
+    assert.equal(response.status,200);
+    assert.match(response.headers.get('Cache-Control'),/no-store/);
+    const availability=await response.json();
+    assert.deepEqual(availability.products.sort((x,y)=>x.id.localeCompare(y.id)),[{id:a,sale_units:3},{id:b,sale_units:0}]);
+    assert.deepEqual(availability.extras,[]);
+    const check=id=>get(url+'?id='+id+'&detalle='+id).then(r=>r.json());
+    const detail=await check(a);
+    assert.deepEqual(detail.extras.sort((x,y)=>x.id.localeCompare(y.id)),[{id:'_chia',sold_out:1},{id:'_lino',sold_out:0},{id:'canela',sold_out:0}]);
+    assert.deepEqual(await check(d),{products:[],extras:[]});
+    raw.exec(`DELETE FROM store_extras WHERE id='_chia'; UPDATE store_products SET deleted_at=100 WHERE id='${a}';`);
+    assert.deepEqual(await check(a),{products:[],extras:[]});
+    assert.equal((await get(url+'?id='+a+'&id='+a)).status,400);
+    assert.equal((await get(url+'?id='+a+'&detalle='+b)).status,400);
+    assert.equal((await get(url+'?'+new URLSearchParams(Array.from({length:25},(_,i)=>['id',crypto.randomUUID()])))).status,400);
+    assert.equal(raw.prepare('SELECT idle FROM customer_sessions').get().idle,idle);
   }finally{raw.close();}
 });

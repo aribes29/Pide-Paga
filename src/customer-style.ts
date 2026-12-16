@@ -506,3 +506,10 @@ export const customerCartCss=`
   .client-cart.noctiva-cart .cart-line-actions .remove-line{font-size:.72rem}
 }
 `.trim();
+
+/* Availability changes do not replace the card or the purchase form. */
+export const customerAvailabilityCss=`
+.commerce-ui .catalog-grid .noctiva-unavailable .client-description{opacity:.72}
+.commerce-ui :is(.client-extra-tile,.client-extra):has(input:disabled){opacity:.63;cursor:not-allowed}
+.commerce-ui :is(.client-extra-tile,.client-extra):has(input:disabled) [data-extra-sold-out]{font-weight:700}
+`;

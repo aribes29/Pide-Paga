@@ -6,7 +6,7 @@ import { d1Orders, validOrderId, orderIdPattern, type Order } from './adapters/d
 import { d1DeliveryPoints, type DeliveryPoint } from './adapters/d1-delivery-points.js';
 import { labelPoint } from './delivery-paths.js';
 import { money, orderRef } from './order-view.js';
-import { customerCss, customerCartCss } from './customer-style.js';
+import { customerCss, customerCartCss, customerAvailabilityCss } from './customer-style.js';
 import { brasaSlug } from './brasa.js';
 import { commerceCover, commerceHeader } from './commerce-frame.js';
 import { dayImage, nightImage, showcaseScript } from './showcase-assets.js';
@@ -36,6 +36,8 @@ const identifier=orderIdPattern;
 const itemPath=new RegExp('^/comprar/([a-z0-9]+(?:-[a-z0-9]+)*)/productos/('+identifier+')(?:/(foto|anadir|quitar|ajustar|deshacer))?$');
 const checkoutPath=/^\/comprar\/([a-z0-9]+(?:-[a-z0-9]+)*)\/realizar-pedido$/;
 const shopPath=/^\/comprar\/([a-z0-9]+(?:-[a-z0-9]+)*)$/;
+export const customerAvailabilityPath=/^\/comprar\/([a-z0-9]+(?:-[a-z0-9]+)*)\/disponibilidad$/;
+
 const logout='<form class="compact-form" action="/cliente/salir" method="post"><button type="submit">Cerrar sesión</button></form>';
 const dockLogout='<form class="compact-form" action="/cliente/salir" method="post"><button type="submit" class="client-dock-logout" aria-label="Cerrar sesión" title="Cerrar sesión"><span>Cerrar sesión</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 4H5v16h5m5-12 4 4-4 4m-7-4h11"/></svg></button></form>';
 type ScreenOptions={store?:CustomerStore; hero?:boolean; dock?:string};
@@ -45,7 +47,7 @@ const cover=(store:CustomerStore,main:boolean)=>store.slug==='noctiva'
     :commerceCover(store.name,'TIENDA · PIDE-PAGA',main);
 // Keep each HTML version paired with its own stylesheet after deployments.
 const customerStyleRevision=(()=>{
-  const stylesheet=customerCss+customerCartCss;
+  const stylesheet=customerCss+customerCartCss+customerAvailabilityCss;
   let hash=2166136261;
   for(let i=0;i<stylesheet.length;i++)hash=Math.imul(hash^stylesheet.charCodeAt(i),16777619);
   return (hash>>>0).toString(16);
@@ -87,20 +89,20 @@ const culturePill=(v:NonNullable<ReturnType<typeof noctivaVariety>>)=>`<span cla
 const packSize=(item:CustomerProduct)=>item.quantity_milli!==null&&item.unit?amount.format(item.quantity_milli/1000)+' '+item.unit:'';
 function catalog(base:string,products:CustomerProduct[],page:number,next:boolean,categories:readonly string[],category:string|null,point:DeliveryPoint|null) {
   const noctiva=base===storeUrl('noctiva');
-  const quick=(item:CustomerProduct)=>`<div class="client-quick">${item.sale_units>0?base===storeUrl(brasaSlug)&&item.has_extras?
-    `<a class="brasa-personalize" href="${escape(withPoint(itemUrl(base,item),point))}" aria-label="Personalizar ${escape(item.name)}">Personalizar</a>`:`<form class="compact-form" action="${escape(withPoint(itemUrl(base,item)+'/anadir',point))}" method="post" data-quick-add>
+  const quick=(item:CustomerProduct)=>`<div class="client-quick">${base===storeUrl(brasaSlug)&&item.has_extras?
+    `<a data-live-buy${item.sale_units===0?' hidden':''} class="brasa-personalize" href="${escape(withPoint(itemUrl(base,item),point))}" aria-label="Personalizar ${escape(item.name)}">Personalizar</a>`:`<form class="compact-form" action="${escape(withPoint(itemUrl(base,item)+'/anadir',point))}" method="post" data-quick-add data-live-buy${item.sale_units===0?' hidden':''}>
     <input type="hidden" name="quantity" value="1"><input type="hidden" name="quick" value="1">
     ${category===null?'':`<input type="hidden" name="categoria" value="${escape(category)}">`}<input type="hidden" name="pagina" value="${page}">
-    <button type="submit" aria-label="Añadir ${escape(item.name)}"${noctiva?' data-noctiva-quick':''}>Añadir ${cartIcon}</button></form>`:'<span class="client-sold-out">Agotado</span>'}</div>`;
+    <button type="submit"${item.sale_units===0?' disabled':''} aria-label="Añadir ${escape(item.name)}"${noctiva?' data-noctiva-quick':''}>Añadir ${cartIcon}</button></form>`}${item.sale_units===0?'<span class="client-sold-out" data-live-sold>Agotado</span>':''}</div>`;
   const tiles=products.map(item=>{
     const variety=noctiva?noctivaVariety(item.name):null,size=packSize(item),scarce=item.sale_units>0&&item.sale_units<=5;
-    return `<li${noctiva&&item.sale_units===0?' class="noctiva-unavailable"':''}><a href="${escape(withPoint(itemUrl(base,item),point))}" aria-label="${escape(item.name)}" aria-describedby="price-${item.id}">${item.has_photo
+    return `<li data-live-product="${item.id}" data-live-units="${item.sale_units}" data-live-name="${escape(item.name)}"${item.sale_units===0?' class="noctiva-unavailable"':''}><a href="${escape(withPoint(itemUrl(base,item),point))}" aria-label="${escape(item.name)}" aria-describedby="price-${item.id}">${item.has_photo
     ?`<img src="${itemUrl(base,item)}/foto" alt="" width="360" height="270" loading="lazy" decoding="async">`
-    :'<span class="catalog-no-photo" aria-hidden="true"><svg viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M13 21h30l-3 25H16zM22 24V16a6 6 0 0 1 12 0v8"/><path d="M22 35h12"/></svg></span>'}<span class="catalog-caption">${variety?culturePill(variety):''}<strong>${escape(item.name)}</strong><span class="catalog-price" id="price-${item.id}">${money(item.price_cents)}${noctiva&&size?` <span class="noctiva-pack-size">· ${escape(size)}</span>`:''}</span><span class="client-description">${escape(variety?.summary??item.description)}</span>${noctiva&&scarce?`<span class="noctiva-low-stock">${item.sale_units===1?'Queda 1':'Quedan '+item.sale_units}</span>`:''}</span></a>${quick(item)}</li>`;}).join('');
+    :'<span class="catalog-no-photo" aria-hidden="true"><svg viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M13 21h30l-3 25H16zM22 24V16a6 6 0 0 1 12 0v8"/><path d="M22 35h12"/></svg></span>'}<span class="catalog-caption">${variety?culturePill(variety):''}<strong>${escape(item.name)}</strong><span class="catalog-price" id="price-${item.id}">${money(item.price_cents)}${noctiva&&size?` <span class="noctiva-pack-size">· ${escape(size)}</span>`:''}</span><span class="client-description">${escape(variety?.summary??item.description)}</span>${noctiva&&scarce?`<span class="noctiva-low-stock" data-live-stock>${item.sale_units===1?'Queda 1':'Quedan '+item.sale_units}</span>`:''}</span></a>${quick(item)}</li>`;}).join('');
   const categoryNav=categories.length?`<nav class="client-categories" aria-label="Categorías de productos">${[null,...categories].map(label=>`<a href="${escape(withPoint(categoryUrl(base,label),point))}"${category===label?' aria-current="true"':''}>${label===null?'Todo':escape(label)}</a>`).join('')}</nav>`:'';
   return `<div class="client-layout">${categoryNav}<section aria-labelledby="customer-products">
-  <header class="client-section-head"><div><p class="client-eyebrow">HAZLO A TU GUSTO</p><h2 id="customer-products" tabindex="-1">${category?escape(category):'La carta'}</h2></div><p class="muted">${products.length} ${products.length===1?'opción':'opciones'}</p></header>
-  ${tiles?`<ul class="catalog-grid">${tiles}</ul>`:'<p class="client-empty">No hay productos a la venta en esta página.</p>'}
+  <header class="client-section-head"><div><p class="client-eyebrow">HAZLO A TU GUSTO</p><h2 id="customer-products" tabindex="-1">${category?escape(category):'La carta'}</h2></div><p class="muted" data-live-count>${products.length} ${products.length===1?'opción':'opciones'}</p></header>
+  ${tiles?`<ul class="catalog-grid">${tiles}</ul>`:''}<p class="client-empty" data-live-empty${tiles?' hidden':''}>No hay productos a la venta en esta página.</p>
   ${noctiva?`<ul class="noctiva-trust" aria-label="Sobre NOCTIVA">
     <li>Elaborado en Reus</li><li>Conservar en frío</li><li>Contiene leche</li><li>Pequeños lotes</li>
   </ul>`:''}
@@ -183,16 +185,16 @@ const cartDialog=(backHref:string,contents:string,show:boolean,noctiva=false)=>`
 function detail(store:CustomerStore,item:CustomerDetail,extras:readonly Extra[],point:DeliveryPoint|null,error?:string,units?:number,selected:readonly string[]=[]) {
   const base=storeUrl(store.slug),url=itemUrl(base,item),line=(label:string,value:string)=>`<dt>${label}</dt><dd>${escape(value)}</dd>`;
   const local=extras.filter(e=>e.id.startsWith('_')), legacy=extras.filter(e=>!e.id.startsWith('_'));
-  const check=(e:Extra)=>`<input type="checkbox" name="extra" value="${escape(e.id)}" data-extra="${e.price_cents}"${selected.includes(e.id)?' checked':''}>`;
+  const check=(e:Extra)=>`<input type="checkbox" name="extra" value="${escape(e.id)}" data-extra="${e.price_cents}" data-extra-label="${escape(e.label)}"${selected.includes(e.id)?' checked':''}>`;
   const total=(item.price_cents+extras.filter(e=>selected.includes(e.id)).reduce((n,e)=>n+e.price_cents,0))*(units??1);
-  return screen(item.name,pointBanner(point)+`<article class="client-detail"><p class="client-eyebrow">PRODUCTO</p><h1>${escape(item.name)}</h1>
+  return screen(item.name,pointBanner(point)+`<article class="client-detail" data-live-product="${item.id}" data-live-units="${item.sale_units}" data-live-name="${escape(item.name)}"><p class="client-eyebrow">PRODUCTO</p><h1>${escape(item.name)}</h1>
     <div class="client-detail-layout">
     ${item.has_photo?`<img class="product-photo" src="${url}/foto" alt="">`:''}
-    <div class="client-detail-info">${item.sale_units===0?`<p class="notice muted">${error?escape(error):'Agotado por ahora.'}</p>`:`<form action="${escape(withPoint(url+'/anadir',point))}" method="post" data-detail-form data-unit-cents="${item.price_cents}">
+    <div class="client-detail-info"><p class="notice muted" data-live-sold${item.sale_units>0?' hidden':''}>${item.sale_units===0&&error?escape(error):'Agotado por ahora.'}</p><form action="${escape(withPoint(url+'/anadir',point))}" method="post" data-detail-form data-live-buy${item.sale_units===0?' hidden':''} data-unit-cents="${item.price_cents}">
     ${legacy.length?`<fieldset><legend>Personaliza tu producto · extras opcionales</legend>${legacy.map(e=>`<label class="client-extra">${check(e)}<span>${escape(e.name)}</span><strong>+${money(e.price_cents)}</strong></label>`).join('')}</fieldset>`:''}
     <div class="client-order-config${local.length?' with-extras':''}">
     <div class="client-config-quantity"><label class="client-config-label client-qty-label" for="cart-quantity">Cantidad</label><div class="client-qty">
-    <input id="cart-quantity" name="quantity" type="number" inputmode="numeric" min="1" max="${item.sale_units}" step="1" required value="${units??1}"${error?' autofocus aria-invalid="true" aria-describedby="cart-error"':''}>
+    <input id="cart-quantity" name="quantity" type="number" inputmode="numeric" min="1" max="${Math.max(1,item.sale_units)}" step="1" required value="${units??1}"${item.sale_units===0?' disabled':''}${error?' autofocus aria-invalid="true" aria-describedby="cart-error"':''}>
     <div class="client-qty-steps">
       <button type="button" data-quantity="1" aria-label="Aumentar cantidad">${stepIcon(true)}</button>
       <button type="button" data-quantity="-1" aria-label="Reducir cantidad">${stepIcon(false)}</button>
@@ -203,7 +205,7 @@ function detail(store:CustomerStore,item:CustomerDetail,extras:readonly Extra[],
       <span>${escape(e.label)}</span><small>${e.price_cents===0?'Sin coste':'+'+money(e.price_cents)}</small></span></label>`).join('')}</div>
     ${extras.length>8?'<small class="client-extras-limit">Elige hasta 8 extras por unidad.</small>':''}</div>`:''}
     <div class="client-config-purchase"><button type="submit" class="client-add-item" aria-label="Añadir al carrito">Añadir ${cartIcon}</button><div class="client-subtotal"><strong>Subtotal</strong><output data-subtotal aria-live="polite">${money(total)}</output></div></div></div>
-    ${error?`<p id="cart-error" class="notice error" role="alert">${escape(error)}</p>`:''}</form>`}</div>
+    ${error&&item.sale_units>0?`<p id="cart-error" class="notice error" role="alert">${escape(error)}</p>`:''}</form></div>
     <dl class="client-facts client-product-measures">
       ${item.quantity_milli!==null&&item.unit?line('Cantidad por unidad',amount.format(item.quantity_milli/1000)+' '+item.unit):''}
       ${line('Precio por unidad',money(item.price_cents))}
@@ -227,7 +229,7 @@ function noctivaDetail(store:CustomerStore,item:CustomerDetail,extras:readonly E
   const gallery=extras.map(e=>`<label class="client-extra-tile" title="${escape(e.name)}"><input type="checkbox" name="extra" value="${escape(e.id)}" data-extra="${e.price_cents}" data-extra-label="${escape(e.label)}"${selected.includes(e.id)?' checked':''}>
     <span class="client-extra-tile-content">${e.has_photo?extraPhoto(base+'/extras/'+encodeURIComponent(e.id)+'/foto',e.name,e.photo_revision):extraPlaceholder}
     <span class="noctiva-extra-check" aria-hidden="true">✓</span><span>${escape(e.label)}</span><small>${e.price_cents===0?'Sin coste':'+'+money(e.price_cents)}</small></span></label>`).join('');
-  return screen(item.name,pointBanner(point)+`<article class="client-detail noctiva-product">
+  return screen(item.name,pointBanner(point)+`<article class="client-detail noctiva-product" data-live-product="${item.id}" data-live-units="${limit}" data-live-name="${title}">
     <div class="noctiva-product-main">
       <div class="noctiva-product-overview">
         <div class="noctiva-product-media${item.has_photo?'':' no-photo'}">
@@ -241,13 +243,13 @@ function noctivaDetail(store:CustomerStore,item:CustomerDetail,extras:readonly E
         </div>
       </div>
       <div class="noctiva-product-purchase">
-        ${limit===0?`<p class="notice muted">${error?escape(error):'Agotado por ahora.'}</p>`:`<form action="${escape(withPoint(url+'/anadir',point))}" method="post" data-detail-form data-noctiva-detail data-unit-cents="${item.price_cents}">
+        <p class="notice muted" data-live-sold${limit>0?' hidden':''}>${limit===0&&error?escape(error):'Agotado por ahora.'}</p><form action="${escape(withPoint(url+'/anadir',point))}" method="post" data-detail-form data-live-buy${limit===0?' hidden':''} data-noctiva-detail data-unit-cents="${item.price_cents}">
           <div class="client-order-config">
             <div class="noctiva-product-quantity">
               <div><label class="client-qty-label" for="cart-quantity">Cantidad</label><p id="noctiva-product-max">Máximo ${limit} ${limit===1?'disponible':'disponibles'}</p></div>
               <div class="client-qty">
                 <button type="button" data-quantity="-1" aria-label="Reducir cantidad"${quantity<=1?' disabled':''}>−</button>
-                <input id="cart-quantity" name="quantity" type="number" inputmode="numeric" min="1" max="${limit}" step="1" required value="${quantity}" aria-describedby="noctiva-product-max${error?' cart-error':''}"${error?' autofocus aria-invalid="true"':''}>
+                <input id="cart-quantity" name="quantity" type="number" inputmode="numeric" min="1" max="${Math.max(1,limit)}" step="1" required value="${quantity}"${limit===0?' disabled':''} aria-describedby="noctiva-product-max${error?' cart-error':''}"${error?' autofocus aria-invalid="true"':''}>
                 <button type="button" data-quantity="1" aria-label="Aumentar cantidad"${quantity>=limit?' disabled':''}>+</button>
               </div>
             </div>
@@ -260,8 +262,8 @@ function noctivaDetail(store:CustomerStore,item:CustomerDetail,extras:readonly E
               <div class="noctiva-product-total"><dt>Total</dt><dd data-summary-total>${priceTotal}</dd></div>
             </dl>
             <button type="submit" class="client-add-item"><span data-noctiva-add-copy>Añadir al pedido · <span data-subtotal>${priceTotal}</span></span><span data-noctiva-added hidden>Añadido al pedido ✓</span></button>
-            ${error?`<p id="cart-error" class="notice error" role="alert">${escape(error)}</p>`:''}
-          </div></form>`}
+            ${error&&limit>0?`<p id="cart-error" class="notice error" role="alert">${escape(error)}</p>`:''}
+          </div></form>
       </div>
     </div>
     ${ingredients||milk||preserve?`<div class="noctiva-product-facts">${ingredients||milk?`<section class="noctiva-product-fact"><h2>Ingredientes</h2>${ingredients?`<p>${escape(ingredients)}</p>`:''}${milk?'<strong>Contiene leche</strong>':''}</section>`:''}
@@ -272,10 +274,18 @@ function noctivaDetail(store:CustomerStore,item:CustomerDetail,extras:readonly E
 }
 export async function customerRoute(req:Request,db:Database,session:string,now:number,reply:Reply):Promise<Response> {
   const url=new URL(req.url),path=url.pathname,repo=customerCatalog(db),orders=d1Orders(db);
+  const live=customerAvailabilityPath.exec(path);
+  if(live){
+    if(req.method!=='GET')return reply(null,405,{Allow:'GET'});
+    const ids=url.searchParams.getAll('id'), details=url.searchParams.getAll('detalle'), detail=details[0]??null;
+    if(url.search.length>1200||!ids.length||ids.length>24||new Set(ids).size!==ids.length||
+      ids.some(id=>!validOrderId.test(id))||details.length>1||(detail!==null&&(ids.length!==1||ids[0]!==detail)))return reply(null,400);
+    return reply(JSON.stringify(await repo.availability(live[1],ids,detail)),200,{'Content-Type':'application/json; charset=utf-8'});
+  }
   if(path==='/comprar')return req.method==='GET'?reply(listStores(await repo.stores()),200,html):reply(null,405,{Allow:'GET'});
   if(/^\/comprar\/noctiva\/(portada\.(css|js)|(dia|noche)\.webp)$/.test(path)) {
     if(req.method!=='GET')return reply(null,405,{Allow:'GET'});
-    if(path.endsWith('.css'))return reply(customerCss+customerCartCss,200,{'Content-Type':'text/css; charset=utf-8'});
+    if(path.endsWith('.css'))return reply(customerCss+customerCartCss+customerAvailabilityCss,200,{'Content-Type':'text/css; charset=utf-8'});
     if(path.endsWith('.js'))return reply(showcaseScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
     return reply(Uint8Array.from(atob(path.endsWith('/dia.webp')?dayImage:nightImage),c=>c.charCodeAt(0)),200,{'Content-Type':'image/webp'});
   }
