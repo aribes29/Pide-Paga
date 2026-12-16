@@ -675,3 +675,25 @@ test('dos clientes no pueden confirmar simultáneamente la última unidad',async
     assert.equal(raw.prepare('SELECT sale_units n FROM store_products WHERE id=?').get(a).n,0);
   }finally{raw.close();}
 });
+
+
+test('carrito compacto: etiqueta corta, precio unitario condicional e ingredientes legibles',async()=>{
+  const {request,raw}=setup();
+  try{
+    raw.prepare("INSERT INTO store_products(id,store_slug,name,description,ingredients,price_cents,created_at,stock_units,sale_units) VALUES (?,'noctiva','Original','Ficha','LECHE entera, azucar.',450,1,8,5)").run(a);
+    raw.exec("INSERT INTO store_extras(store_slug,id,name,label,price_cents,active,sold_out) VALUES ('noctiva','_prueba','Semillas de lino','Lino',20,1,0)");
+    const base='/comprar/noctiva', product=base+'/productos/'+a;
+    const headers={Cookie:cookie(await login(request,'carrito-compacto'))};
+    const detail=await (await request(product,{headers})).text();
+    assert.match(detail,/Leche entera, az.car/);
+    const add=()=>request(product+'/anadir',{method:'POST',headers:{...headers,Origin:origin},body:new URLSearchParams([['quantity','1'],['extra','_prueba']])});
+    assert.equal((await add()).status,303);
+    const first=await (await request(base+'?ver=pedido',{headers})).text();
+    assert.match(first,/<span>Lino<\/span><small data-cart-extra-price="_prueba">/);
+    assert.doesNotMatch(first,/data-cart-unit-price/);
+    assert.equal((await add()).status,303);
+    const second=await (await request(base+'?ver=pedido',{headers})).text();
+    assert.match(second,/data-cart-unit-price>4,70.*por unidad/);
+    assert.equal(raw.prepare("SELECT ingredients FROM store_products WHERE id=?").get(a).ingredients,'LECHE entera, azucar.');
+  }finally{raw.close();}
+});
