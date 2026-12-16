@@ -1810,7 +1810,8 @@ test('ficha Yocool PREMIUM muestra stock real, calcula extras y confirma sin sal
     raw.prepare('UPDATE store_products SET sale_units=0 WHERE id=?').run(id);
     await page.getByRole('button',{name:/Añadir al pedido.*6,70/}).click();
     await media.getByText('Agotado',{exact:true}).waitFor();
-    assert.equal(await qty.isDisabled(),true);
+    assert.equal(await page.locator('#cart-quantity').isDisabled(),true);
+    assert.equal(await page.locator('[data-detail-form]').isVisible(),false);
     assert.equal(raw.prepare('SELECT units FROM customer_cart_items WHERE product_id=?').get(id).units,1);
   }finally{await browser?.close();raw.close();}
 });
@@ -1923,5 +1924,158 @@ test('gestión NOCTIVA a 360 px: editar sin perder cambios, inventario y navegac
     await first.waitFor();
     assert.deepEqual({...raw.prepare('SELECT price_cents,stock_units,sale_units,deleted_at FROM store_products WHERE id=?').get(id)},
       {price_cents:450,stock_units:4,sale_units:3,deleted_at:null});
+  }finally{await browser?.close();raw.close();}
+});
+
+test('actualiza existencias y retiradas en carta y ficha abiertas sin recargar ni cambiar precios',{timeout:45000},async()=>{
+  const {request,raw,env}=setup();
+  let browser;
+  try{
+    const first=crypto.randomUUID(),second=crypto.randomUUID();
+    const add=raw.prepare("INSERT INTO store_products(id,store_slug,name,description,price_cents,created_at,stock_units,sale_units,catalog_visible) VALUES (?,'noctiva',?,'Ficha',450,1,3,3,1)");
+    add.run(first,'Yocool Helveticus');add.run(second,'Yocool Gasseri');
+    raw.exec(`INSERT INTO store_extras(store_slug,id,name,label,price_cents,active,sold_out) VALUES
+      ('noctiva','_chia','Semillas de chía','Chía',10,1,0),
+      ('noctiva','_lino','Semillas de lino','Lino',20,1,0)`);
+    const start=await request('/auth/google?modo=cliente');
+    const session=await request('/auth/google/callback?code=fixture&state='+new URL(start.headers.get('Location')).searchParams.get('state'),
+      {headers:{Cookie:start.headers.getSetCookie()[0].split(';')[0]}},1_000_000,
+      async()=>({subject:'fixture-passive-catalogue',email:'catalogo@example.com'}));
+    const cookie=session.headers.getSetCookie().at(-1).split(';')[0];
+    const staffStart=await request('/auth/google');
+    const staffAuth=await request('/auth/google/callback?code=fixture&state='+new URL(staffStart.headers.get('Location')).searchParams.get('state'),
+      {headers:{Cookie:staffStart.headers.getSetCookie()[0].split(';')[0]}},1_000_000,
+      async()=>({subject:'fixture-availability-owner',email:owner}));
+    const staff=staffAuth.headers.getSetCookie().find(c=>c.startsWith('__Host-noctiva-merchant=')).split(';')[0];
+    let fault=false;
+    const requestCounts=new Map();
+    browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE || undefined});
+    async function open(path,browserCookie=cookie){
+      const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
+      page.setDefaultTimeout(7500);
+      await page.clock.install();
+      await page.addInitScript(()=>{Math.random=()=>.5;});
+      await page.route('**/*',async route=>{
+        const req=route.request(),url=new URL(req.url());
+        if(url.origin!==origin)return route.abort();
+        const headers={...req.headers(),cookie:browserCookie};
+        if(url.pathname.endsWith('/disponibilidad')){
+          requestCounts.set(page,(requestCounts.get(page)??0)+1);
+          if(fault)return route.fulfill({status:503,body:'temporarily unavailable'});
+        }
+        const response=await request(url.pathname+url.search,{method:req.method(),headers,body:req.postDataBuffer()??undefined})
+          ??await worker.fetch(new Request(url,{method:req.method(),headers}),env);
+        return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
+      });
+      const initial=browserCookie===cookie?page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/disponibilidad')):null;
+      await page.goto(origin+path);
+      if(initial){
+        assert.equal((await initial).status(),200);
+        await page.locator('#client-main').evaluate(el=>el.dataset.keepNode='yes');
+      }
+      return page;
+    }
+    const root='/comprar/noctiva',slow='/disponibilidad';
+    const list=await open(root), detail=await open(root+'/productos/'+first), board=await open('/tiendas/noctiva',staff);
+    async function refresh(page,status=200,elapsed=12200){
+      const done=page.waitForResponse(r=>new URL(r.url()).pathname===root+slow);
+      await page.clock.fastForward(elapsed);
+      assert.equal((await done).status(),status);
+      assert.equal(await page.locator('#client-main').getAttribute('data-keep-node'),'yes');
+    }
+    const tile=detail.locator('.client-extra-tile').filter({hasText:'Chía'});
+    const lino=detail.locator('.client-extra-tile').filter({hasText:'Lino'});
+    await lino.locator('.client-extra-tile-content').click();
+    await detail.getByRole('button',{name:/Añadir al pedido.*4,70/}).click();
+    await detail.locator('[data-cart-count]').getByText('1 artículo',{exact:true}).waitFor();
+    await lino.locator('.client-extra-tile-content').click();
+    await tile.locator('.client-extra-tile-content').click();
+    assert.equal(await tile.getByRole('checkbox').isChecked(),true);
+    assert.match(await detail.locator('[data-summary-total]').innerText(),/4,60/);
+    const row=board.getByRole('form',{name:'Existencias de Yocool Helveticus',exact:true});
+    await row.getByLabel('Precio (€)',{exact:true}).fill('9,50');
+    const savedPrice=board.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/ajustar-existencias'));
+    await row.getByRole('button',{name:'Guardar'}).click();
+    assert.equal((await savedPrice).status(),303);
+    await board.reload();
+    assert.equal(raw.prepare('SELECT price_cents FROM store_products WHERE id=?').get(first).price_cents,950);
+    await refresh(list,304);
+    assert.match(await list.locator('#price-'+first).innerText(),/4,50/);
+    raw.exec("UPDATE store_extras SET sold_out=1 WHERE id='_chia';");
+    await refresh(detail);await refresh(list);
+    const soldToast=detail.locator('.platform-toast').filter({hasText:'El extra «Chía» se ha agotado y se ha retirado de tu selección.'});
+    await soldToast.waitFor();
+    assert.equal(await soldToast.getAttribute('data-platform-toast-tone'),'success');
+    assert.equal(await tile.getByRole('checkbox').isDisabled(),true);
+    assert.equal(await tile.getByRole('checkbox').isChecked(),false);
+    assert.equal(await tile.getAttribute('aria-disabled'),'true');
+    assert.ok(Number(await tile.evaluate(el=>getComputedStyle(el).opacity))<1);
+    assert.match(await detail.locator('[data-summary-total]').innerText(),/4,50/);
+    assert.match(await list.locator('#price-'+first).innerText(),/4,50/);
+    assert.equal(await list.locator('.platform-toast').count(),0);
+    await soldToast.getByRole('button',{name:'Cerrar aviso'}).click();
+    await soldToast.waitFor({state:'detached'});
+    await lino.locator('.client-extra-tile-content').click();
+    assert.equal(await lino.getByRole('checkbox').isChecked(),true);
+    const order=detail.locator('[data-open-cart]');
+    await order.click();
+    const cart=detail.locator('#customer-cart');
+    assert.match(await cart.locator('[data-cart-body]').innerText(),/lino/i);
+    raw.exec("DELETE FROM store_extras WHERE id='_lino'; UPDATE store_extras SET sold_out=0 WHERE id='_chia';");
+    await refresh(detail);
+    await cart.locator('.platform-toast').filter({hasText:'se ha retirado de tu selección y del carrito'}).waitFor();
+    assert.equal(await lino.isVisible(),false);
+    assert.equal(await tile.getByRole('checkbox').isDisabled(),false);
+    assert.equal(await tile.getByRole('checkbox').isChecked(),false);
+    assert.match(await cart.locator('.platform-toast').innerText(),/vuelve a estar disponible/);
+    assert.equal(await cart.getByText('Lino',{exact:true}).count(),0);
+    assert.match(await detail.locator('[data-cart-total]').innerText(),/4,50/,'la retirada no aplica el nuevo precio');
+    await detail.keyboard.press('Escape');
+    await detail.locator('#cart-quantity').fill('3');
+    raw.prepare('UPDATE store_products SET sale_units=2 WHERE id=?').run(first);
+    await refresh(detail);
+    assert.equal(await detail.locator('#cart-quantity').inputValue(),'2');
+    await detail.locator('.platform-toast').filter({hasText:'Hemos ajustado la cantidad'}).waitFor();
+    await board.reload();
+    await row.getByLabel('A la venta',{exact:true}).fill('0');
+    const savedStock=board.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/ajustar-existencias'));
+    await row.getByRole('button',{name:'Guardar'}).click();
+    assert.equal((await savedStock).status(),303);
+    assert.equal(raw.prepare('SELECT sale_units FROM store_products WHERE id=?').get(first).sale_units,0);
+    await refresh(detail);await refresh(list);
+    await detail.locator('.platform-toast').filter({hasText:'Yocool Helveticus se ha agotado.'}).waitFor();
+    assert.equal(await detail.locator('[data-detail-form]').isVisible(),false);
+    assert.equal(await list.locator('[data-live-product="'+first+'"] [data-live-buy]').isVisible(),false);
+    await list.locator('[data-live-product="'+first+'"] [data-live-sold]').waitFor();
+    assert.equal(await list.locator('.platform-toast').getAttribute('data-platform-toast-tone'),'success');
+    await refresh(list,304);
+    assert.equal(await list.locator('.platform-toast').count(),0,'no repite el aviso si nada cambió');
+    // Simula un error de transporte y verifica el backoff y la primera recuperación.
+    fault=true;
+    await refresh(list,503);
+    const count=requestCounts.get(list);
+    await list.clock.fastForward(12500);
+    assert.equal(requestCounts.get(list),count,'no consulta a 12 s tras un 503');
+    fault=false;
+    raw.exec(`UPDATE store_products SET sale_units=2 WHERE id='${first}'`);
+    await refresh(list,200,12500);
+    await list.locator('.platform-toast').filter({hasText:'Yocool Helveticus vuelve a estar disponible.'}).waitFor();
+    // Oculta durante cuatro minutos virtuales: no hay peticiones; al volver, actualiza al instante.
+    await list.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});document.dispatchEvent(new Event('visibilitychange'));});
+    const hiddenCount=requestCounts.get(list);
+    raw.exec(`UPDATE store_products SET deleted_at=100 WHERE id IN ('${first}','${second}')`);
+    await list.clock.fastForward(240000);
+    assert.equal(requestCounts.get(list),hiddenCount);
+    const resumed=list.waitForResponse(r=>new URL(r.url()).pathname===root+slow);
+    await list.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});document.dispatchEvent(new Event('visibilitychange'));});
+    assert.equal((await resumed).status(),200);
+    await list.locator('[data-live-empty]').waitFor();
+    assert.equal(await list.locator('.catalog-grid').isVisible(),false);
+    await refresh(detail);
+    await detail.locator('[data-live-sold]').getByText('Este producto ya no está disponible',{exact:false}).waitFor();
+    assert.equal(await detail.locator('[data-product-stock]').textContent(),'Retirado');
+    assert.equal(await detail.getByRole('link',{name:'Volver a productos'}).isVisible(),true);
+    await detail.locator('[data-cart-count]').getByText('0 artículos',{exact:true}).waitFor();
+    assert.equal(raw.prepare('SELECT count(*) n FROM customer_orders').get().n,0);
   }finally{await browser?.close();raw.close();}
 });

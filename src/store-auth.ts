@@ -12,8 +12,8 @@ import { d1DeliveryPoints } from './adapters/d1-delivery-points.js';
 import { deliveryPath, merchantTrashUrl, pointCartPath, pointStorePath } from './delivery-paths.js';
 import { deliveryCss, merchantPoints } from './delivery-http.js';
 import { liveOrderTools, merchantOrderPage, merchantOrderPath, merchantOrderStatusPath, orderPurgePage, orderStatus } from './order-view.js';
-import { customerRoute } from './customer-http.js';
-import { customerCss, customerCartCss } from './customer-style.js';
+import { customerAvailabilityPath, customerCartReconcilePath, customerRoute } from './customer-http.js';
+import { customerCss, customerCartCss, customerAvailabilityCss } from './customer-style.js';
 import { interRegular, interBold } from './noctiva-font-assets.js';
 import { merchantPage, merchantCss } from './showcase.js';
 import { merchantNavCss } from './merchant-nav.js';
@@ -138,7 +138,7 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
   if(path==='/comercio-productos.css' && req.method==='GET')return respond(productCss+catalogCss+backLinkCss+merchantNavCss+merchantExtrasCss+settingsCss,200,{'Content-Type':'text/css; charset=utf-8'});
   if(path==='/carta-cliente.js' && req.method==='GET')return respond(customerScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
   if(path==='/panel-tienda.css' && req.method==='GET')return respond(customerCss+merchantCss+merchantExtrasCss,200,{'Content-Type':'text/css; charset=utf-8'});
-  if(path==='/carta-cliente.css' && req.method==='GET')return respond(customerCss+customerCartCss,200,{'Content-Type':'text/css; charset=utf-8'});
+  if(path==='/carta-cliente.css' && req.method==='GET')return respond(customerCss+customerCartCss+customerAvailabilityCss,200,{'Content-Type':'text/css; charset=utf-8'});
   if((path==='/inter-noctiva-400.woff'||path==='/inter-noctiva-700.woff')&&(req.method==='GET'||req.method==='HEAD')){
     const encoded=path.includes('-400.')?interRegular:interBold;
     return respond(req.method==='HEAD'?null:Uint8Array.from(atob(encoded),c=>c.charCodeAt(0)),200,{
@@ -160,6 +160,14 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
       if(req.method!=='POST')return respond(null,405,{Allow:'POST'});
       if(tokenHash)await db.batch([db.prepare('DELETE FROM customer_sessions WHERE token_hash=?').bind(tokenHash)]);
       return redirect('/',[cook(customerCookie,'',0)]);
+    }
+    if(customerAvailabilityPath.test(path)||customerCartReconcilePath.test(path)){
+      const method=customerCartReconcilePath.test(path)?'POST':'GET';
+      if(req.method!==method)return respond(null,405,{Allow:method});
+      const active=tokenHash&&await db.prepare('SELECT 1 AS active FROM customer_sessions WHERE token_hash=? AND idle>? AND absolute>?')
+        .bind(tokenHash,now,now).first<{active:number}>();
+      // Passive refresh must never extend the lifetime of an unattended login.
+      return active&&tokenHash?customerRoute(req,db,tokenHash,now,respond):respond(null,401);
     }
     const session=tokenHash?await db.prepare(`UPDATE customer_sessions SET idle=max(idle,min(absolute,?+CASE WHEN remembered=1 THEN ? ELSE ? END))
       WHERE token_hash=? AND idle>? AND absolute>? RETURNING remembered`)
