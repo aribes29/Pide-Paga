@@ -13,7 +13,7 @@ const id = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 const merchantRead = new RegExp('^/(?:productos/(?:nuevo|papelera|'+id+'(?:/(?:editar|eliminar))?)|pedidos(?:/'+id+'(?:/eliminar)?)?|extras(?:/(?:nuevo|_[a-z0-9_-]{1,31}(?:/eliminar)?))?|puntos(?:/'+id+'/eliminar)?)$');
 const merchantWrite = new RegExp('^/(?:ajustes|extras/(?:nuevo|_[a-z0-9_-]{1,31}(?:/eliminar)?)|productos/'+id+'/(?:stock|quitar-stock|poner-a-la-venta|retirar-de-la-venta|ajustar-existencias|borrar|recuperar|eliminar)|pedidos/'+id+'/(?:borrar|recuperar|eliminar)|puntos(?:/'+id+'/(?:borrar|recuperar|eliminar))?)$');
 const customerRead = new RegExp('^/productos/'+id+'$');
-const customerWrite = new RegExp('^/(?:realizar-pedido|productos/'+id+'/(?:anadir|quitar))$');
+const customerWrite = new RegExp('^/(?:realizar-pedido|productos/'+id+'/(?:anadir|quitar|ajustar|deshacer))$');
 const formError = 'No se pudo confirmar la acción. Comprueba el estado antes de volver a intentarlo.';
 let busy = false;
 let pendingHistory: URL | undefined;

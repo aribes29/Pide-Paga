@@ -285,4 +285,125 @@ body.commerce-ui:has(.client-cart:modal){overflow:hidden}
   .commerce-ui .commerce-masthead .client-hero-art::after{background:linear-gradient(90deg,#3a2543 0%,#3a2543b0 38%,#3a254326 82%,transparent)}
   .commerce-ui.light .commerce-masthead .client-hero-art::after{background:linear-gradient(90deg,#fff3e4 0%,#fff3e4db 38%,#fff3e444 82%,transparent)}
 }
+/* NOCTIVA: keep this design scoped away from the rest of the platform. */
+@font-face{font-family:Noctiva Inter;src:url('/inter-noctiva-400.woff') format('woff');font-weight:400 549;font-style:normal;font-display:swap}
+@font-face{font-family:Noctiva Inter;src:url('/inter-noctiva-700.woff') format('woff');font-weight:550 900;font-style:normal;font-display:swap}
+body.commerce-ui.noctiva-ui{font-family:"Noctiva Inter",Inter,system-ui,sans-serif;--noctiva-cream:#fff6e9;--noctiva-ink:#2b1d3a;--noctiva-sage:#5f8f5a;--noctiva-honey:#d9903f}
+body.commerce-ui.noctiva-ui:not(.light){--bg:#1b1226;--surface:#2a1b3d;--ink:#fff6e9;--muted:#cbbddd;--accent:#dcb9ef;--line:#4a3566;--soft:#38264d;--hero:#1b1226}
+.commerce-ui.noctiva-ui .commerce-masthead .client-shop-name{font-family:Georgia,"Times New Roman",serif;font-weight:700}
+.commerce-ui.noctiva-ui:not(.light) .commerce-masthead .client-eyebrow{color:var(--noctiva-honey)}
+.commerce-ui.noctiva-ui.light .commerce-masthead .client-eyebrow{color:#865218}
+.commerce-ui.noctiva-ui:not(.light) .commerce-masthead .client-hero-art::after{background:linear-gradient(90deg,#1b1226 0%,#1b1226e8 27%,#1b122681 68%,#1b122642 100%)}
+.commerce-ui.noctiva-ui .commerce-masthead .client-tag{font-weight:600;letter-spacing:.045em;font-size:clamp(.65rem,1.08vw,.8125rem)}
+@media(min-width:992px){
+  .commerce-ui.noctiva-ui .commerce-masthead .client-hero-art{inset-inline:auto 0;width:min(68%,810px)}
+  .commerce-ui.noctiva-ui.merchant-ui .commerce-masthead .client-hero-art{width:min(48%,475px)}
+  .commerce-ui.customer-noctiva .commerce-masthead .compact-hero .client-hero-art{width:min(68%,690px)}
+  .commerce-ui.noctiva-ui .commerce-masthead .client-hero-art .night{object-position:72% 52%}
+  .commerce-ui.noctiva-ui.merchant-ui .commerce-masthead .client-hero-art .night{object-position:72% 52.5%}
+  .commerce-ui.noctiva-ui .commerce-masthead .client-hero-art .day{object-position:72% 38.4%}
+  .commerce-ui.noctiva-ui.merchant-ui .commerce-masthead .client-hero{min-height:66px;padding-block:7px}
+  .commerce-ui.noctiva-ui.merchant-ui .commerce-masthead .client-shop-name{font-size:clamp(1.7rem,2.7vw,2.55rem)}
+  .commerce-ui.customer-noctiva .commerce-masthead .client-hero{min-height:106px}
+  .commerce-ui.customer-noctiva .commerce-masthead .client-hero.compact-hero{min-height:90px}
+}
+.customer-noctiva .client-section-head h2,.customer-noctiva .client-detail h1{font-weight:700}
+.customer-noctiva .catalog-grid>li{position:relative;background:var(--noctiva-cream);color:var(--noctiva-ink);color-scheme:only light;border:0;box-shadow:0 6px 16px #0f091a40}
+.customer-noctiva .catalog-caption>.noctiva-culture{position:absolute;inset:.55rem auto auto .55rem;z-index:1}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+  .customer-noctiva .catalog-grid>li{transition:transform .16s ease,box-shadow .16s ease}
+  .customer-noctiva .catalog-grid>li:hover{transform:translateY(-2px);box-shadow:0 8px 18px #0f091a65}
+}
+.customer-noctiva .catalog-grid a{color:var(--noctiva-ink);text-decoration:none}
+.customer-noctiva .catalog-grid a:hover{text-decoration:none;box-shadow:none}
+.customer-noctiva .catalog-caption{display:flex;flex-direction:column;align-items:flex-start;gap:.32rem}
+.customer-noctiva .catalog-caption>strong{font-weight:650;line-height:1.21;overflow-wrap:anywhere}
+.customer-noctiva .catalog-price{color:#865218;font-weight:700}
+.customer-noctiva .noctiva-pack-size{color:#625172;font-weight:600;white-space:nowrap}
+.customer-noctiva .catalog-grid .client-description{display:block;-webkit-line-clamp:unset;overflow:visible;color:#594966;line-height:1.34;font-weight:450;overflow-wrap:anywhere}
+.customer-noctiva .catalog-grid :is(img,.catalog-no-photo){background:#f6ead8}
+.noctiva-culture{display:inline-flex;align-self:start;border-radius:20px;padding:.18rem .48rem;font-size:.8125rem;font-weight:600;line-height:1.16;color:#4c365d;background:#eddef5}
+.noctiva-culture[data-culture=premium]{color:#684207;background:#f4d893}
+.noctiva-culture[data-culture=reuteri]{color:#733e1a;background:#f4d6ad}
+.noctiva-culture[data-culture=gasseri]{color:#2e5038;background:#dbe9d2}
+.noctiva-culture[data-culture=shirota]{color:#2d4d69;background:#dbe9f5}
+.customer-noctiva .noctiva-low-stock{color:#754414;background:#f6e1bf;font-size:.8125rem;font-weight:600;border-radius:8px;padding:.16rem .35rem}
+.customer-noctiva .catalog-grid .noctiva-unavailable{background:#f2e7dc}
+.customer-noctiva .catalog-grid .noctiva-unavailable img{opacity:.64;filter:saturate(.55)}
+.customer-noctiva .catalog-grid .client-sold-out{color:#5d5064;background:#e8dfd9}
+.customer-noctiva .noctiva-trust{list-style:none;padding:.75rem .85rem;margin:.9rem 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;font-size:.8125rem;font-weight:600}
+.customer-noctiva .noctiva-trust li{display:flex;align-items:center;gap:.45rem}
+.customer-noctiva .noctiva-trust li::before{content:"";width:.38rem;height:.38rem;background:#5f8f5a;border-radius:50%;flex:none}
+@media(min-width:650px){.customer-noctiva .noctiva-trust{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.customer-noctiva .catalog-grid .client-quick button:not(.client-sold-out),.customer-noctiva .client-detail .client-add-item{background:var(--noctiva-sage);color:#0d1a0b;font-weight:700;border:0}
+.customer-noctiva .client-quick button{position:relative}
+.customer-noctiva .noctiva-quick-feedback{position:absolute;inset:0;display:grid;place-items:center;background:#dcebd7;color:#213b23;border-radius:inherit}
+.customer-noctiva .client-detail>.noctiva-culture{margin:.45rem 0 0}
+.customer-noctiva .client-detail-layout>.product-photo{padding:0;object-fit:cover;object-position:center;background:var(--noctiva-cream)}
+.customer-noctiva .client-detail .client-order-config{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"quantity" "purchase";gap:.75rem}
+.customer-noctiva .client-detail .client-order-config.with-extras{grid-template-areas:"quantity" "extras" "purchase"}
+.customer-noctiva .client-detail :is(.client-config-quantity,.client-config-extras,.client-config-purchase){display:grid;gap:.3rem;grid-template-rows:auto;justify-self:stretch;width:auto;min-width:0}
+.customer-noctiva .client-detail .client-config-quantity{grid-area:quantity}
+.customer-noctiva .client-detail .client-config-extras{grid-area:extras}
+.customer-noctiva .client-detail .client-config-purchase{grid-area:purchase}
+.customer-noctiva .client-detail :is(.client-config-quantity,.client-config-extras,.client-config-purchase)>*{grid-area:auto}
+.customer-noctiva .client-detail .client-extras-label{width:auto;text-align:start}
+.customer-noctiva .client-detail .client-order-config .client-qty{gap:.42rem}
+.customer-noctiva .client-detail .client-order-config .client-qty button{min-width:44px;background:var(--surface);color:var(--ink);border:1px solid var(--line);font-size:1.2rem}
+.customer-noctiva .client-detail .client-order-config .client-qty input{width:3.2rem;min-height:44px;font-size:1.05rem}
+.customer-noctiva .client-detail .client-add-item{width:100%;margin:0;padding:.6rem;min-height:44px;white-space:normal}
+.customer-noctiva .client-detail .client-add-item output{font-weight:700}
+.customer-noctiva .client-extra-tile-content{position:relative}
+.customer-noctiva .noctiva-extra-check{display:none;position:absolute;inset:.2rem .15rem auto auto;min-width:1.05rem;min-height:1.05rem;border-radius:50%;background:#325235;color:#fff;font-size:.65rem;line-height:1.05rem}
+.customer-noctiva .client-extra-tile input:checked + span{background:#e5efdc;color:#253f28;border-color:#5f8f5a;box-shadow:inset 0 0 0 1px #5f8f5a}
+.customer-noctiva .client-extra-tile input:checked + span small{color:#36593b}
+.customer-noctiva .client-extra-tile input:checked + span .noctiva-extra-check{display:block}
+@media(min-width:810px){
+  .customer-noctiva .client-detail .client-order-config.with-extras{grid-template-columns:max-content minmax(0,1fr);grid-template-areas:"quantity extras" "purchase purchase";gap:.75rem 1rem}
+  .customer-noctiva .client-detail .client-config-extras{align-content:start}
+  .customer-noctiva .client-detail .product-photo{min-height:0;height:100%;max-height:246px}
+}
+@media(max-width:767px){
+  .customer-noctiva .commerce-masthead .client-hero{min-height:152px}
+  .customer-noctiva .commerce-masthead .client-hero.compact-hero{min-height:134px}
+  .customer-noctiva .catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .customer-noctiva .catalog-caption{padding:.52rem .55rem}
+  .customer-noctiva .catalog-grid .client-description{font-size:.78rem}
+}
 `.trim();
+
+/** One dominant action, with the navigation and sign-out still reachable. */
+export const customerCartCss=`
+.commerce-ui .client-dock{width:min(calc(100% - 1rem),73rem);inset:auto 0 max(.45rem,env(safe-area-inset-bottom)) 0;margin-inline:auto;border:1px solid var(--line);border-radius:1rem;box-shadow:0 12px 35px #0e071db0}
+.commerce-ui .client-dock-inner{grid-template-columns:minmax(0,1fr) max-content minmax(0,1fr);padding:.35rem clamp(.35rem,1vw,.8rem);gap:clamp(.15rem,1vw,.6rem)}
+.commerce-ui .client-dock-inner>.client-order-link{grid-area:1/2}
+.commerce-ui .client-dock-inner>.compact-form{grid-area:1/3}
+.commerce-ui .client-dock .back-link,.commerce-ui .client-dock button{background:transparent;border-color:transparent;box-shadow:none;color:var(--ink);font-weight:550}
+.commerce-ui .client-dock .client-order-link{display:flex;justify-content:center;flex-wrap:wrap;column-gap:.38rem;row-gap:0;font-weight:700}
+.noctiva-ui .client-dock .client-order-link{background:#d9903f;color:#291a15}
+.commerce-ui .client-dock .client-order-link>[data-cart-count],.commerce-ui .client-dock .client-order-link>[data-cart-total]{font-size:inherit;white-space:nowrap}
+.commerce-ui .client-order-link :is([data-cart-count],[data-cart-total])::before{content:'·';display:inline-block;margin-inline-end:.36rem;font-weight:650}
+@media(max-width:620px){
+  .commerce-ui .client-dock-inner{grid-template-columns:44px minmax(0,1fr) minmax(48px,72px);gap:.18rem}
+  .commerce-ui .client-dock .back-link{width:44px}
+  .commerce-ui .client-dock .client-order-link{padding:.35rem .2rem;font-size:clamp(.72rem,3.2vw,.86rem);line-height:1.15;white-space:normal}
+  .commerce-ui .client-dock .client-order-link .client-cart-icon{width:18px;height:18px}
+  .commerce-ui .client-dock button{font-size:.72rem;padding:.25rem .22rem}
+}
+@media(max-width:375px){
+  .commerce-ui .client-order-link>[data-cart-total]::before{display:none}
+}
+.commerce-ui .client-cart .cart-line-info>small{margin:.16rem 0;color:var(--muted)}
+.commerce-ui .client-cart .cart-line-quantity{display:inline-grid;grid-template-columns:44px minmax(1.7rem,max-content) 44px;align-items:center;text-align:center;gap:.12rem;margin:.25rem 0 0;padding:0;border:0;background:transparent;font-variant-numeric:tabular-nums}
+.commerce-ui .client-cart .cart-line-quantity button{min-width:44px;min-height:44px;margin:0;padding:0;border:1px solid var(--line);border-radius:.55rem;background:var(--soft);color:var(--ink)}
+.commerce-ui .client-cart .cart-line-quantity button:disabled{opacity:.5;cursor:default}
+.commerce-ui .client-cart .cart-breakdown{margin:.75rem 0 .35rem;font-size:.88rem;color:var(--muted)}
+.commerce-ui .client-cart .cart-breakdown>div{display:flex;justify-content:space-between;gap:.5rem}
+.commerce-ui .client-cart .cart-breakdown dt,.commerce-ui .client-cart .cart-breakdown dd{font-weight:500;margin:0}
+.commerce-ui .client-cart .cart-undo{display:flex;gap:.45rem;justify-content:flex-end;align-items:center;border-bottom:1px solid var(--line);padding:.25rem}
+.commerce-ui .client-cart .cart-undo form{margin:0;padding:0;border:0;background:transparent}
+.commerce-ui .client-cart .cart-undo button{min-height:44px;margin:0;padding:.3rem .6rem;color:var(--accent);background:var(--soft);border:1px solid var(--line)}
+.commerce-ui .client-cart .cart-point-error{color:#ffd2ca;background:#762f39;border-radius:.5rem;padding:.42rem .6rem;margin:.15rem 0 .4rem}
+.commerce-ui.light .client-cart .cart-point-error{background:#fff0eb;color:#80291e}
+.noctiva-ui .client-order-actions button[type=submit]{background:#5f8f5a;color:#0d1a0b;font-weight:700}
+`;

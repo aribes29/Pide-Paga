@@ -43,13 +43,21 @@ export function parseStoreHours(form:URLSearchParams):ParseResult {
 
 export function renderStoreHours(hours:StoreHours):string {
   const safeTime = (time?:string) => time && isoTime.test(time) ? time : '';
-  return '<fieldset class="store-hours"><legend>Horario semanal</legend>'
-    + '<p>Horas locales. Para una jornada partida, añade una segunda franja. Las franjas no pueden cruzar medianoche.</p>'
+  return '<fieldset class="store-hours" data-weekly-hours><legend>Horario semanal</legend>'
+    + '<p>Horas locales. Las franjas no pueden cruzar medianoche.</p>'
+    + '<p class="store-hours-week-summary" data-hours-week-summary></p>'
+    + '<div class="store-hours-tools" hidden><button type="button" data-copy-monday aria-describedby="copy-monday-explainer">Copiar lunes a laborables</button><small id="copy-monday-explainer">Sustituye el horario de martes a viernes.</small><span data-copy-notice role="status"></span></div>'
     + keys.map(day => {
       const field = 'hours_'+day;
       const row = hours[day];
-      return `<fieldset class="store-hours-day"><legend>${days[day]}</legend><label>Estado <select name="${field}_mode"><option value="closed"${row.closed?' selected':''}>Cerrado</option><option value="open"${row.closed?'':' selected'}>Abierto</option></select></label>`
-        + slots.map((slot,i)=>`<div class="store-hours-slot"><label>Apertura ${i+1} <input type="time" name="${field}_${slot}_start" value="${safeTime(row[slot]?.start)}"></label><label>Cierre ${i+1} <input type="time" name="${field}_${slot}_end" value="${safeTime(row[slot]?.end)}"></label></div>`).join('')
-        + '</fieldset>';
+      const summary = row.closed ? 'Cerrado' : [row.first, row.second].filter(Boolean).map(slot => safeTime(slot?.start)+'–'+safeTime(slot?.end)).join(' · ');
+      return `<fieldset class="store-hours-day" data-hour-day="${day}"><legend>${days[day]}</legend>
+        <div class="store-hours-head"><span class="store-hours-day-name" aria-hidden="true">${days[day]}</span>
+        <label data-hour-fallback>Estado <select name="${field}_mode"><option value="closed"${row.closed?' selected':''}>Cerrado</option><option value="open"${row.closed?'':' selected'}>Abierto</option></select></label>
+        <label class="store-hours-switch" hidden><input type="checkbox" role="switch" aria-label="Abrir el ${days[day].toLowerCase()}" data-hour-switch${row.closed?'':' checked'}> <span data-hour-state></span></label>
+        <span class="store-hours-summary" data-hour-summary>${summary}</span></div>`
+        + `<div class="store-hours-ranges" data-hour-ranges>`
+        + slots.map((slot,i)=>`<div class="store-hours-slot" data-hour-slot="${slot}"><label>Apertura ${i+1} <input type="time" name="${field}_${slot}_start" value="${safeTime(row[slot]?.start)}"></label><label>Cierre ${i+1} <input type="time" name="${field}_${slot}_end" value="${safeTime(row[slot]?.end)}"></label></div>`).join('')
+        + '<button type="button" data-hour-second hidden>Añadir segunda franja</button></div></fieldset>';
     }).join('') + '</fieldset>';
 }

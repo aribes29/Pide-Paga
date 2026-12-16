@@ -106,7 +106,7 @@ test('el propietario da de alta un producto y recupera su foto privada', async()
   const signed=await login(request,'test-owner',owner);
   const landing=await request('/tiendas/noctiva',{headers:signed});
   const landingHtml=await landing.text();
-  assert.match(landingHtml, /href="\/tiendas\/noctiva\/productos\/nuevo"[^>]+aria-label="Producto\+"/);
+  assert.match(landingHtml, /href="\/tiendas\/noctiva\/productos\/nuevo"[^>]+aria-label="Nuevo producto"/);
   assert.doesNotMatch(landingHtml,/No se admiten encargos ni pagos en esta prueba/);
   const form=await request(productUrl,{headers:signed});
   assert.equal(form.status,200);assert.match(await form.text(), /enctype="multipart\/form-data"/);
@@ -152,7 +152,7 @@ test('valida el alta y mantiene los productos separados por tienda y permisos',a
   const tooLarge=await post(signed,productForm({photo:new File([new Uint8Array(1_600_000)],'foto.png',{type:'image/png'})}));
   assert.equal(tooLarge.status,413);
   assert.equal(raw.prepare('SELECT count(*) n FROM store_products').get().n,0);
-  assert.doesNotMatch(await (await request('/tiendas/noctiva',{headers:staff})).text(),/aria-label="Producto\+"/);
+  assert.doesNotMatch(await (await request('/tiendas/noctiva',{headers:staff})).text(),/aria-label="Nuevo producto"/);
   assert.equal((await post(signed,productForm())).status,303);
   const {id}=raw.prepare('SELECT id FROM store_products').get();
   assert.equal((await request('/tiendas/otra/productos/'+id+'/foto',{headers:other})).status,404);
@@ -517,10 +517,10 @@ test('la barra común abre una vista por opción y reserva ajustes al propietari
     const base='/tiendas/noctiva';
     const cases=[
       ['', 'Productos', /id="catalog-heading"/],
-      ['/productos/nuevo','Producto+', /id="product-form"/],
+      ['/productos/nuevo','Nuevo producto', /id="product-form"/],
       ['/pedidos','Pedidos', /class="inventory" aria-label="Lista de pedidos"/],
       ['/puntos','Puntos de entrega', /Todavía no hay puntos registrados/],
-      ['/puntos?vista=nuevo','Punto Entrega+', /class="point-fields(?: [^"]*)?"/],
+      ['/puntos?vista=nuevo','Nuevo punto', /class="point-fields(?: [^"]*)?"/],
       ['/productos/papelera','Papelera', /<h2 class="merchant-title sr-only">Papelera<\/h2>/],
       ['?vista=ajustes','Ajustes', /data-order-volume/],
     ];

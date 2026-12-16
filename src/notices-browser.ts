@@ -1,6 +1,6 @@
 export {};
 
-const candidate='main :is([role="status"],[role="alert"])';
+const candidate='main :is([role="status"],[role="alert"]):not([data-inline-only])';
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
 const noticeDurationMs=3000;
 const exitMs=240;

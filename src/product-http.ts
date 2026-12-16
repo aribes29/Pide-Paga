@@ -28,7 +28,7 @@ const html={'Content-Type':'text/html; charset=utf-8'};
 const localForm={...html,'Referrer-Policy':'same-origin'};
 const json={'Content-Type':'application/json; charset=utf-8'};
 const editForm={...localForm,'Content-Security-Policy':
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"};
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"};
 
 function pageNumber(url:URL,key='pagina') {
   const requested=url.searchParams.get(key) ?? '';

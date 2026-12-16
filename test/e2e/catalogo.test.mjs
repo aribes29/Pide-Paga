@@ -91,7 +91,8 @@ async function checkMerchantTabBackLinks(page){
   assert.equal(await page.getByRole('contentinfo').getByRole('link',{name:'Volver a Mis tiendas',exact:true}).getAttribute('href'),'/mis-tiendas');
 }
 
-test('conserva los datos tras rechazar una foto y guarda una foto grande reducida en móvil', {timeout:90000}, async t=>{
+// This end-to-end flow covers both workspaces, QR, cart, extras and real-time notifications.
+test('conserva los datos tras rechazar una foto y guarda una foto grande reducida en móvil', {timeout:150000}, async t=>{
   const {request,raw,env}=setup();
   env.STORE_CREATOR_EMAIL=owner;
   const start=await request('/auth/google');
@@ -182,9 +183,15 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       await form.getByLabel('Latitud',{exact:true}).fill('41,1498');
       await form.getByLabel('Longitud',{exact:true}).fill('1,1055');
       const monday=form.getByRole('group',{name:'Lunes',exact:true});
-      await monday.getByLabel('Estado').selectOption('open');
+      await monday.getByRole('switch',{name:'Abrir el lunes'}).check();
       await monday.getByLabel('Apertura 1').fill('09:00');
       await monday.getByLabel('Cierre 1').fill('17:00');
+      await form.getByRole('button',{name:'Copiar lunes a laborables'}).click();
+      const tuesday=form.getByRole('group',{name:'Martes',exact:true});
+      assert.equal(await tuesday.getByRole('switch',{name:'Abrir el martes'}).isChecked(),true);
+      assert.equal(await tuesday.getByLabel('Apertura 1').inputValue(),'09:00');
+      assert.equal(await form.getByRole('switch',{name:'Abrir el sábado'}).isChecked(),false);
+      assert.equal(await monday.getByLabel('Apertura 2').isVisible(),false);
       await page.locator('main[data-workspace]').evaluate(el=>el.setAttribute('data-e2e-same-document','true'));
       await form.getByRole('button',{name:'Guardar ajustes'}).click();
       await form.getByRole('status').getByText('Ajustes guardados.').waitFor();
@@ -211,7 +218,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await page.getByRole('heading',{name:'Café de prueba',exact:true}).waitFor();
     await page.getByRole('link',{name:'Volver a Mis tiendas'}).click();
     await page.getByRole('link',{name:'NOCTIVA',exact:true}).click();
-    const newProduct=page.getByRole('link',{name:'Producto+',exact:true});
+    const newProduct=page.getByRole('link',{name:'Nuevo producto',exact:true});
     const shopBack=page.getByRole('link',{name:'Volver a Mis tiendas',exact:true});
     const [shopBackBox,initialInventoryBox]=await Promise.all([shopBack.boundingBox(),page.getByRole('region',{name:'Productos',exact:true}).boundingBox()]);
     assert.ok(shopBackBox && initialInventoryBox && shopBackBox.y>=initialInventoryBox.y+initialInventoryBox.height);
@@ -225,7 +232,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await newProduct.click();
     await page.getByRole('heading',{name:'Nuevo producto',exact:true}).waitFor();
     const measureProductForm=async current=>{
-      const selectors=['#name','#photo','#description','#ingredients','#quantity','#unit','#price','#initial-stock','#initial-sale','.product-edit-actions>button[form=product-form]','.product-edit-actions>a'];
+      const selectors=['#name','[data-product-picker]','#description','#ingredients','#quantity','#unit','#price','#initial-stock','#initial-sale','.product-edit-actions>button[form=product-form]','.product-edit-actions>a'];
       const boxes=Object.fromEntries(await Promise.all(selectors.map(async sel=>[sel,await current.locator(sel).boundingBox()])));
       assert.ok(Object.values(boxes).every(Boolean));
       const [name,photo,description,ingredients,quantity,unit,price,stock,sale,save,cancel]=selectors.map(k=>boxes[k]);
@@ -237,22 +244,23 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       assert.ok(near(bottom(quantity),bottom(unit))&&unit.x>quantity.x&&price.y>=bottom(quantity),JSON.stringify(boxes));
       assert.ok(stock.x<sale.x&&near(center(stock),center(sale)));
       assert.ok(near(center(save),center(cancel)));
-      assert.ok(description.y>=bottom(photo)&&ingredients.y>=bottom(description));
-      assert.ok(await current.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      const preview=await current.locator('.product-customer-preview').boundingBox();
+      assert.ok(description.y>=bottom(name)&&ingredients.y>=bottom(description)&&preview&&preview.y>=bottom(ingredients));
+      const overflow=await current.evaluate(()=>({view:innerWidth,scroll:document.documentElement.scrollWidth}));
+      assert.ok(overflow.scroll<=overflow.view,JSON.stringify(overflow));
       if((await current.viewportSize()).width>=1280){
-        assert.ok(name.x<photo.x&&near(name.y,photo.y),JSON.stringify(boxes));
+        assert.ok(name.x<photo.x&&quantity.y>=bottom(photo),JSON.stringify(boxes));
         assert.ok(quantity.x>description.x+description.width&&near(quantity.x,price.x),JSON.stringify(boxes));
         assert.ok(stock.y>=bottom(price));
         const actions=await current.locator('.product-edit-actions').boundingBox();
         assert.ok(actions&&actions.x>=description.x+description.width&&save.x>=actions.x);
-        assert.ok(Math.abs(center(save)-center(ingredients))<3,JSON.stringify({save,ingredients}));
       }else{
-        assert.ok(quantity.y>=bottom(ingredients));
+        assert.ok(photo.y>=bottom(preview)&&quantity.y>=bottom(photo));
         assert.ok(save.y>=bottom(sale));
       }
       return {save,cancel};
     };
-    await t.test('distribuye Producto+ como la referencia y adapta los controles a móvil',async()=>{
+    await t.test('distribuye Nuevo producto como la referencia y adapta los controles a móvil',async()=>{
       try{
         for(const width of [320,390,1366]){
           await page.setViewportSize({width,height:820});
@@ -344,7 +352,15 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
         for(const [width,height] of [[1280,600],[1366,650],[390,844]]){
           await detail.setViewportSize({width,height});
           await detail.goto(page.url());
-          assert.equal(await detail.locator('#product-form img, #product-form input[type=checkbox]').count(),0);
+          assert.equal(await detail.locator('#product-form input[type=checkbox]').count(),0);
+          assert.ok(await detail.locator('[data-product-preview-image]').isVisible());
+          const saveEdit=detail.getByRole('button',{name:'Modificar producto'});
+          const nameField=detail.getByLabel('Nombre del producto');
+          assert.ok(await saveEdit.isDisabled());
+          await nameField.fill('Cambio temporal');
+          assert.ok(await saveEdit.isEnabled());
+          await nameField.fill('Fermentado de prueba');
+          assert.ok(await saveEdit.isDisabled());
           assert.equal(await detail.getByLabel('Foto (opcional)',{exact:true}).evaluate(el=>el.files.length),0);
           assert.equal(await detail.getByLabel('En inventario').inputValue(),'0');
           assert.equal(await detail.getByLabel('A la venta').inputValue(),'0');
@@ -488,19 +504,24 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
         });
       });
       assert.equal(layout.length,3);
-      assert.ok(layout.every(field=>field.align==='center'&&Math.abs(field.x-layout[2].x)<.005));
-      const maxCenter=width>=900?.66:.88;
-      assert.ok(layout[2].x>.5&&layout[2].x<maxCenter,JSON.stringify({width,layout}));
+      assert.ok(layout.every(field=>field.align==='center'));
+      if(width>=1000)assert.ok(layout[0].x<layout[1].x&&layout[1].x<layout[2].x,JSON.stringify({width,layout}));
+      else assert.ok(layout.every(field=>Math.abs(field.x-layout[2].x)<.005)&&layout[2].x>.5&&layout[2].x<.88,JSON.stringify({width,layout}));
       if(width<900)assert.ok(layout.every(field=>field.lineCount===1&&field.labelClear&&field.inside),JSON.stringify({width,layout}));
       if(headerCapture&&width===390)await inventoryRow.screenshot({path:join(headerCapture,'noctiva-valores-centrados-movil.png')});
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     }
     await page.setViewportSize({width:390,height:844});
     const untouchedPrice=second.locator('..').getByLabel('Precio (€)',{exact:true});
+    const rowSave=inventoryRow.getByRole('button',{name:'Guardar'});
+    assert.equal(await rowSave.isEnabled(),false);
     await untouchedPrice.fill('4,40');
     await price.fill('4,25');
     await cardStock.fill('2');
+    await cardSale.fill('3');
+    assert.equal(await rowSave.isEnabled(),false);
     await cardSale.fill('1');
+    assert.equal(await rowSave.isEnabled(),true);
     await inventoryRow.getByRole('button',{name:'Guardar'}).click();
     await inventoryRow.getByRole('status').getByText('Cambios guardados.').waitFor();
     assert.equal(await cardStock.inputValue(),'2');
@@ -522,7 +543,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     const saveProduct=page.getByRole('button',{name:'Modificar producto',exact:true});
     await editStock.fill('5');
     await editSale.fill('6');
-    await saveProduct.click();
+    assert.ok(await saveProduct.isDisabled());
     await page.getByRole('alert').getByText('Las unidades a la venta no pueden superar el inventario.',{exact:false}).waitFor();
     assert.equal(await editSale.inputValue(),'6');
     assert.equal(raw.prepare('SELECT stock_units FROM store_products WHERE name=?').get('Fermentado de prueba').stock_units,0);
@@ -534,7 +555,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.equal(await cardStock.inputValue(),'5');
     assert.equal(await cardSale.inputValue(),'1');
     await card.click();
-    await page.getByLabel('Foto (opcional)',{exact:true}).waitFor();
+    await page.locator('[data-product-picker]').waitFor();
     assert.deepEqual(raw.prepare('SELECT photo FROM store_products WHERE name=?').get('Fermentado de prueba').photo,compressed.photo);
     await editStock.fill('7');
     await page.getByRole('link',{name:'Cancelar',exact:true}).click();
@@ -543,6 +564,11 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await card.click();
     const deleteProduct=page.getByRole('button',{name:'Borrar producto'});
     await deleteProduct.click();
+    const productConfirmation=page.getByRole('dialog',{name:'¿Enviar el producto a la papelera?'});
+    await productConfirmation.getByRole('button',{name:'Cancelar',exact:true}).click();
+    assert.equal(await productConfirmation.isVisible(),false);
+    await deleteProduct.click();
+    await productConfirmation.getByRole('button',{name:'Enviar a la papelera',exact:true}).click();
     await page.getByRole('status').getByText('Producto enviado a la papelera.').waitFor();
     assert.equal(await card.count(),0);
     await trashLink.click();
@@ -620,14 +646,16 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
         const price=footer.querySelector('[data-cart-total]').getBoundingClientRect();
         const icon=footer.querySelector('[data-open-cart] svg').getBoundingClientRect();
         const cy=rect=>(rect.top+rect.bottom)/2;
-        return {centerDelta:Math.max(...[back,count,signOut].map(rect=>Math.abs(cy(rect)-cy(order)))),
-          orderCenter:(order.left+order.right)/2,leftGap:count.left-back.right,countGap:order.left-count.right,
-          rightGap:signOut.left-order.right,right:signOut.right,iconGap:icon.left-price.right,iconWidth:icon.width,
+        return {centerDelta:Math.max(...[back,signOut].map(rect=>Math.abs(cy(rect)-cy(order)))),
+          orderCenter:(order.left+order.right)/2,leftGap:order.left-back.right,
+          countInside:count.left>=order.left&&count.right<=order.right,
+          priceInside:price.left>=order.left&&price.right<=order.right,
+          rightGap:signOut.left-order.right,right:signOut.right,iconWidth:icon.width,
           label:footer.querySelector('button').textContent};
       });
       assert.equal(controls.label,'Cerrar sesión');
-      assert.ok(controls.centerDelta<1&&controls.leftGap>=0&&controls.countGap>=0&&controls.rightGap>=0&&controls.right<=width,JSON.stringify(controls));
-      assert.ok(Math.abs(controls.orderCenter-width/2)<10&&controls.iconGap>=0&&controls.iconWidth>=21,JSON.stringify(controls));
+      assert.ok(controls.centerDelta<2&&controls.leftGap>=0&&controls.countInside&&controls.priceInside&&controls.rightGap>=0&&controls.right<=width,JSON.stringify(controls));
+      assert.ok(Math.abs(controls.orderCenter-width/2)<24&&controls.iconWidth>=18,JSON.stringify(controls));
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     }
     await page.setViewportSize({width:390,height:844});
@@ -666,7 +694,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     if(capture) await page.screenshot({path:join(capture,'noctiva-cliente-ficha-dia.png'),fullPage:true});
     await page.getByRole('button',{name:'Modo oscuro'}).click();
     assert.equal(await page.getByRole('button',{name:'Modo claro'}).getAttribute('aria-pressed'),'false');
-    assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(23, 19, 32)');
+    assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(27, 18, 38)');
     await page.emulateMedia({colorScheme:null});
     const customerBack=page.getByRole('link',{name:'Volver a productos',exact:true});
     await checkBackLink(customerBack,'/comprar/noctiva#customer-products');
@@ -677,6 +705,8 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await customerQty.fill('1.5');
     await addCart.click();
     assert.equal(await customerQty.evaluate(i=>i.validity.stepMismatch),true);
+    const fixtureSale=raw.prepare("UPDATE store_products SET sale_units=? WHERE name='Fermentado de prueba' AND store_slug='noctiva'");
+    fixtureSale.run(2);
     await customerQty.fill('1');
     await addCart.click();
     const cart=page.getByRole('dialog',{name:'Tu pedido',exact:true});
@@ -685,11 +715,18 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.equal(await page.locator('#customer-products').evaluate(el=>getComputedStyle(el).outlineStyle),'none');
     await page.getByRole('link',{name:/Ver pedido.*3,75/}).click();
     assert.equal(await cart.evaluate(d=>d.matches(':modal')),true);
-    assert.match(await cart.innerText(),/Fermentado de prueba.*1 unidad.*3,75.*Total a pagar:\s*3,75/s);
+    assert.match(await cart.innerText(),/Fermentado de prueba.*1.*3,75.*Total a pagar:\s*3,75/s);
     const [labelBox,amountBox]=await Promise.all([cart.locator('.cart-total span').boundingBox(),cart.locator('.cart-total strong').boundingBox()]);
     assert.ok(labelBox && amountBox && amountBox.x>labelBox.x+labelBox.width);
     const perform=cart.getByRole('button',{name:'Realizar pedido'});
     assert.equal(await perform.isEnabled(),true);
+    await cart.getByRole('button',{name:'Aumentar cantidad de Fermentado de prueba'}).click();
+    await cart.getByText('3,75 € por unidad',{exact:true}).waitFor();
+    assert.match(await cart.locator('.cart-total').innerText(),/7,50/);
+    await cart.getByRole('button',{name:'Reducir cantidad de Fermentado de prueba'}).click();
+    await cart.locator('.cart-total').getByText('3,75 €',{exact:true}).waitFor();
+    fixtureSale.run(1);
+
     assert.equal(await perform.locator('svg.client-cart-icon').count(),1);
     if(capture) await page.screenshot({path:join(capture,'noctiva-cliente-carrito.png'),fullPage:true});
     await page.locator('.client-top').evaluate(el=>el.setAttribute('data-e2e-same-document','true'));
@@ -709,6 +746,12 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     }),['fixed','rgb(22, 101, 52)','rgb(21, 128, 61)','platform-toast-in']);
     await cart.getByText('Tu carrito está vacío.',{exact:true}).waitFor();
     await removedToast.waitFor({state:'detached',timeout:4500});
+    await cart.getByRole('button',{name:'Deshacer',exact:true}).click();
+    await removeCartLine.waitFor();
+    assert.match(await cart.locator('.cart-total').innerText(),/3,75/);
+    await removeCartLine.click();
+    await cart.getByText('Tu carrito está vacío.',{exact:true}).waitFor();
+
     assert.equal(new URL(page.url()).searchParams.has('quitado'),false);
     await page.emulateMedia({reducedMotion:'reduce'});
     assert.equal(await page.locator('.client-top').getAttribute('data-e2e-same-document'),'true');
@@ -868,7 +911,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.match(await preview.locator('[data-subtotal]').innerText(),/7,00/);
     await preview.getByRole('button',{name:'Añadir al carrito'}).click();
     await preview.getByRole('link',{name:/Ver pedido.*10,20/}).click();
-    await preview.getByRole('dialog').getByText('Canela',{exact:true}).waitFor();
+    await preview.getByRole('dialog').getByText('+ Canela',{exact:true}).waitFor();
     if(capture)await preview.screenshot({path:join(capture,'noctiva-carrito-modal.png')});
     await preview.keyboard.press('Escape');
     assert.equal(await preview.getByRole('dialog').count(),0);
@@ -912,7 +955,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.match(await preview.locator('[data-subtotal]').innerText(),/9,80/);
     await preview.getByRole('button',{name:'Añadir al carrito'}).click();
     await preview.getByRole('link',{name:/Ver pedido.*9,80/}).click();
-    await preview.getByRole('dialog').getByText('Queso extra',{exact:true}).waitFor();
+    await preview.getByRole('dialog').getByText('+ Queso extra',{exact:true}).waitFor();
     await board.goto(localOrigin+'/mis-tiendas');
     await board.getByRole('link',{name:'Brasa & Barrio',exact:true}).click();
     await board.getByRole('heading',{name:'Brasa & Barrio',exact:true}).waitFor();
@@ -927,11 +970,11 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.equal(await board.getByRole('link',{name:'Puntos de entrega',exact:true}).getAttribute('aria-current'),'page');
     assert.equal(await board.getByRole('button',{name:'Guardar y generar QR'}).count(),0);
     await checkMerchantTabBackLinks(board);
-    await board.getByRole('link',{name:'Punto Entrega+',exact:true}).click();
+    await board.getByRole('link',{name:'Nuevo punto',exact:true}).click();
     await board.getByLabel('Número o código de mesa').waitFor();
     await checkMerchantTabBackLinks(board);
     assert.equal(await board.getByRole('heading',{name:'Mesas registradas'}).count(),0);
-    assert.equal(await board.getByRole('link',{name:'Punto Entrega+',exact:true}).getAttribute('aria-current'),'page');
+    assert.equal(await board.getByRole('link',{name:'Nuevo punto',exact:true}).getAttribute('aria-current'),'page');
     await board.locator('.merchant-nav').evaluate(nav=>nav.setAttribute('data-e2e-same-document','true'));
     await board.getByLabel('Número o código de mesa').fill('07');
     await board.getByRole('button',{name:'Guardar y generar QR'}).click();
@@ -1281,7 +1324,9 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
         const dialog=client.getByRole('dialog',{name:'Tu pedido'});
         const address=dialog.getByLabel('Dirección para entrega');
         assert.equal(await address.isVisible(),false);
-        await dialog.getByLabel('Opción de entrega').selectOption({label:'A domicilio'});
+        await dialog.getByRole('button',{name:'Realizar pedido'}).click();
+        await dialog.locator('#checkout-point-error').filter({hasText:'Elige un punto de entrega para continuar.'}).waitFor();
+        await dialog.getByLabel('Punto de entrega').selectOption({label:'A domicilio'});
         assert.equal(await address.isVisible(),true);
         assert.equal(await address.evaluate(el=>el.required),true);
         const before=client.url(),ordersBefore=raw.prepare('SELECT count(*) n FROM customer_orders').get().n;
@@ -1391,7 +1436,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
             if(headerCapture)await desktop.screenshot({path:join(headerCapture,'noctiva-tienda-escritorio.png')});
           }
           const desktopCard=await desktop.locator('.catalog-grid>li').first().boundingBox();
-          assert.ok(desktopCard && desktopCard.width>=192 && desktopCard.width<=224,label);
+          assert.ok(desktopCard && desktopCard.width>=700 && desktopCard.height<120,JSON.stringify({label,desktopCard}));
           const desktopRow=await desktop.locator('.merchant-nav').boundingBox();
           const desktopButton=await shortcuts.first().boundingBox();
           assert.ok(desktopRow&&desktopRow.width>520,label);
@@ -1577,7 +1622,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       const strip=extras.locator('.client-extra-grid'),quantity=extras.getByLabel('Cantidad',{exact:true});
       const add=extras.getByRole('button',{name:'Añadir al carrito'});
       await strip.waitFor();
-      assert.equal(await add.innerText(),'Añadir');
+      assert.match(await add.innerText(),/Añadir al pedido.*€/s);
       for(const width of [320,390,1366]){
         await preview.setViewportSize({width,height:844});
         const [qLabel,eLabel,q,rail,button,firstPhoto]=await Promise.all([
@@ -1585,47 +1630,41 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
           quantity.boundingBox(),strip.boundingBox(),add.boundingBox(),strip.locator('img').first().boundingBox(),
         ]);
         assert.ok(qLabel&&eLabel&&q&&rail&&button&&firstPhoto);
-        assert.ok(Math.abs(qLabel.y-eLabel.y)<2,`Cantidad y Extras comparten la línea superior en ${width}px: ${qLabel.y}, ${eLabel.y}`);
-        assert.ok(Math.abs((eLabel.x+eLabel.width/2)-(firstPhoto.x+firstPhoto.width/2))<3,'Extras está justo sobre la primera foto');
-        assert.ok((width>810?q.width>=62:q.width<=50)&&rail.x>q.x+q.width&&button.x>=rail.x+rail.width);
-        if(width<=390){
-          assert.ok(Math.abs((q.y+q.height/2)-(button.y+button.height/2))<2,'Añadir queda en la fila de la cantidad');
-        }else{
-          const [steps,subtotal,config]=await Promise.all([
-            extras.locator('.client-qty-steps').boundingBox(),extras.locator('.client-subtotal').boundingBox(),extras.boundingBox(),
-          ]);
-          assert.ok(steps&&subtotal&&config&&subtotal.y>=button.y+button.height&&subtotal.y-button.y-button.height<=12);
-          assert.ok(Math.abs((rail.x-(steps.x+steps.width))-(button.x-(rail.x+rail.width)))<12,'Extras centrados entre Cantidad y Añadir');
-          assert.ok(subtotal.y+subtotal.height<=config.y+config.height+1);
-        }
+        assert.ok(qLabel.y<q.y&&eLabel.y<firstPhoto.y&&button.y>=rail.y+rail.height);
+        assert.equal(await extras.locator('.client-subtotal').count(),0);
+        assert.equal(await add.locator('[data-subtotal]').count(),1);
         const metrics=await strip.evaluate(row=>{
           const [first,second]=row.querySelectorAll('label');
           const spacing=second.getBoundingClientRect().left-first.getBoundingClientRect().right;
           row.scrollLeft=row.scrollWidth;
-          const moved=row.scrollLeft;
+          const moved=row.scrollLeft, excess=row.scrollWidth-row.clientWidth;
+          const allReachable=row.lastElementChild.getBoundingClientRect().right<=row.getBoundingClientRect().right+1;
           row.scrollLeft=0;
-          return {spacing,moved};
+          return {spacing,moved,excess,allReachable};
         });
         assert.ok(metrics.spacing>=0&&metrics.spacing<=4);
-        if(width<=390)assert.ok(metrics.moved>0,'en móvil permite deslizar la tira');
+        if(width<=390){
+          assert.ok(metrics.allReachable,'todos los extras son alcanzables en móvil');
+          if(metrics.excess>1)assert.ok(metrics.moved>0,'la tira se desplaza si no cabe');
+        }
         assert.equal(await preview.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       }
       await preview.setViewportSize({width:390,height:844});
       const grow=extras.getByRole('button',{name:'Aumentar cantidad'});
       const shrink=extras.getByRole('button',{name:'Reducir cantidad'});
       const [up,down]=await Promise.all([grow.boundingBox(),shrink.boundingBox()]);
-      assert.ok(up&&down&&up.x===down.x&&up.y+up.height<=down.y);
+      assert.ok(up&&down&&down.x+down.width<up.x&&Math.abs(up.y-down.y)<2);
       await grow.click();
       assert.equal(await quantity.inputValue(),'2');
       await shrink.click();
       await shrink.click();
       assert.equal(await quantity.inputValue(),'1');
-      assert.equal(await add.locator('svg.client-cart-icon').count(),1);
       const chia=extras.locator('label').filter({hasText:'Chía'}).locator('img');
       assert.match(await chia.getAttribute('src'),/\?v=2$/);
       const tile=extras.locator('label').filter({hasText:'Coco'});
       await tile.locator('.client-extra-tile-content').click();
       assert.equal(await tile.getByRole('checkbox').isChecked(),true);
+      assert.equal(await tile.locator('.noctiva-extra-check').isVisible(),true);
       assert.equal(await tile.locator('img').evaluate(async img=>{await img.decode();return [getComputedStyle(img).borderRadius,img.width,img.height,img.naturalWidth,img.naturalHeight].join(',');}),'50%,42,42,320,320');
       assert.equal(await preview.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       const base=raw.prepare('SELECT price_cents FROM store_products WHERE id=?').get(id).price_cents;

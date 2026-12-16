@@ -36,3 +36,14 @@ test('cerrar el día descarta valores anteriores y no los vuelve a pintar',()=>{
   assert(result.ok);
   assert.deepEqual(result.hours,defaultStoreHours());
 });
+
+test('renders compact schedule scaffolding without changing submitted field names', () => {
+  const html=renderStoreHours(defaultStoreHours());
+  assert.equal((html.match(/role="switch"/g)??[]).length,7);
+  assert.match(html,/data-copy-monday[^>]*>Copiar lunes a laborables/);
+  assert.match(html,/Sustituye el horario de martes a viernes/);
+  assert.match(html,/data-hours-week-summary/);
+  assert.match(html,/data-hour-day="sat"/);
+  assert.match(html,/name="hours_mon_mode"><option value="closed" selected/);
+  assert.match(html,/data-hour-second hidden>Añadir segunda franja/);
+});

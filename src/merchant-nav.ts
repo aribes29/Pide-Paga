@@ -15,8 +15,8 @@ const icons:Record<MerchantSection,string>={
 export function merchantNav({slug,active,canManage,count}:MerchantNavigation):string {
   const base='/tiendas/'+encodeURIComponent(slug);
   const items:Array<[MerchantSection,string,string]>=[['products','Productos',base]];
-  if(canManage)items.push(['new-product','Producto+',base+'/productos/nuevo'],['orders','Pedidos',base+'/pedidos'],
-    ['points','Puntos de entrega',merchantPointsUrl(slug)],['new-point','Punto Entrega+',merchantNewPointUrl(slug)],
+  if(canManage)items.push(['new-product','Nuevo producto',base+'/productos/nuevo'],['orders','Pedidos',base+'/pedidos'],
+    ['points','Puntos de entrega',merchantPointsUrl(slug)],['new-point','Nuevo punto',merchantNewPointUrl(slug)],
     ['extras','Extras',base+'/extras'],['trash','Papelera',merchantTrashUrl(slug)],['settings','Ajustes',base+'?vista=ajustes']);
   return `<nav class="merchant-nav" aria-label="Opciones de tienda">${items.map(([id,label,href])=>
     `<a class="merchant-nav-link${id==='settings'?' merchant-nav-settings':''}" href="${href}" title="${label}" aria-label="${label}"${active===id?' aria-current="page"':''}>

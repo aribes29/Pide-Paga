@@ -84,7 +84,7 @@ test('el QR lleva a la mesa tras Google y los pedidos guardan un punto válido d
     assert.match(await(await request('/tiendas/brasa-y-barrio/pedidos/'+tableOrder,{headers:merchant})).text(),/Mesa A-07/);
     assert.equal((await post(request,customer.headers,'/comprar/noctiva/productos/'+natural+'/anadir',{quantity:'1'})).status,303);
     const pickupView=await(await request('/comprar/noctiva?ver=pedido',{headers:customer.headers})).text();
-    assert.match(pickupView,/Punto de recogida.*Comercio colaborador \(prueba\).*Calle de prueba, 1/s);
+    assert.match(pickupView,/Punto de entrega.*Comercio colaborador \(prueba\).*Calle de prueba, 1/s);
     const pickupOrder=crypto.randomUUID();
     assert.equal((await post(request,customer.headers,'/comprar/noctiva/realizar-pedido',{pedido:pickupOrder,total:'320',punto:pickupId})).status,303);
     assert.match(await(await request('/tiendas/noctiva/pedidos/'+pickupOrder,{headers:merchant})).text(),/Recogida: Comercio colaborador \(prueba\)/);
