@@ -911,7 +911,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.match(await preview.locator('[data-subtotal]').innerText(),/7,00/);
     await preview.getByRole('button',{name:/Añadir al (?:carrito|pedido)/}).click();
     await preview.getByRole('link',{name:/Ver pedido.*10,20/}).click();
-    await preview.getByRole('dialog').getByText('+ Canela',{exact:true}).waitFor();
+    await preview.getByRole('dialog').locator('.noctiva-cart-extra').getByText('Canela',{exact:true}).waitFor();
     if(capture)await preview.screenshot({path:join(capture,'noctiva-carrito-modal.png')});
     await preview.keyboard.press('Escape');
     assert.equal(await preview.getByRole('dialog').count(),0);
