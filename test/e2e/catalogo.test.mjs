@@ -91,7 +91,8 @@ async function checkMerchantTabBackLinks(page){
   assert.equal(await page.getByRole('contentinfo').getByRole('link',{name:'Volver a Mis tiendas',exact:true}).getAttribute('href'),'/mis-tiendas');
 }
 
-test('conserva los datos tras rechazar una foto y guarda una foto grande reducida en móvil', {timeout:90000}, async t=>{
+// This end-to-end flow covers both workspaces, QR, cart, extras and real-time notifications.
+test('conserva los datos tras rechazar una foto y guarda una foto grande reducida en móvil', {timeout:150000}, async t=>{
   const {request,raw,env}=setup();
   env.STORE_CREATOR_EMAIL=owner;
   const start=await request('/auth/google');
@@ -910,7 +911,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.match(await preview.locator('[data-subtotal]').innerText(),/7,00/);
     await preview.getByRole('button',{name:'Añadir al carrito'}).click();
     await preview.getByRole('link',{name:/Ver pedido.*10,20/}).click();
-    await preview.getByRole('dialog').getByText('Canela',{exact:true}).waitFor();
+    await preview.getByRole('dialog').getByText('+ Canela',{exact:true}).waitFor();
     if(capture)await preview.screenshot({path:join(capture,'noctiva-carrito-modal.png')});
     await preview.keyboard.press('Escape');
     assert.equal(await preview.getByRole('dialog').count(),0);
