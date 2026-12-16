@@ -189,14 +189,8 @@ html:has(body.noctiva-ui.merchant-ui){scroll-padding-bottom:calc(84px + env(safe
 .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-product-badges{display:flex;flex-wrap:wrap;gap:.22rem .35rem;align-items:center}
 .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-product-badges .noctiva-culture{font-size:.72rem;line-height:1.15;padding:.22rem .48rem;font-weight:700}
 .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-edit-copy{margin:0;color:var(--merchant-muted);font-size:.8rem}
-.noctiva-ui.merchant-ui .catalog .catalog-with-stock .product-availability{
-  margin:0;padding:.22rem .48rem;border-radius:999px;background:#e4eedf;color:#285342;font-weight:600;opacity:1;
-}
-.noctiva-ui.merchant-ui .catalog .catalog-with-stock .product-availability[data-availability=low]{background:#f7e0b7;color:#714007}
-.noctiva-ui.merchant-ui .catalog .catalog-with-stock .product-availability[data-availability=out]{background:#f8dfda;color:#842f35}
-.noctiva-ui.merchant-ui .catalog .catalog-with-stock .product-availability[data-availability=hidden]{background:#eee3f1;color:#654277}
 .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock{
-  --step-height:48px;
+  --step-height:40px;
   display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem .45rem;align-items:start;
   margin:0;padding:.48rem .6rem .58rem;background:transparent;border:0;border-top:1px solid #eee1d7;border-radius:0;
 }
@@ -215,7 +209,7 @@ html:has(body.noctiva-ui.merchant-ui){scroll-padding-bottom:calc(84px + env(safe
 .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock-stepper{display:flex;position:relative;min-width:0}
 .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock-stepper:has(.card-stock-arrows:not([hidden])) input{border-start-end-radius:0;border-end-end-radius:0}
 .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock-arrows{
-  display:grid;flex:0 0 clamp(32px,10vw,44px);grid-template-rows:repeat(2,minmax(var(--step-height),1fr));
+  display:grid;flex:0 0 clamp(28px,9vw,38px);grid-template-rows:repeat(2,minmax(var(--step-height),1fr));
   border:1px solid #baa9b3;border-inline-start:0;border-start-end-radius:12px;border-end-end-radius:12px;min-width:0;
 }
 .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock-arrows button{
@@ -227,21 +221,22 @@ html:has(body.noctiva-ui.merchant-ui){scroll-padding-bottom:calc(84px + env(safe
 .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock-arrows button:hover:not([aria-disabled=true]){background:#e8d9ef}
 .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock-arrows button[aria-disabled=true]{color:#938496;cursor:default}
 .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock .card-stock-save{
-  grid-column:1/-1;grid-row:auto;justify-self:end;width:auto;min-width:7rem;padding-inline:.85rem;
-  min-height:48px;background:var(--merchant-sage);color:#142711;border:0;border-radius:12px;font-weight:700;
+  grid-column:1/-1;grid-row:auto;justify-self:end;width:auto;min-width:5.5rem;padding:.24rem .7rem;
+  min-height:44px;background:var(--merchant-sage);color:#142711;border:0;border-radius:10px;font-size:.86rem;font-weight:700;
 }
-.noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock .card-stock-save:disabled:not([data-card-saved]){background:#eee5df;color:#655360;opacity:1;cursor:default}
+.noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock .card-stock-save:disabled:not([data-card-saved]){background:#48664c;color:#fff6e9;opacity:1;cursor:default}
 .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock .card-stock-save[data-card-saved]{background:var(--merchant-sage);color:#142711;opacity:1}
 .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock [data-level-error]{grid-row:2;grid-column:1/-1;color:#862d34;border-color:#dbb4ae;background:#ffede8}
 @media(min-width:1020px){
   .noctiva-ui.merchant-ui .catalog .catalog-with-stock{grid-template-columns:minmax(0,1fr)}
   .noctiva-ui.merchant-ui .catalog .catalog-with-stock>li{grid-template-columns:minmax(12rem,.9fr) minmax(0,1.7fr);align-items:center}
   .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock{
-    grid-template-columns:repeat(3,minmax(0,1fr)) minmax(7rem,.9fr);border-top:0;border-left:1px solid #eee1d7;
+    grid-template-columns:repeat(3,minmax(0,1fr)) minmax(5.5rem,.75fr);border-top:0;border-left:1px solid #eee1d7;
   }
   .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock .card-stock-save{grid-column:4;grid-row:1;align-self:end}
 }
 @media(min-width:1020px) and (pointer:fine){
-  .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock{--step-height:27px}
+  .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock{--step-height:24px}
+  .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock .card-stock-save{min-height:38px}
 }
 `;

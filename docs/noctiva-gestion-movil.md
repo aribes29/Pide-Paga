@@ -7,3 +7,5 @@ El inventario trata la foto como miniatura de trabajo y muestra solo estados que
 ### Controles de inventario por tarjeta
 
 La foto, la variedad y la cantidad por envase sirven de entrada a la edición; se conserva el fondo crema. En inventario y A la venta se pueden escribir o modificar con flechas. Las flechas no guardan ni llaman al servidor: solo editan el campo. La subida de A la venta se detiene al alcanzar el inventario; si se escribe un número fuera de los límites, se explica debajo y se bloquea Guardar. Se usa el mismo formulario de inventario y el mismo control de concurrencia del servidor. Tras un guardado confirmado se muestra «Guardado ✓» brevemente en el botón compacto.
+
+En las tarjetas de gestión de NOCTIVA se muestra la variedad sin otro estado a su lado: las cantidades ya se leen en Inventario y A la venta. Guardar usa un verde apagado cuando está deshabilitado y el salvia activo cuando se edita la tarjeta. El cambio no afecta a los avisos de disponibilidad que ven los clientes.

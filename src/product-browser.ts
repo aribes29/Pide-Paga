@@ -35,16 +35,6 @@ function mountProductControls() {
             const field=card.elements.namedItem(current),original=card.elements.namedItem(before);
             return field instanceof HTMLInputElement&&original instanceof HTMLInputElement&&field.value.trim().replace(',','.')===original.value.replace(',','.');
           });
-        const previous=card.elements.namedItem('previousSale');
-        const visible=card.elements.namedItem('catalogVisible');
-        const badge=card.closest('li')?.querySelector<HTMLElement>('[data-availability]');
-        if(previous instanceof HTMLInputElement&&badge){
-          const units=Number(previous.value);
-          const tone=visible instanceof HTMLInputElement&&visible.value==='0'?'hidden':units===0?'out':units<=3?'low':'visible';
-          const status=tone==='hidden'?'No visible':tone==='out'?'Agotado':tone==='low'?(units===1?'Queda 1':`Quedan ${units}`):'Visible';
-          badge.dataset.availability=tone;
-          if(badge.textContent!==status)badge.textContent=status;
-        }
         const stock=card.elements.namedItem('stockUnits'),sale=card.elements.namedItem('saleUnits'),price=card.elements.namedItem('price');
         if(!(stock instanceof HTMLInputElement)||!(sale instanceof HTMLInputElement)||!(price instanceof HTMLInputElement))return;
         const stockIssue=!stock.validity.valid?'Indica un inventario entero no negativo.':'';
