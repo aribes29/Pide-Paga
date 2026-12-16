@@ -352,8 +352,8 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
           await nameField.fill('Fermentado de prueba');
           assert.ok(await saveEdit.isDisabled());
           assert.equal(await detail.getByLabel('Foto (opcional)',{exact:true}).evaluate(el=>el.files.length),0);
-          assert.equal(await detail.getByLabel('En inventario').inputValue(),'0');
-          assert.equal(await detail.getByLabel('A la venta').inputValue(),'0');
+          assert.equal(await detail.getByLabel('En inventario',{exact:true}).inputValue(),'0');
+          assert.equal(await detail.getByLabel('A la venta',{exact:true}).inputValue(),'0');
           await measureProductForm(detail);
           assert.ok(await detail.locator('[data-product-upload-image]').isVisible());
           const trash=detail.getByRole('button',{name:'Borrar producto'});
@@ -489,7 +489,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       assert.ok(layout[0].x<layout[1].x&&layout[1].x<layout[2].x);
       assert.ok(layout.every(field=>field.inside&&field.height>=48&&Math.abs(field.y-layout[0].y)<2),JSON.stringify(layout));
       assert.deepEqual(layout.map(field=>field.mode),['numeric','numeric','decimal']);
-      assert.ok(await inventoryRow.getByText('€',{exact:true}).isVisible());
+      assert.ok(await inventoryRow.getByText('Precio (€)',{exact:true}).isVisible());
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     }
     await page.setViewportSize({width:390,height:844});
@@ -513,6 +513,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.equal(await rowSave.isEnabled(),true);
     await inventoryRow.getByRole('button',{name:'Guardar'}).click();
     await inventoryRow.getByRole('status').getByText('Cambios guardados.').waitFor();
+    assert.equal(await inventoryRow.getByRole('button',{name:'Guardado ✓',exact:true}).isDisabled(),true);
     assert.equal(await cardStock.inputValue(),'2');
     assert.equal(await cardSale.inputValue(),'1');
     assert.equal(await price.inputValue(),'4,25');
@@ -1856,8 +1857,33 @@ test('gestión NOCTIVA a 360 px: editar sin perder cambios, inventario y navegac
     assert.ok(await footer.locator('.shop-action-short:visible').evaluateAll(nodes=>nodes.every(el=>getComputedStyle(el).whiteSpace==='nowrap')));
     const first=page.getByRole('form',{name:'Existencias de Yocool Helveticus'});
     const second=page.getByRole('form',{name:'Existencias de Yocool Shirota'});
-    const stock=first.getByLabel('En inventario'),sale=first.getByLabel('A la venta'),save=first.getByRole('button',{name:'Guardar'});
+    const stock=first.getByLabel('En inventario',{exact:true}),sale=first.getByLabel('A la venta',{exact:true}),save=first.getByRole('button',{name:'Guardar'});
     await first.waitFor();
+    assert.equal(await save.isDisabled(),true);
+    const card=page.getByRole('link',{name:'Yocool Helveticus',exact:true});
+    assert.match(await card.innerText(),/Helveticus.*Helveticus.*400 g · Toca para editar/s);
+    const bg=await card.locator('..').evaluate(el=>getComputedStyle(el).backgroundColor);
+    assert.equal(bg,'rgb(255, 246, 233)','mantiene el fondo crema de la tarjeta');
+    for(const width of [320,360,430,1366]){
+      await page.setViewportSize({width,height:800});
+      const [formBox,saveBox,inventory,saleField,priceField]=await Promise.all([
+        first.boundingBox(),save.boundingBox(),stock.boundingBox(),sale.boundingBox(),first.getByLabel('Precio (€)',{exact:true}).boundingBox()]);
+      assert.ok(formBox&&saveBox&&saveBox.width<formBox.width*.8&&saveBox.height>=48);
+      assert.ok(inventory&&saleField&&priceField&&Math.abs(inventory.y-saleField.y)<2&&Math.abs(inventory.y-priceField.y)<2);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+      assert.equal(await first.locator('[data-card-field=price] [data-card-step]').count(),0);
+    }
+    await page.setViewportSize({width:360,height:800});
+    const addInventory=first.getByRole('button',{name:'Aumentar unidades en inventario',exact:true});
+    const removeInventory=first.getByRole('button',{name:'Reducir unidades en inventario',exact:true});
+    const addSale=first.getByRole('button',{name:'Aumentar unidades a la venta',exact:true});
+    const removeSale=first.getByRole('button',{name:'Reducir unidades a la venta',exact:true});
+    await addInventory.click();assert.equal(await stock.inputValue(),'5');
+    await addSale.click();await addSale.click();assert.equal(await sale.inputValue(),'5');
+    assert.equal(await addSale.isDisabled(),true);
+    assert.equal(await second.getByRole('button',{name:'Guardar',exact:true}).isDisabled(),true);
+    await removeSale.click();await removeSale.click();assert.equal(await sale.inputValue(),'3');
+    await removeInventory.click();assert.equal(await stock.inputValue(),'4');
     assert.equal(await save.isDisabled(),true);
     if(capture){
       await page.locator('.catalog-grid img,.hero.night').evaluateAll(images=>Promise.all(images.map(img=>img.decode())));
