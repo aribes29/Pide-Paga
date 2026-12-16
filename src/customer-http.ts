@@ -136,7 +136,7 @@ function cartContents(base:string,cart:Cart,{point,pickup,home,homeAddress,addre
       </form>`;
     const price=`<strong class="cart-line-price">${row.available?money(row.units*row.price_cents):row.sale_units===0?'Agotado':row.units>row.sale_units?'Quedan '+row.sale_units:'Revisar'}</strong>`;
     const remove=`<form class="compact-form" action="${escape(withPoint(actions+'/quitar',point))}" method="post" data-cart-mutation>${variant}<button class="remove-line" type="submit" aria-label="Quitar ${name} del carrito" title="Quitar del carrito"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/></svg>${noctiva?'<span>Eliminar</span>':''}</button></form>`;
-    const unitPrice=row.price_cents>0&&(noctiva||row.units>1)?`<small data-cart-unit-price>${money(row.price_cents)} por unidad</small>`:'';
+    const unitPrice=row.price_cents>0&&row.units>1?`<small data-cart-unit-price>${money(row.price_cents)} por unidad</small>`:'';
     let extras:{id:string;name:string;label?:string;price_cents:number}[]=[];
     try{extras=JSON.parse(row.extras_snapshot??'[]');}catch{/* No badge for missing metadata. */}
     const pricing=`data-passive-cart-line="${escape(row.id)}" data-cart-units="${row.units}" data-cart-available="${row.available?'1':'0'}" data-cart-variant="${escape(row.variant)}" data-cart-base-cents="${row.price_cents===null?'':row.price_cents-extras.reduce((sum,e)=>sum+e.price_cents,0)}" data-cart-extra-cents="${escape(JSON.stringify(Object.fromEntries(extras.map(e=>[e.id,e.price_cents]))))}"`;
@@ -146,7 +146,7 @@ function cartContents(base:string,cart:Cart,{point,pickup,home,homeAddress,addre
       const summary=variety?.tone==='premium'?'Mezcla de 4 cultivos':variety?.summary;
       return `<li class="noctiva-cart-line" ${pricing}>${row.has_photo?`<img class="noctiva-cart-photo" src="${escape(actions+'/foto')}" width="64" height="64" alt="" loading="lazy">`:'<span class="noctiva-cart-photo no-photo" aria-hidden="true">·</span>'}
         <div class="cart-line-info"><strong>${name}</strong>${weight||summary?`<small class="noctiva-cart-line-meta">${escape([weight,summary].filter(Boolean).join(' · '))}</small>`:''}
-        ${extras.length?`<div class="noctiva-cart-extras">${extras.map(e=>`<span class="noctiva-cart-extra"><span aria-hidden="true">✓</span> <span>+ ${escape(e.name)}</span><small data-cart-extra-price="${escape(e.id)}"> · ${money(e.price_cents)}</small></span>`).join('')}</div>`:(row.extras_label?`<small>+ ${escape(row.extras_label)}</small>`:'')}${unitPrice}</div>
+        ${extras.length?`<div class="noctiva-cart-extras">${extras.map(e=>`<span class="noctiva-cart-extra"><span aria-hidden="true">✓</span> <span>${escape(e.label||e.name)}</span><small data-cart-extra-price="${escape(e.id)}"> · +${money(e.price_cents)}</small></span>`).join('')}</div>`:(row.extras_label?`<small>+ ${escape(row.extras_label)}</small>`:'')}${unitPrice}</div>
         <div class="cart-line-actions">${price}${stepper}${remove}</div></li>`;
     }
     return `<li ${pricing}><div class="cart-line-info"><strong>${name}</strong>
@@ -217,7 +217,7 @@ function noctivaDetail(store:CustomerStore,item:CustomerDetail,extras:readonly E
   const extrasPrice=picked.reduce((n,e)=>n+e.price_cents,0)*quantity;
   const priceTotal=money(item.price_cents*quantity+extrasPrice);
   const stock=limit===0?'Agotado':limit===1?'Queda 1':'Quedan '+limit;
-  const ingredients=item.ingredients?.trim().replace(/\bazucar\b/giu,word=>word[0]==='A'?'Azúcar':'azúcar');
+  const ingredients=item.ingredients?.trim().replace(/\bLECHE(?=\s)/g,(_word:string,offset:number)=>offset===0?'Leche':'leche').replace(/\bazucar\b/giu,word=>word[0]==='A'?'Azúcar':'azúcar');
   const milk=!!variety||/\bleche\b/iu.test(ingredients??'');
   const preserve=!!variety;
   const back=withPoint(base+'#customer-products',point);

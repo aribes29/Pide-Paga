@@ -101,7 +101,10 @@ export const customerCatalog=(db:Database)=>({
     return results;
   },
   async cart(session:string,slug:string):Promise<CartItem[]> {
-    const {results}=await db.prepare(`SELECT c.product_id AS id,c.name,c.price_cents,c.sale_units,c.units,c.variant,c.extras_label,c.extras_snapshot,c.available,
+    const {results}=await db.prepare(`SELECT c.product_id AS id,c.name,c.price_cents,c.sale_units,c.units,c.variant,c.extras_label,c.available,
+      (SELECT json_group_array(json_set(j.value,'$.label',coalesce(e.label,json_extract(j.value,'$.name'))))
+       FROM json_each(c.extras_snapshot) j
+       LEFT JOIN store_extras e ON e.store_slug=c.store_slug AND e.id=json_extract(j.value,'$.id')) AS extras_snapshot,
       p.quantity_milli,p.unit,(p.photo_type IS NOT NULL) AS has_photo
       FROM customer_cart_priced c LEFT JOIN store_products p ON p.store_slug=c.store_slug AND p.id=c.product_id AND p.deleted_at IS NULL AND p.catalog_visible=1
       WHERE c.session_hash=? AND c.store_slug=? ORDER BY c.name COLLATE NOCASE,c.product_id,c.variant`)
