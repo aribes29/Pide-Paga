@@ -58,6 +58,8 @@ body.commerce-ui.noctiva-ui.light{color-scheme:only light}
 .commerce-ui .client-section-head .muted{margin:0;text-align:right;font-size:.85rem}
 .commerce-ui .catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(9px,2vw,16px);margin:0;justify-items:stretch}
 .commerce-ui .catalog-grid>li{max-width:none;display:flex}
+.commerce-ui :is([data-live-product],[data-live-buy],[data-live-stock],.catalog-grid,label[data-live-extra-retired])[hidden]{display:none!important}
+.commerce-ui .catalog-grid>li.noctiva-unavailable:not([inert]) img{opacity:.64;filter:saturate(.55)}
 .commerce-ui .catalog-grid a{display:flex;flex-direction:column;flex:1;min-width:0;border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--ink);box-shadow:var(--shadow);transition:transform .16s ease;overflow:hidden}
 .commerce-ui .catalog-grid a:hover{transform:translateY(-2px)}
 .commerce-ui .catalog-grid img,.commerce-ui .catalog-no-photo{background:var(--soft);width:100%;height:auto;max-height:225px;aspect-ratio:4/3;object-fit:cover;flex:none}
@@ -491,3 +493,10 @@ export const customerCartCss=`
   .client-cart.noctiva-cart .cart-line-actions .remove-line{font-size:.72rem}
 }
 `.trim();
+
+/* Availability changes do not replace the card or the purchase form. */
+export const customerAvailabilityCss=`
+.commerce-ui .catalog-grid .noctiva-unavailable .client-description{opacity:.72}
+.commerce-ui :is(.client-extra-tile,.client-extra):has(input:disabled){opacity:.63;cursor:not-allowed}
+.commerce-ui :is(.client-extra-tile,.client-extra):has(input:disabled) [data-extra-sold-out]{font-weight:700}
+`;
