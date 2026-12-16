@@ -71,11 +71,6 @@ function show(source:HTMLElement) {
   const entry:Notice={source,toast,temporary,key,timer:0,url:location.href,query:source.dataset.noticeQuery};
   if(availability){
     for(const prior of active)if(prior.source.hasAttribute('data-availability-notice'))stop(prior,true);
-    const close=document.createElement('button');
-    close.type='button';close.className='platform-toast-dismiss';close.textContent='×';
-    close.setAttribute('aria-label','Cerrar aviso');
-    close.addEventListener('click',()=>{clearTimeout(entry.timer);leave(entry);});
-    toast.append(close);
   }
   seen.set(source,entry);
   active.add(entry);

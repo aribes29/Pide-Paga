@@ -1802,6 +1802,12 @@ test('ficha Yocool PREMIUM muestra stock real, calcula extras y confirma sin sal
       const [art,purchase]=await Promise.all([media.boundingBox(),page.locator('.noctiva-product-purchase').boundingBox()]);
       assert.ok(art&&purchase);
       assert.ok(width>800?purchase.x>=art.x+art.width-1:purchase.y>art.y+art.height);
+      const button=await page.getByRole('button',{name:/Añadir al pedido.*6,70/}).evaluate(el=>{
+        const {left,width,height}=el.getBoundingClientRect();
+        const config=el.closest('.client-order-config').getBoundingClientRect();
+        return {width,height,configWidth:config.width,rightOffset:Math.abs(left+width-config.right)};
+      });
+      assert.ok(button.width<=button.configWidth*.95&&button.height>=48&&button.rightOffset<1,JSON.stringify({width,button}));
       assert.equal(await page.locator('.noctiva-product-main').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 246, 233)');
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     }
@@ -2077,7 +2083,7 @@ test('actualiza existencias y retiradas en carta y ficha abiertas sin recargar n
     assert.match(await detail.locator('[data-summary-total]').innerText(),/4,50/);
     assert.match(await list.locator('#price-'+first).innerText(),/4,50/);
     assert.equal(await list.locator('.platform-toast').count(),0);
-    await soldToast.getByRole('button',{name:'Cerrar aviso'}).click();
+    assert.equal(await soldToast.getByRole('button').count(),0,'el aviso lateral no tiene botón de cierre');
     await soldToast.waitFor({state:'detached'});
     await lino.locator('.client-extra-tile-content').click();
     assert.equal(await lino.getByRole('checkbox').isChecked(),true);
