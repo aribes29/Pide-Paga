@@ -900,7 +900,9 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.match(await preview.locator('[data-subtotal]').innerText(),/7,00/);
     await preview.getByRole('button',{name:/Añadir al (?:carrito|pedido)/}).click();
     await preview.getByRole('link',{name:/Ver pedido.*10,20/}).click();
-    await preview.getByRole('dialog').getByText('+ Canela',{exact:true}).waitFor();
+    const cinnamonBadge=preview.getByRole('dialog').locator('.noctiva-cart-extra').filter({hasText:'Canela'});
+    await cinnamonBadge.getByText('Canela',{exact:true}).waitFor();
+    assert.match(await cinnamonBadge.locator('[data-cart-extra-price]').innerText(),/\+0,30/);
     if(capture)await preview.screenshot({path:join(capture,'noctiva-carrito-modal.png')});
     await preview.keyboard.press('Escape');
     assert.equal(await preview.getByRole('dialog').count(),0);
@@ -1842,8 +1844,10 @@ test('ficha Yocool PREMIUM muestra stock real, calcula extras y confirma sin sal
     const updated=page.getByRole('link',{name:/Ver pedido.*6,70/});
     await updated.click();
     const cart=page.getByRole('dialog',{name:'Tu pedido'});
-    await cart.getByText(/^\+ .*calabaza$/i).waitFor();
-    assert.match(await cart.locator('.noctiva-cart-extra').innerText(),/0,20/);
+    const pumpkinBadge=cart.locator('.noctiva-cart-extra').filter({hasText:'Calabaza'});
+    await pumpkinBadge.getByText('Calabaza',{exact:true}).waitFor();
+    assert.match(await pumpkinBadge.locator('[data-cart-extra-price]').innerText(),/\+0,20/);
+    assert.equal(await cart.locator('[data-cart-unit-price]').count(),0);
     assert.ok(await cart.locator('.noctiva-cart-photo').isVisible());
     assert.match(await cart.getByRole('button',{name:/Realizar pedido/}).innerText(),/1 artículo.*6,70/);
     assert.ok(await cart.getByText('Pedido de prueba. No se cobrará ningún importe.').isVisible());
