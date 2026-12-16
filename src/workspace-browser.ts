@@ -173,7 +173,7 @@ if (main && scope && typeof fetch === 'function' && typeof DOMParser === 'functi
     const form = event.target;
     if (event.defaultPrevented || !(form instanceof HTMLFormElement) || form.method !== 'post' ||
       (form.enctype !== 'application/x-www-form-urlencoded' && !form.hasAttribute('data-extra-form')) || form.hasAttribute('data-point-async') ||
-      form.hasAttribute('data-quick-add')) return;
+      form.hasAttribute('data-quick-add') || form.hasAttribute('data-noctiva-detail')) return;
     const submitter = event.submitter;
     const action = submitter?.getAttribute('formaction') ?? form.action;
     const url = new URL(action,location.href);
