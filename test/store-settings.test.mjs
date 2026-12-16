@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {origin,owner,setup} from './shop-fixture.mjs';
@@ -67,6 +68,14 @@ test('Google Maps solo se ofrece si hay una clave separada; no abre permisos ext
     assert.equal(iframe.status,200);
     assert.match(iframe.headers.get('Content-Security-Policy'),/sandbox allow-scripts;/);
     assert.doesNotMatch(iframe.headers.get('Content-Security-Policy'),/allow-same-origin/);
-    assert.match(await iframe.text(),/data-google-map="fixture-placeholder-not-a-key"/);
+    const html=await iframe.text();
+    assert.match(html,/data-google-map="fixture-placeholder-not-a-key"/);
+    assert.doesNotMatch(html,/src="\/mapa-ajustes\.js"/);
+    const bootstrap=html.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1];
+    assert.ok(bootstrap);
+    const digest=createHash('sha256').update(bootstrap).digest('base64');
+    const scripts=iframe.headers.get('Content-Security-Policy').split(';').find(d=>d.trim().startsWith('script-src'));
+    assert.ok(scripts.includes("'sha256-"+digest+"'"));
+    assert.doesNotMatch(scripts,/unsafe-inline|unsafe-eval/);
   }finally{raw.close();}
 });
