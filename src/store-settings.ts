@@ -112,6 +112,10 @@ export const settingsCss=`
 .store-operating .store-map-tools small{flex:1;min-width:min(100%,14rem)}
 .store-map-stage :is(iframe,svg){display:block;width:100%;height:clamp(220px,32vw,370px);border:1px solid var(--line,#b8c5bb);border-radius:12px}
 .store-map-stage{position:relative}
+@media(min-width:800px){
+  .store-operating .store-map-stage{width:50%}
+  .store-operating .store-map-stage :is(iframe,svg){height:clamp(220px,19vw,270px)}
+}
 .store-map-stage iframe[data-map-loading]{position:absolute;inset:0 auto auto 0;visibility:hidden;pointer-events:none}
 .store-map-feedback{min-block-size:1.4em;margin:-.35rem 0 0;font-size:.86rem;color:var(--muted,#526157)}
 .store-map-schematic svg{background:var(--soft,#edf5ef)}

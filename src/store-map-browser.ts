@@ -20,7 +20,7 @@ child.pidePagaMapsReady=()=>{
   if(failed||!child.google?.maps){fail();return;}
   try{
     const maps=child.google.maps;
-    const map=new maps.Map(root,{center:reus,zoom:13,streetViewControl:false,mapTypeControl:false,fullscreenControl:false,gestureHandling:'cooperative'});
+    const map=new maps.Map(root,{center:reus,zoom:13,streetViewControl:false,mapTypeControl:false,fullscreenControl:false,cameraControl:false,zoomControl:true,gestureHandling:'cooperative'});
     const marker=new maps.Marker({map,visible:false,title:'Ubicación de la tienda'});
     const area=new maps.Circle({map,clickable:false,visible:false,strokeColor:'#176abe',strokeWeight:2,fillColor:'#4a89e7',fillOpacity:.2});
     let last:Point|null=null;
