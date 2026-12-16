@@ -19,3 +19,15 @@ if (toggle instanceof HTMLButtonElement && knob instanceof HTMLElement) {
     try { localStorage.setItem(preference,light?'day':'night'); } catch { /* Preference stays on this page. */ }
   });
 }
+
+// Preserve vertical working position while making the active tab visible on narrow screens.
+function revealActiveMerchantTab(){
+  const nav=document.querySelector<HTMLElement>('.noctiva-ui.merchant-ui .merchant-nav');
+  const current=nav?.querySelector<HTMLElement>('[aria-current=page]');
+  if(!nav||!current||nav.scrollWidth<=nav.clientWidth)return;
+  const outer=nav.getBoundingClientRect(), item=current.getBoundingClientRect();
+  if(item.left<outer.left||item.right>outer.right)
+    nav.scrollLeft+=item.left+item.width/2-outer.left-outer.width/2;
+}
+revealActiveMerchantTab();
+document.addEventListener('pide-paga:workspace-changed',revealActiveMerchantTab);

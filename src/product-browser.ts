@@ -1,4 +1,4 @@
-import { maxPhotoBytes } from './application/product.js';
+import { maxPhotoBytes, parseProductPrice } from './application/product.js';
 import { preparePhoto } from './photo-resize.js';
 
 let pageListeners: AbortController | undefined;
@@ -40,12 +40,27 @@ function mountProductControls() {
         if(previous instanceof HTMLInputElement&&badge){
           const units=Number(previous.value);
           const tone=visible instanceof HTMLInputElement&&visible.value==='0'?'hidden':units===0?'out':units<=3?'low':'visible';
-          const status=tone==='hidden'?'No visible':tone==='out'?'Agotado':tone==='low'?'Quedan pocas unidades':'Visible';
+          const status=tone==='hidden'?'No visible':tone==='out'?'Agotado':tone==='low'?(units===1?'Queda 1':`Quedan ${units}`):'Visible';
           badge.dataset.availability=tone;
           if(badge.textContent!==status)badge.textContent=status;
         }
+        const stock=card.elements.namedItem('stockUnits'),sale=card.elements.namedItem('saleUnits'),price=card.elements.namedItem('price');
+        if(!(stock instanceof HTMLInputElement)||!(sale instanceof HTMLInputElement)||!(price instanceof HTMLInputElement))return;
+        const stockIssue=!stock.validity.valid?'Indica un inventario entero no negativo.':'';
+        sale.setCustomValidity('');
+        const saleIssue=!sale.validity.valid?'Indica una cantidad a la venta entera no negativa.'
+          :!stockIssue&&sale.valueAsNumber>stock.valueAsNumber?'Las unidades a la venta no pueden superar el inventario.':'';
+        sale.setCustomValidity(saleIssue);
+        const priceIssue=parseProductPrice(price.value)===undefined?'Indica un precio mayor que cero, con hasta dos decimales.':'';
+        const issue=stockIssue||saleIssue||priceIssue;
+        const error=card.querySelector<HTMLElement>('[data-level-error]');
+        if(error){if(error.textContent!==issue)error.textContent=issue;error.hidden=!issue;}
+        for(const [field,problem] of [[stock,stockIssue],[sale,saleIssue],[price,priceIssue]] as const){
+          if(problem){field.setAttribute('aria-invalid','true');if(error?.id)field.setAttribute('aria-describedby',error.id);}
+          else {field.removeAttribute('aria-invalid');field.removeAttribute('aria-describedby');}
+        }
         const save=card.querySelector<HTMLButtonElement>('button[type=submit]');
-        if(save)save.disabled=!levels(card)||same&&!card.querySelector('[role=alert]:not([hidden])');
+        if(save)save.disabled=!!issue||same;
       };
       card.addEventListener('input',update,options);
       const observer=new MutationObserver(records=>{if(records.some(r=>r.target===card))update();});
@@ -60,27 +75,94 @@ function mountProductControls() {
     const preview=form.querySelector<HTMLImageElement>('[data-product-preview-image]'),empty=form.querySelector<HTMLElement>('[data-product-no-photo]');
     const name=form.querySelector<HTMLElement>('[data-product-preview-name]'),price=form.querySelector<HTMLElement>('[data-product-preview-price]');
     const initial=preview?.getAttribute('src');
+    const uploadImage=form.querySelector<HTMLImageElement>('[data-product-upload-image]');
+    const undo=form.querySelector<HTMLButtonElement>('[data-product-undo-photo]');
+    const description=form.querySelector<HTMLTextAreaElement>('#description');
+    const stock=form.querySelector<HTMLInputElement>('#initial-stock'),sale=form.querySelector<HTMLInputElement>('#initial-sale');
+    const quantity=form.querySelector<HTMLInputElement>('#quantity'),unit=form.querySelector<HTMLSelectElement>('#unit');
+    const stockStatus=form.querySelector<HTMLElement>('[data-preview-stock]');
+    const culture=form.querySelector<HTMLElement>('[data-preview-culture]');
+    const descriptionPreview=form.querySelector<HTMLElement>('[data-preview-description]');
+    const isNoctiva=!!form.closest('[data-noctiva-editor]');
+    const inputName=form.querySelector<HTMLInputElement>('#name'),inputPrice=form.querySelector<HTMLInputElement>('#price');
+    const priceValue=()=>Number(inputPrice?.value.replace(',','.'));
+    const numberFormatter=new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'});
     let objectUrl:string|undefined;
     const editFields=Array.from(form.querySelectorAll<HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement>('input:not([type=hidden],[type=file]),select,textarea'));
     const original=editFields.map(field=>field.value);
-    let busy=false;
+    let busy=false, committed=false, leaving=false;
+    const dirty=()=>!!photoInput.files?.length||editFields.some((field,i)=>field.value!==original[i]);
+    const allowExit=()=>!isNoctiva||committed||leaving||!dirty()||window.confirm('Hay cambios sin guardar. ¿Quieres salir sin guardarlos?');
+    if(isNoctiva){
+      document.addEventListener('click',event=>{
+        const link=event.target instanceof Element?event.target.closest<HTMLAnchorElement>('a[href]'):null;
+        if(!link||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||link.target&&link.target!=='_self')return;
+        if(link.href.split('#')[0]===location.href.split('#')[0])return;
+        if(!allowExit()){event.preventDefault();event.stopImmediatePropagation();}
+        else if(dirty()&&!committed){leaving=true;window.setTimeout(()=>{leaving=false;},1000);}
+      },{...options,capture:true});
+      window.addEventListener('beforeunload',event=>{
+        if(!committed&&!busy&&!leaving&&dirty()){event.preventDefault();event.returnValue='';}
+      },options);
+      document.addEventListener('pide-paga:workspace-pop',event=>{if(!allowExit())event.preventDefault();},options);
+    }
     const refresh=()=>{
       const valid=levels(form);
-      button.disabled=busy||!valid||('editProduct' in form.dataset&&!photoInput.files?.length&&editFields.every((field,i)=>field.value===original[i]));
-      const inputName=form.querySelector<HTMLInputElement>('#name'),inputPrice=form.querySelector<HTMLInputElement>('#price');
-      if(name)name.textContent=inputName?.value.trim()||'Nombre del producto';
-      if(price)price.textContent=inputPrice?.value.trim()?inputPrice.value.trim()+' €':'Precio por indicar';
+      if(isNoctiva&&stock&&sale){
+        const error=form.querySelector<HTMLElement>('[data-level-error]');
+        for(const field of [stock,sale]){
+          const invalid=field.validity.rangeUnderflow||field.validity.rangeOverflow||field.validity.stepMismatch||field.validity.badInput;
+          if(invalid){field.setAttribute('aria-invalid','true');if(error)field.setAttribute('aria-describedby',error.id);}
+          else if(field!==sale||valid){field.removeAttribute('aria-invalid');field.removeAttribute('aria-describedby');}
+          if(invalid&&error){error.hidden=false;error.textContent=field.validity.rangeUnderflow?'No se permiten existencias negativas.':'Introduce un número entero válido.';}
+        }
+        const amount=quantity?.value.trim();
+        quantity?.setCustomValidity(amount&&Number(amount.replace(',','.'))<0?'La cantidad no puede ser negativa.':'');
+        inputPrice?.setCustomValidity(inputPrice.value.trim()&&priceValue()<0?'El precio no puede ser negativo.':'');
+        for(const field of [quantity,inputPrice]){
+          if(field?.validity.customError){field.setAttribute('aria-invalid','true');}
+          else field?.removeAttribute('aria-invalid');
+          const msg=form.querySelector<HTMLElement>('[data-negative-for="'+field?.id+'"]');
+          if(msg){msg.hidden=!field?.validity.customError;msg.textContent=field?.validationMessage??'';}
+        }
+      }
+      button.disabled=busy||committed||!valid||isNoctiva&&!form.checkValidity()||('editProduct' in form.dataset&&!dirty());
+      const text=inputName?.value.trim()||'';
+      if(name)name.textContent=text||'Nombre del producto';
+      const pack=quantity?.value.trim();
+      if(price)price.textContent=inputPrice?.value.trim()?(isNoctiva&&!Number.isNaN(priceValue())?numberFormatter.format(priceValue()):inputPrice.value.trim()+' €')+(pack&&unit?.value?' · '+pack+' '+unit.value:''):'Precio por indicar';
+      if(stockStatus&&sale){
+        const count=sale.valueAsNumber, visibility=form.dataset.previewVisible!=='0';
+        stockStatus.textContent=!visibility?'No visible':!Number.isFinite(count)?'Existencias por indicar':count===0?'Agotado':count===1?'Queda 1':count<=5?'Quedan '+count:'Disponible';
+      }
+      if(culture&&isNoctiva){
+        const tokens:[RegExp,string,string][]=[[/premium|mixto/i,'4 cultivos','premium'],[/helveticus/i,'Helveticus','helveticus'],[/shirota/i,'Shirota','shirota'],[/gasseri/i,'Gasseri','gasseri'],[/reuteri|gastrus|original/i,'Reuteri','reuteri']];
+        const match=tokens.find(([pattern])=>pattern.test(text));
+        culture.hidden=!match;culture.textContent=match?.[1]??'';culture.dataset.tone=match?.[2]??'';
+      }
+      if(descriptionPreview){
+        const copy=description?.value.trim()??'';
+        descriptionPreview.textContent=isNoctiva&&/premium|mixto/i.test(text)&&/original.+shirota.+gasseri.+helveticus/i.test(copy)
+          ?'Mezcla de los cuatro cultivos: Original, Shirota, Gasseri y Helveticus, 100 g de cada uno':copy||'Descripción breve del producto';
+      }
     };
     const showPhoto=()=>{
       const file=photoInput.files?.[0];
       if(objectUrl)URL.revokeObjectURL(objectUrl);
       objectUrl=file&&/^image\/(?:jpeg|png|webp)$/.test(file.type)?URL.createObjectURL(file):undefined;
       const src=objectUrl??initial;
-      if(preview){if(src)preview.src=src;else preview.removeAttribute('src');preview.hidden=!src;}
+      for(const image of [preview,uploadImage])if(image){
+        if(src)image.src=src;else image.removeAttribute('src');
+        image.hidden=!src;
+        if(image===uploadImage)image.alt=objectUrl?'Vista previa de la nueva foto':'Foto actual del producto';
+      }
+      if(undo)undo.hidden=!file;
       if(empty)empty.hidden=!!src;
       refresh();
     };
     photoInput.addEventListener('change',showPhoto,options);
+    undo?.addEventListener('click',()=>{photoInput.value='';showPhoto();form.querySelector<HTMLElement>('[data-product-picker]')?.focus();},options);
+    document.querySelector('#product-trash-form')?.addEventListener('submit',()=>{leaving=true;window.setTimeout(()=>{leaving=false;},1000);},options);
     const picker=form.querySelector<HTMLButtonElement>('[data-product-picker]'),drop=form.querySelector<HTMLElement>('[data-product-drop]');
     if(picker){picker.hidden=false;photoInput.classList.add('sr-only');photoInput.tabIndex=-1;picker.addEventListener('click',()=>photoInput.click(),options);}
     drop?.addEventListener('dragover',event=>{if(event.dataTransfer?.types.includes('Files')){event.preventDefault();drop.dataset.dragover='';}},options);
@@ -135,6 +217,7 @@ function mountProductControls() {
         const next=new URL(result.location,location.href);
         const expected=form.dataset.returnPath;
         if (next.origin!==location.origin || next.pathname!==expected) throw new Error('Unexpected redirect');
+        committed=true;
         const change:{url:URL;result?:Promise<boolean>}={url:next};
         document.dispatchEvent(new CustomEvent('pide-paga:workspace-load',{detail:change}));
         if (change.result) {
