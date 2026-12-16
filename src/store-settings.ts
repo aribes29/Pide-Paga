@@ -118,9 +118,29 @@ export const settingsCss=`
 .store-coordinates{display:grid;grid-template-columns:repeat(2,minmax(0,10rem));gap:8px}
 .store-hours{border:1px solid var(--line,#b8c5bb);border-radius:12px;padding:8px 12px}
 .store-hours p{margin:0 0 8px;font-size:.86rem}
-.store-hours-day{display:grid;grid-template-columns:minmax(5.5rem,1fr) repeat(2,minmax(0,2fr));gap:8px;border:0;border-top:1px solid var(--line,#b8c5bb);padding:4px 0 8px}
-.store-hours-slot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.store-hours-day:has(option[value=closed]:checked) .store-hours-slot{display:none}
+.store-hours [hidden]{display:none!important}
+.store-hours-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.store-hours-day{border:0;border-top:1px solid var(--line,#b8c5bb);padding:6px 0}
+.store-hours-day legend{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.store-hours-head{display:grid;grid-template-columns:7rem 7rem minmax(0,1fr);align-items:center;gap:8px}
+.store-hours-day-name{font-weight:650}
+.store-operating .store-hours-switch{display:inline-flex;align-items:center;gap:6px;min-height:44px}
+.store-operating .store-hours-switch input{appearance:none;box-sizing:border-box;position:relative;flex:none;width:2.25rem;height:1.3rem;margin:0;border-radius:20px;border:1px solid currentColor;background:var(--surface,#fff);color:var(--ink,#172321)}
+.store-hours-switch input::before{content:'';position:absolute;inset:.19rem auto .19rem .19rem;aspect-ratio:1;border-radius:50%;background:currentColor}
+.store-hours-switch input:checked{background:var(--accent,#155a48);color:#fff;border-color:var(--accent,#155a48)}
+.store-hours-switch input:checked::before{left:auto;right:.19rem}
+.store-hours-summary,.store-hours-tools [role=status]{font-size:.875rem}
+.store-hours-ranges{display:flex;align-items:end;gap:8px;flex-wrap:wrap}
+.store-hours-slot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
+.store-hours-day:has(option[value=closed]:checked) .store-hours-ranges{display:none}
+.store-hours-ranges button,.store-hours-tools button{min-height:44px}
 .store-settings-save{justify-self:start}
-@media(max-width:680px){.store-hours-day{grid-template-columns:minmax(0,1fr)}.store-coordinates{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){
+  .store-hours-head{grid-template-columns:minmax(0,1fr) auto;gap:4px 8px}
+  .store-hours-summary{grid-column:1/-1}
+  .store-hours-ranges{display:grid;grid-template-columns:minmax(0,1fr)}
+  .store-hours-slot{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .store-hours-ranges button{justify-self:start}
+  .store-coordinates{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 `;

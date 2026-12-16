@@ -57,7 +57,81 @@ function setup(){
     schematic.before(frame);
     load.disabled=true;
   },options);
+  setupHours(form,options);
   refresh();
+}
+
+function setupHours(form:HTMLFormElement, options:AddEventListenerOptions){
+  const schedule=form.querySelector<HTMLElement>('[data-weekly-hours]');
+  if(!schedule)return;
+  const weekSummary=schedule.querySelector<HTMLElement>('[data-hours-week-summary]')!;
+  const rows=[...schedule.querySelectorAll<HTMLFieldSetElement>('[data-hour-day]')].map(element=>{
+    const mode=element.querySelector<HTMLSelectElement>('select')!;
+    const toggle=element.querySelector<HTMLInputElement>('[data-hour-switch]')!;
+    const ranges=element.querySelector<HTMLElement>('[data-hour-ranges]')!;
+    const second=element.querySelector<HTMLElement>('[data-hour-slot=second]')!;
+    const secondButton=element.querySelector<HTMLButtonElement>('[data-hour-second]')!;
+    const fields=[...ranges.querySelectorAll<HTMLInputElement>('input')];
+    const state=element.querySelector<HTMLElement>('[data-hour-state]')!;
+    const summary=element.querySelector<HTMLElement>('[data-hour-summary]')!;
+    const model={element,mode,toggle,fields,summary,showSecond:element.dataset.secondExpanded==='true'||fields.slice(2).some(field=>!!field.value),render};
+    function render(){
+      const open=mode.value==='open';
+      toggle.checked=open;
+      state.textContent=open?'Abierto':'Cerrado';
+      ranges.hidden=!open;
+      second.hidden=!model.showSecond;
+      element.dataset.secondExpanded=String(model.showSecond);
+      secondButton.textContent=model.showSecond?'Quitar segunda franja':'Añadir segunda franja';
+      secondButton.setAttribute('aria-expanded',String(model.showSecond));
+      for(const [index,field] of fields.entries())field.disabled=!open||(index>=2&&!model.showSecond);
+      const format=(start:string,end:string)=>start&&end?start+'–'+end:'Por completar';
+      summary.textContent=open
+        ?[format(fields[0].value,fields[1].value),...(model.showSecond?[format(fields[2].value,fields[3].value)]:[])].join(' · ')
+        :'Cerrado';
+    }
+    element.querySelector<HTMLElement>('[data-hour-fallback]')!.hidden=true;
+    toggle.closest('label')!.hidden=false;
+    secondButton.hidden=false;
+    toggle.addEventListener('change',()=>{mode.value=toggle.checked?'open':'closed';render();},options);
+    for(const field of fields)field.addEventListener('input',render,options);
+    secondButton.addEventListener('click',()=>{
+      model.showSecond=!model.showSecond;
+      if(!model.showSecond)for(const field of fields.slice(2))field.value='';
+      render();
+      if(model.showSecond)fields[2].focus();
+    },options);
+    render();
+    return model;
+  });
+  const updateSummary=()=>{
+    const first=rows.find(row=>row.mode.value==='open');
+    if(!first){weekSummary.textContent='Cerrado toda la semana';return;}
+    const same=rows.filter(row=>row.mode.value==='open'&&row.summary.textContent===first.summary.textContent);
+    const names=same.map(row=>row.element.querySelector('legend')!.textContent!.toLowerCase());
+    const time=first.summary.textContent??'';
+    weekSummary.textContent='Abres '+new Intl.ListFormat('es').format(names)+' · '+time
+      +(rows.some(row=>row.mode.value==='open'&&!same.includes(row))?' · Otros días con horario distinto':'');
+  };
+  schedule.addEventListener('input',updateSummary,options);
+  schedule.addEventListener('change',updateSummary,options);
+  schedule.addEventListener('click',updateSummary,options);
+  updateSummary();
+  const button=schedule.querySelector<HTMLButtonElement>('[data-copy-monday]')!;
+  const notice=schedule.querySelector<HTMLElement>('[data-copy-notice]')!;
+  button.closest<HTMLElement>('.store-hours-tools')!.hidden=false;
+  button.addEventListener('click',()=>{
+    const monday=rows.find(row=>row.element.dataset.hourDay==='mon');
+    if(!monday)return;
+    for(const row of rows.filter(row=>['tue','wed','thu','fri'].includes(row.element.dataset.hourDay??''))){
+      row.mode.value=monday.mode.value;
+      row.showSecond=monday.showSecond;
+      row.fields.forEach((field,index)=>field.value=monday.fields[index].value);
+      row.render();
+    }
+    updateSummary();
+    notice.textContent='Horario del lunes copiado de martes a viernes.';
+  },options);
 }
 document.addEventListener('pide-paga:workspace-changing',()=>mount?.abort());
 document.addEventListener('pide-paga:workspace-changed',setup);

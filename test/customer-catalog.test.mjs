@@ -58,12 +58,41 @@ test('cliente Google ve todas las tiendas sin permisos de gestión ni productos 
     assert.ok(cssPath);
     const stylesheet=await request(cssPath);
     assert.equal(stylesheet.status,200);
-    assert.match(await stylesheet.text(),/client-dock-inner>\[data-cart-count\]/);
-    assert.match(shop,/Volver a tiendas<\/span>.*data-cart-count>0 artículos<\/strong>.*Ver pedido:.*Cerrar sesión/s);
-    assert.match(shop,/data-open-cart[^>]*><span>Ver pedido:<\/span> <strong data-cart-total>[^<]+<\/strong> <svg class="client-cart-icon"/);
+    assert.match(await stylesheet.text(),/client-order-link>\[data-cart-count\]/);
+    assert.match(shop,/Volver a tiendas<\/span>.*Ver pedido.*data-cart-count>0 artículos<\/strong>.*Cerrar sesión/s);
+    assert.match(shop,/data-open-cart[^>]*><span>Ver pedido<\/span><strong data-cart-count>[^<]+<\/strong><strong data-cart-total>[^<]+<\/strong> <svg class="client-cart-icon"/);
     assert.equal((await request(detail+'/foto',{headers})).headers.get('Content-Type'),'image/png');
     assert.equal(raw.prepare('SELECT count(*) n FROM store_memberships').get().n,1);
   } finally {raw.close();}
+});
+
+test('el carrito ajusta cantidades de forma atómica y deshace el borrado sin duplicar la línea',async()=>{
+  const {request,raw}=setup();
+  try{
+    raw.exec(`INSERT INTO store_products(id,store_slug,name,description,price_cents,created_at,stock_units,sale_units)
+      VALUES ('${a}','noctiva','Fermentado','Descripción',450,1,3,3);`);
+    const base='/comprar/noctiva', product=base+'/productos/'+a;
+    const one={Cookie:cookie(await login(request,'carrito-uno'))}, other={Cookie:cookie(await login(request,'carrito-dos'))};
+    const post=(path,form,identity=one)=>request(path,{method:'POST',headers:{...identity,Origin:origin,Accept:'application/json'},body:new URLSearchParams(form)});
+    const line=()=>raw.prepare('SELECT units FROM customer_cart_items').get()?.units;
+    assert.equal((await post(product+'/anadir',{quantity:'1',quick:'1'})).status,200);
+    const inc={actual:'1',paso:'1',variant:'[]'};
+    const both=await Promise.all([post(product+'/ajustar',inc),post(product+'/ajustar',inc)]);
+    assert.deepEqual(both.map(r=>r.status).sort(),[200,409]);
+    assert.equal(line(),2);
+    assert.equal((await post(product+'/ajustar',{...inc,actual:'2'},other)).status,409);
+    raw.exec('UPDATE store_products SET sale_units=1;');
+    assert.equal((await post(product+'/ajustar',{...inc,actual:'2'})).status,409);
+    assert.equal((await post(product+'/ajustar',{...inc,actual:'2',paso:'-1'})).status,200);
+    assert.equal(line(),1);
+    const removed=await (await post(product+'/quitar',{variant:'[]'})).json();
+    assert.match(removed.cart,/Deshacer/);
+    assert.equal(line(),undefined);
+    assert.equal((await post(product+'/deshacer',{variant:'[]',cantidad:'1'})).status,200);
+    assert.equal((await post(product+'/deshacer',{variant:'[]',cantidad:'1'})).status,409);
+    assert.equal(line(),1);
+    assert.equal(raw.prepare('SELECT sale_units FROM store_products').get().sale_units,1);
+  }finally{raw.close();}
 });
 
 test('el carrito aísla sesiones y tiendas, suma enteros sin reservar stock antes de realizar el pedido',async()=>{
@@ -320,6 +349,10 @@ test('domicilio es explícito, preserva el recibo y solo se guarda en tiendas ac
     const menu=await(await request(base+'?ver=pedido',{headers:customer})).text();
     assert.match(menu,/value="domicilio">A domicilio/);
     assert.match(menu,/Entrega sujeta a confirmación/);
+    const withoutMode=await post(base+'/realizar-pedido',{...payload,punto:''});
+    assert.equal(withoutMode.status,409);
+    assert.match(await withoutMode.text(),/id="checkout-point-error"[^>]+>Elige un punto de entrega para continuar/);
+
     const missing=await post(base+'/realizar-pedido',{...payload,direccion:' '});
     assert.equal(missing.status,409);
     const page=await missing.text();
@@ -479,4 +512,25 @@ test('renueva solo el lino, la chía y la miel de muestra, sin alterar fotos per
     assert.deepEqual(picture('_chia'),custom);
     assert.deepEqual(picture('_lino'),flax);
   } finally {raw.close();}
+});
+test('NOCTIVA presenta peso, precio y disponibilidad reales en la carta de cliente',async()=>{
+  const {request,raw}=setup();
+  try{
+    raw.exec(`INSERT INTO store_products(id,store_slug,name,description,quantity_milli,unit,price_cents,created_at,stock_units,sale_units)
+      VALUES ('${a}','noctiva','Yocool MIXTO','Descripción anterior',400000,'g',450,1,5,5),
+      ('${b}','noctiva','Yocool Shirota','Descripción anterior',400000,'g',489,2,3,3),
+      ('${c}','noctiva','Yocool Helveticus','Descripción anterior',300000,'g',490,3,1,0)`);
+    raw.prepare('UPDATE store_products SET catalog_visible=1 WHERE id=?').run(c);
+    const customer=await login(request,'cliente'),headers={Cookie:cookie(customer)};
+    const page=await (await request('/comprar/noctiva',{headers})).text();
+    assert.match(page,/data-culture="premium">Premium.*Yocool MIXTO.*4,50.*400 g.*100 g de cada uno.*Quedan 5/s);
+    assert.match(page,/data-culture="shirota">Shirota.*4,89.*400 g.*Quedan 3/s);
+    assert.match(page,/class="noctiva-unavailable".*data-culture="helveticus".*4,90.*300 g.*Agotado/s);
+    assert.match(page,/Elaborado en Reus.*Conservar en frío.*Contiene leche.*Pequeños lotes/s);
+    const detail=await (await request('/comprar/noctiva/productos/'+a,{headers})).text();
+    assert.match(detail,/Reducir cantidad.*cart-quantity.*Aumentar cantidad/s);
+    assert.match(detail,/Añadir al pedido.*data-subtotal.*4,50/s);
+    assert.doesNotMatch(detail,/class="client-subtotal"/);
+    assert.match(detail,/Mezcla de los cuatro cultivos: Original, Shirota, Gasseri y Helveticus, 100 g de cada uno/);
+  }finally{raw.close();}
 });

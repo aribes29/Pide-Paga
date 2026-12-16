@@ -34,7 +34,10 @@ export const d1Orders=(db:Database)=>({
       WHERE s.token_hash=? AND s.idle>? AND s.absolute>? AND size>0 AND invalid=0 AND candidate.total=?
         AND (? IS NULL OR p.id IS NOT NULL)
         AND (? IS NULL OR (p.id IS NULL AND EXISTS (SELECT 1 FROM store_operating_settings WHERE store_slug=? AND home_delivery=1)))
-    ON CONFLICT(id) DO NOTHING RETURNING id`).bind(session,slug,slug,pointId,id,slug,now,homeAddress,session,now,now,total,pointId,homeAddress,slug).first<{id:string}>();
+        AND (p.id IS NOT NULL OR ? IS NOT NULL OR (
+          NOT EXISTS (SELECT 1 FROM delivery_points WHERE store_slug=? AND kind='pickup' AND active=1)
+          AND NOT EXISTS (SELECT 1 FROM store_operating_settings WHERE store_slug=? AND home_delivery=1)))
+    ON CONFLICT(id) DO NOTHING RETURNING id`).bind(session,slug,slug,pointId,id,slug,now,homeAddress,session,now,now,total,pointId,homeAddress,slug,homeAddress,slug,slug).first<{id:string}>();
     return this.receipt(session,slug,id,now);
   },
   receipt(session:string,slug:string,id:string,now:number) {
