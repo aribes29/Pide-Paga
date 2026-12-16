@@ -719,8 +719,8 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     const perform=cart.getByRole('button',{name:'Realizar pedido'});
     assert.equal(await perform.isEnabled(),true);
     await cart.getByRole('button',{name:'Aumentar cantidad de Fermentado de prueba'}).click();
+    await cart.locator('.cart-total').getByText('7,50 €',{exact:true}).waitFor();
     await cart.getByText('3,75 € por unidad',{exact:true}).waitFor();
-    assert.match(await cart.locator('.cart-total').innerText(),/7,50/);
     await cart.getByRole('button',{name:'Reducir cantidad de Fermentado de prueba'}).click();
     await cart.locator('.cart-total').getByText('3,75 €',{exact:true}).waitFor();
     fixtureSale.run(1);
