@@ -135,13 +135,13 @@ body.noctiva-ui.merchant-ui:not(.light){color-scheme:dark;--muted:#cbbddd}
 html:has(body.noctiva-ui.merchant-ui){scroll-padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 @media(max-width:720px){
   .noctiva-ui.merchant-ui .commerce-masthead .client-hero{
-    min-height:116px;padding:52px var(--gap) 7px;align-items:flex-end;
+    min-height:116px;padding:51px var(--gap) 5px;align-items:flex-end;
   }
-  .noctiva-ui.merchant-ui .commerce-masthead .client-hero .client-shop-name{font-size:clamp(1.63rem,7vw,2.2rem);margin:.03rem 0}
+  .noctiva-ui.merchant-ui .commerce-masthead .client-hero .client-shop-name{font-size:clamp(1.63rem,7vw,1.7rem);margin:.03rem 0}
   .noctiva-ui.merchant-ui .commerce-masthead .client-hero .client-eyebrow{font-size:.64rem;line-height:1.18}
   .noctiva-ui.merchant-ui .commerce-masthead .client-top-inner{padding:3px var(--gap);align-items:center;gap:6px}
   .noctiva-ui.merchant-ui .commerce-masthead .client-brand{min-height:48px;padding-inline:.38rem}
-  .noctiva-ui.merchant-ui .commerce-masthead .store-subtitle{font-size:clamp(.72rem,3.35vw,.9rem);line-height:1.22;margin:.16rem 0 0}
+  .noctiva-ui.merchant-ui .commerce-masthead .store-subtitle{font-size:clamp(.72rem,3.35vw,.83rem);line-height:1.22;margin:.16rem 0 0}
   .noctiva-ui.merchant-ui .commerce-masthead .client-hero-art{inset-inline-start:42%}
   .noctiva-ui.merchant-ui .commerce-masthead .client-hero-art .hero{object-position:70% 53%}
   .noctiva-ui.merchant-ui:not(.light) .commerce-masthead .client-hero-art::after{
