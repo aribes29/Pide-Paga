@@ -955,7 +955,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.match(await preview.locator('[data-subtotal]').innerText(),/9,80/);
     await preview.getByRole('button',{name:'Añadir al carrito'}).click();
     await preview.getByRole('link',{name:/Ver pedido.*9,80/}).click();
-    await preview.getByRole('dialog').getByText('Queso extra',{exact:true}).waitFor();
+    await preview.getByRole('dialog').getByText('+ Queso extra',{exact:true}).waitFor();
     await board.goto(localOrigin+'/mis-tiendas');
     await board.getByRole('link',{name:'Brasa & Barrio',exact:true}).click();
     await board.getByRole('heading',{name:'Brasa & Barrio',exact:true}).waitFor();
