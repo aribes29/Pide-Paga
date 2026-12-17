@@ -1,4 +1,4 @@
-import { noctivaVariety } from './noctiva-variety.js';
+import { badgeMarkup, defaultBadgeColor, isBadgeColor, productBadge } from './product-badge.js';
 import type { MerchantSection } from './merchant-nav.js';
 import { trashConfirmDialog, trashConfirmPage, trashConfirmTrigger } from './trash-confirm.js';
 import { backLink } from './back-link.js';
@@ -19,7 +19,8 @@ export const productCss = `*{box-sizing:border-box}body{margin:0;background:#f8f
 const stockText=(count:number)=>qty.format(count)+(count===1?' unidad':' unidades');
 const productUrl=(base:string,id:string)=>`${base}/productos/${encodeURIComponent(id)}`;
 type FormError={error:string;fields?:ProductFields;levels?:{stock:string;sale:string}};
-const draft=(item:ProductDetail):ProductFields=>({
+const draft=(item:ProductDetail,noctiva:boolean):ProductFields=>({
+  shortName:productBadge(item,noctiva)?.label??'',badgeColor:productBadge(item,noctiva)?.color??defaultBadgeColor,
   name:item.name,description:item.description,ingredients:item.ingredients??'',unit:item.unit??'',
   quantity:item.quantity_milli===null?'':String(item.quantity_milli/1000).replace('.',','),
   price:(item.price_cents/100).toFixed(2).replace('.',','),
@@ -29,7 +30,7 @@ const productScreen=(title:string,name:string,base:string,body:string,canManage=
   return merchantPage(name,title,body,{quietHeading:(active==='trash'&&title==='Papelera')||(active==='new-product'&&slug==='noctiva')||compactHeading,nav:{slug,active,canManage}});
 };
 export function productsPage(name:string, base:string, feedback?:FormError, item?:ProductDetail):string {
-  const fields=feedback?.fields??(item?draft(item):undefined);
+  const fields=feedback?.fields??(item?draft(item,base==='/tiendas/noctiva'):undefined);
   const title=item?item.name:'Nuevo producto';
   const detail=item?productUrl(base,item.id):'';
   const back=base+'#catalog-heading';
@@ -73,7 +74,11 @@ export function productsPage(name:string, base:string, feedback?:FormError, item
     <div class="product-edit-grid"${noctivaCreate?' data-noctiva-create':''}>
       <div class="product-edit-copy">
         ${noctivaCreate?'':'<h2 class="product-edit-heading">Producto</h2>'}
-        <div><label for="name">Nombre del producto</label><input id="name" name="name" maxlength="120" required value="${val('name')}"></div>
+        <div class="product-name-fields">
+          <div><label for="name">Nombre del producto</label><input id="name" name="name" maxlength="120" required value="${val('name')}"></div>
+          <div><label for="short-name">Nombre corto</label><input id="short-name" name="shortName" maxlength="24" value="${val('shortName')}" autocomplete="off"></div>
+          <div><label for="badge-color">Color de fondo</label><input id="badge-color" name="badgeColor" type="color" value="${isBadgeColor(fields?.badgeColor)?fields.badgeColor:defaultBadgeColor}"></div>
+        </div>
         <div><label for="description">Descripción</label><textarea id="description" name="description" rows="${noctivaEditor?2:3}" maxlength="1000" required>${val('description')}</textarea>${noctivaEditor?'':`<small>Se mostrará en la ficha del cliente.</small>`}</div>
         <div><label for="ingredients">Ingredientes (opcional)</label><textarea id="ingredients" name="ingredients" rows="${noctivaEditor?2:3}" maxlength="1000">${val('ingredients')}</textarea>${noctivaEditor?'':`<small>Se mostrarán en la ficha del cliente.</small>`}</div>
         ${noctivaEditor&&!noctivaCreate?preview:''}
@@ -140,11 +145,11 @@ export function catalogSection(base:string, items:readonly ProductSummary[], pag
       </form>`:`<div class="card-stock"><span>En inventario <b>${item.stock_units}</b></span><span>A la venta <b>${item.sale_units}</b></span><span>Precio <b>${eur.format(item.price_cents/100)}</b></span></div>`):'';
     const status=!item.catalog_visible?'No visible':item.sale_units===0?'Agotado':item.sale_units<=3?'Quedan pocas unidades':'Visible';
     const tone=!item.catalog_visible?'hidden':item.sale_units===0?'out':item.sale_units<=3?'low':'visible';
-    const variety=inlineStock?noctivaVariety(item.name):null;
+    const badge=badgeMarkup(productBadge(item,inlineStock),escape);
     const weight=item.quantity_milli!==null&&item.unit?`${qty.format(item.quantity_milli/1000)} ${escape(item.unit)} · `:'';
     const availability=`<small class="product-availability" data-availability="${tone}">${status}</small>`;
     return `<li><a href="${url}" aria-label="${escape(item.name)}"${inlineStock?` aria-describedby="catalog-edit-${item.id}"`:` aria-describedby="price-${encodeURIComponent(item.id)}"`}>${picture}<span class="catalog-caption">${inlineStock?
-      `${variety?`<span class="card-product-badges"><span class="noctiva-culture" data-culture="${variety.tone}">${variety.label}</span></span>`:''}<strong>${escape(item.name)}</strong><small class="card-edit-copy" id="catalog-edit-${item.id}">${weight}Toca para editar</small>`:
+      `${badge?`<span class="card-product-badges">${badge}</span>`:''}<strong>${escape(item.name)}</strong><small class="card-edit-copy" id="catalog-edit-${item.id}">${weight}Toca para editar</small>`:
       `<strong>${escape(item.name)}</strong>${availability}<span class="catalog-price" id="price-${item.id}">${eur.format(item.price_cents/100)}</span>`}</span></a>${counts}</li>`;
   }).join('');
   const inventory=items.map(item=>`<li><a href="${productUrl(base,item.id)}">${escape(item.name)}</a><strong>${stockText(item.stock_units)}</strong></li>`).join('');
@@ -248,6 +253,10 @@ export const catalogCss=`[hidden]{display:none!important}.orders-live{margin:1re
 .merchant-workspace .product-edit-grid :is(input,textarea,select){min-inline-size:0;max-inline-size:100%;width:100%}
 .product-edit-grid :is(input:not([type=checkbox]),select){min-block-size:44px}
 .merchant-workspace .product-edit-grid input[type=file].sr-only{inset:0 auto auto 0;width:1px;height:1px;min-block-size:0}
+.product-name-fields{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) max-content;gap:.45rem;align-items:end}
+.product-name-fields>div{min-width:0}
+.merchant-workspace .product-name-fields input[type=color]{width:100%;min-width:48px;padding:.2rem .4rem;cursor:pointer}
+@media(max-width:520px){.product-name-fields{grid-template-columns:minmax(0,1fr) max-content}.product-name-fields>div:first-child{grid-column:1/-1}}
 .product-edit-copy textarea{display:block;min-block-size:44px;block-size:46px;line-height:1.28}
 .product-measures{display:grid;grid-template-columns:minmax(0,1fr) clamp(3.2rem,14cqi,4.6rem) minmax(0,7.3rem);gap:.6rem;align-items:end}
 .product-measures>label{align-self:center}
@@ -341,7 +350,7 @@ export const catalogCss=`[hidden]{display:none!important}.orders-live{margin:1re
 [data-noctiva-editor] [data-preview-stock]{display:block;width:fit-content;margin:.25rem 0 .45rem;color:var(--n-custom-muted,#54415e)}
 [data-noctiva-editor] [data-preview-stock][data-scarce]{color:#754414;background:#f6e1bf;font-size:.8125rem;font-weight:600;border-radius:8px;padding:.16rem .35rem}
 [data-noctiva-editor] .product-preview-card button{min-block-size:48px;width:100%;background:var(--n-custom-confirm,#5f8f5a);color:var(--n-custom-confirm-text,#142711);border-radius:var(--n-custom-button-radius,12px);cursor:default;opacity:.78}
-[data-noctiva-editor] .product-preview-culture{position:absolute;align-self:start;justify-self:center;top:8px;border-radius:99px;background:#e8c07e;padding:3px 10px}
+[data-noctiva-editor] .product-preview-culture{position:absolute;align-self:start;justify-self:center;top:8px;border-radius:99px;background:#e8c07e;padding:3px 10px;overflow-wrap:anywhere;max-width:95%}
 [data-noctiva-editor] .product-preview-culture[data-tone=helveticus]{background:#d7c1eb}
 [data-noctiva-editor] .product-preview-culture[data-tone=shirota]{background:#d4e4f0}
 [data-noctiva-editor] .product-preview-culture[data-tone=gasseri]{background:#c9e2c2}

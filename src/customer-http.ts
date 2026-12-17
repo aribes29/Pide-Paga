@@ -1,5 +1,6 @@
 import {contactDisplay,publicContact} from './noctiva-team-view.js';
 import { noctivaVariety } from './noctiva-variety.js';
+import { productBadge, badgeMarkup } from './product-badge.js';
 import { appearanceCoverHeaders, appearanceLink, customCover } from './noctiva-appearance.js';
 import { customerExtraPhotoPath, extraPhoto, extraPhotoResponse, extraPlaceholder } from './store-extras.js';
 import { noticeAssets } from './platform-notices.js';
@@ -88,7 +89,6 @@ const categoryUrl=(base:string,category:string|null,page=1)=>{
 };
 const cartIcon='<svg class="client-cart-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 3h3l3 13h11l3-10H6M9 10h11M13 6l1 10M17 6l-1 10"/><circle cx="9.5" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/></svg>';
 const stepIcon=(up:boolean)=>`<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="${up?'M2.5 10.5 8 5l5.5 5.5z':'M2.5 5.5 8 11l5.5-5.5z'}"/></svg>`;
-const culturePill=(v:NonNullable<ReturnType<typeof noctivaVariety>>)=>`<span class="noctiva-culture" data-culture="${v.tone}">${v.label}</span>`;
 const packSize=(item:CustomerProduct)=>item.quantity_milli!==null&&item.unit?amount.format(item.quantity_milli/1000)+' '+item.unit:'';
 function catalog(base:string,products:CustomerProduct[],page:number,next:boolean,categories:readonly string[],category:string|null,point:DeliveryPoint|null) {
   const noctiva=base===storeUrl('noctiva');
@@ -101,7 +101,7 @@ function catalog(base:string,products:CustomerProduct[],page:number,next:boolean
     const variety=noctiva?noctivaVariety(item.name):null,size=packSize(item),scarce=item.sale_units>0&&item.sale_units<=5;
     return `<li data-live-product="${item.id}" data-live-units="${item.sale_units}" data-live-name="${escape(item.name)}"${item.sale_units===0?' class="noctiva-unavailable"':''}><a href="${escape(withPoint(itemUrl(base,item),point))}" aria-label="${escape(item.name)}" aria-describedby="price-${item.id}">${item.has_photo
     ?`<img src="${itemUrl(base,item)}/foto" alt="" width="360" height="270" loading="lazy" decoding="async">`
-    :'<span class="catalog-no-photo" aria-hidden="true"><svg viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M13 21h30l-3 25H16zM22 24V16a6 6 0 0 1 12 0v8"/><path d="M22 35h12"/></svg></span>'}<span class="catalog-caption">${variety?culturePill(variety):''}<strong>${escape(item.name)}</strong><span class="catalog-price" id="price-${item.id}">${money(item.price_cents)}${noctiva&&size?` <span class="noctiva-pack-size">· ${escape(size)}</span>`:''}</span><span class="client-description">${escape(variety?.summary??item.description)}</span>${noctiva&&scarce?`<span class="noctiva-low-stock" data-live-stock>${item.sale_units===1?'Queda 1':'Quedan '+item.sale_units}</span>`:''}</span></a>${quick(item)}</li>`;}).join('');
+    :'<span class="catalog-no-photo" aria-hidden="true"><svg viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M13 21h30l-3 25H16zM22 24V16a6 6 0 0 1 12 0v8"/><path d="M22 35h12"/></svg></span>'}<span class="catalog-caption">${badgeMarkup(productBadge(item,noctiva),escape)}<strong>${escape(item.name)}</strong><span class="catalog-price" id="price-${item.id}">${money(item.price_cents)}${noctiva&&size?` <span class="noctiva-pack-size">· ${escape(size)}</span>`:''}</span><span class="client-description">${escape(variety?.summary??item.description)}</span>${noctiva&&scarce?`<span class="noctiva-low-stock" data-live-stock>${item.sale_units===1?'Queda 1':'Quedan '+item.sale_units}</span>`:''}</span></a>${quick(item)}</li>`;}).join('');
   const categoryNav=categories.length?`<nav class="client-categories" aria-label="Categorías de productos">${[null,...categories].map(label=>`<a href="${escape(withPoint(categoryUrl(base,label),point))}"${category===label?' aria-current="true"':''}>${label===null?'Todo':escape(label)}</a>`).join('')}</nav>`:'';
   return `<div class="client-layout">${categoryNav}<section aria-labelledby="customer-products">
   <header class="client-section-head"><div><p class="client-eyebrow">HAZLO A TU GUSTO</p><h2 id="customer-products" tabindex="-1">${category?escape(category):'La carta'}</h2></div><p class="muted" data-live-count>${products.length} ${products.length===1?'opción':'opciones'}</p></header>
@@ -209,7 +209,7 @@ function detail(store:CustomerStore,item:CustomerDetail,extras:readonly Extra[],
   const local=extras.filter(e=>e.id.startsWith('_')), legacy=extras.filter(e=>!e.id.startsWith('_'));
   const check=(e:Extra)=>`<input type="checkbox" name="extra" value="${escape(e.id)}" data-extra="${e.price_cents}" data-extra-label="${escape(e.label)}"${selected.includes(e.id)?' checked':''}>`;
   const total=(item.price_cents+extras.filter(e=>selected.includes(e.id)).reduce((n,e)=>n+e.price_cents,0))*(units??1);
-  return screen(item.name,pointBanner(point)+`<article class="client-detail" data-live-product="${item.id}" data-live-units="${item.sale_units}" data-live-name="${escape(item.name)}"><p class="client-eyebrow">PRODUCTO</p><h1>${escape(item.name)}</h1>
+  return screen(item.name,pointBanner(point)+`<article class="client-detail" data-live-product="${item.id}" data-live-units="${item.sale_units}" data-live-name="${escape(item.name)}"><p class="client-eyebrow">PRODUCTO</p>${badgeMarkup(productBadge(item,false),escape)}<h1>${escape(item.name)}</h1>
     <div class="client-detail-layout">
     ${item.has_photo?`<img class="product-photo" src="${url}/foto" alt="">`:''}
     <div class="client-detail-info"><p class="notice muted" data-live-sold${item.sale_units>0?' hidden':''}>${item.sale_units===0&&error?escape(error):'Agotado por ahora.'}</p><form action="${escape(withPoint(url+'/anadir',point))}" method="post" data-detail-form data-live-buy${item.sale_units===0?' hidden':''} data-unit-cents="${item.price_cents}">
@@ -256,7 +256,7 @@ function noctivaDetail(store:CustomerStore,item:CustomerDetail,extras:readonly E
       <div class="noctiva-product-overview">
         <div class="noctiva-product-media${item.has_photo?'':' no-photo'}">
           ${item.has_photo?`<img class="product-photo" src="${url}/foto" alt="">`:''}
-          ${variety?culturePill(variety):''}<span class="noctiva-product-stock" data-product-stock>${stock}</span>
+          ${badgeMarkup(productBadge(item,true),escape)}<span class="noctiva-product-stock" data-product-stock>${stock}</span>
         </div>
         <div class="noctiva-product-intro">
           <p class="client-eyebrow">PRODUCTO</p><h1>${title}</h1>

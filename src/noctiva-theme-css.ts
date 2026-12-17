@@ -42,7 +42,7 @@ body.commerce-ui.noctiva-ui .merchant-nav .merchant-nav-link[aria-current=page]{
     background:var(--n-custom-tabSelectedHover)!important;color:var(--n-custom-tabSelectedHover-text)!important
   }
 }
-body.commerce-ui.noctiva-ui :is(.merchant-nav [data-live-count],[data-order-title-count],.noctiva-low-stock,.order-fulfilment:not(.order-fulfilment-home),.settings-preview-badge,.settings-number){
+body.commerce-ui.noctiva-ui :is(.merchant-nav [data-live-count],[data-order-title-count],.noctiva-low-stock,.noctiva-product[data-live-units]:not([data-live-units="0"],[data-live-units="retirado"]) .noctiva-product-stock,.order-fulfilment:not(.order-fulfilment-home),.settings-preview-badge,.settings-number){
   background:var(--n-custom-accent)!important;color:var(--n-custom-accent-text)!important
 }
 body.commerce-ui.noctiva-ui .merchant-scroll-hint{color:var(--n-custom-bg-text)}

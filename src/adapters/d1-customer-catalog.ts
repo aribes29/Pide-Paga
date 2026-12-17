@@ -2,7 +2,7 @@ import type { Database } from '../d1.js';
 import { brasaSlug } from '../brasa.js';
 
 export type CustomerStore = {slug:string; name:string};
-export type CustomerProduct = {id:string;name:string;description:string;quantity_milli:number|null;unit:string|null;price_cents:number;sale_units:number;has_photo:number;has_extras:number};
+export type CustomerProduct = {id:string;name:string;short_name:string|null;badge_color:string|null;description:string;quantity_milli:number|null;unit:string|null;price_cents:number;sale_units:number;has_photo:number;has_extras:number};
 export type CustomerDetail = CustomerProduct & {ingredients:string|null};
 export type CustomerExtra = {id:string;name:string;label:string;price_cents:number;has_photo:number;photo_revision:number};
 type CartItem = {id:string;name:string|null;price_cents:number;sale_units:number;units:number;variant:string;extras_label:string;extras_snapshot:string;quantity_milli:number|null;unit:string|null;has_photo:number;available:boolean};
@@ -30,7 +30,7 @@ export const customerCatalog=(db:Database)=>({
     return [...order.filter(name=>names.includes(name)),...names.filter(name=>!order.includes(name))];
   },
   async list(slug:string,page:number,category:string|null) {
-    const {results}=await db.prepare(`SELECT id,name,description,quantity_milli,unit,price_cents,sale_units,(photo_type IS NOT NULL) AS has_photo,
+    const {results}=await db.prepare(`SELECT id,name,short_name,badge_color,description,quantity_milli,unit,price_cents,sale_units,(photo_type IS NOT NULL) AS has_photo,
         EXISTS(SELECT 1 FROM store_available_product_extras e WHERE e.store_slug=store_products.store_slug AND e.product_id=store_products.id) AS has_extras
       FROM store_products WHERE store_slug=? AND ${available} AND (? IS NULL OR catalog_category=?) ORDER BY created_at DESC,id DESC LIMIT 25 OFFSET ?`)
       .bind(slug,category,category,(page-1)*24).all<CustomerProduct>();
@@ -84,7 +84,7 @@ export const customerCatalog=(db:Database)=>({
     return {version:row.version,...snapshot};
   },
   detail(slug:string,id:string) {
-    return db.prepare(`SELECT id,name,description,ingredients,quantity_milli,unit,price_cents,sale_units,(photo_type IS NOT NULL) AS has_photo,
+    return db.prepare(`SELECT id,name,short_name,badge_color,description,ingredients,quantity_milli,unit,price_cents,sale_units,(photo_type IS NOT NULL) AS has_photo,
       EXISTS(SELECT 1 FROM store_available_product_extras e WHERE e.store_slug=store_products.store_slug AND e.product_id=store_products.id) AS has_extras
       FROM store_products WHERE store_slug=? AND id=? AND ${available}`).bind(slug,id).first<CustomerDetail>();
   },

@@ -1,4 +1,5 @@
 import { preserveCartPrices } from "./passive-cart-prices.js";
+import { paintProductBadges } from "./product-badge.js";
 
 let pageListeners: AbortController | undefined;
 const stockCopy=(units:number)=>units===0?'Agotado':units===1?'Queda 1':'Quedan '+units;
@@ -267,6 +268,7 @@ function setPickupSessionValue(key:string,value:string){
   try{sessionStorage.setItem(key,value);}catch{/* Allow in-document navigation when storage is disabled. */}
 }
 function mountCustomerControls() {
+  paintProductBadges();
   pageListeners?.abort();
   pageListeners = new AbortController();
   const options = {signal:pageListeners.signal};

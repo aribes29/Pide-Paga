@@ -547,3 +547,39 @@ test('la barra común abre una vista por opción y reserva ajustes al propietari
     assert.doesNotMatch(await client.text(),/Opciones de tienda/);
   }finally{raw.close();}
 });
+
+test('guarda y edita el nombre corto y color; el cliente recibe la etiqueta persistida',async()=>{
+  const {request,raw}=setup();
+  try{
+    const auth=await start(request);
+    let response=await request(auth.callback,{headers:auth.headers},1_000_000,async()=>({subject:'fixture-label-owner',email:owner}));
+    const headers={Cookie:cookie(response,'__Host-noctiva-merchant'),Origin:origin};
+    const base='/tiendas/noctiva';
+    const item={name:'Producto de prueba',shortName:'Etiqueta & prueba',badgeColor:'#ABCDEF',stockUnits:'2',saleUnits:'2'};
+    response=await request(base+'/productos/nuevo',{method:'POST',headers,body:productForm(item)});
+    assert.equal(response.status,303);
+    const id=new URL(response.headers.get('Location'),origin).searchParams.get('guardado');
+    const stored=()=>raw.prepare('SELECT short_name,badge_color,stock_units,sale_units FROM store_products WHERE id=?').get(id);
+    assert.deepEqual({...stored()},{short_name:'Etiqueta & prueba',badge_color:'#ABCDEF',stock_units:2,sale_units:2});
+    const editor=await request(base+'/productos/'+id,{headers});
+    assert.match(await editor.text(),/id="short-name"[^>]+value="Etiqueta &amp; prueba"/);
+    const startClient=await request('/auth/google?modo=cliente');
+    const callback='/auth/google/callback?code=fixture&state='+new URL(startClient.headers.get('Location')).searchParams.get('state');
+    response=await request(callback,{headers:{Cookie:startClient.headers.getSetCookie()[0].split(';')[0]}},1_000_000,
+      async()=>({subject:'fixture-label-client',email:'cliente@example.com'}));
+    const customer={Cookie:response.headers.getSetCookie().at(-1).split(';')[0]};
+    for(const suffix of ['', '/productos/'+id]){
+      const html=await (await request('/comprar/noctiva'+suffix,{headers:customer})).text();
+      assert.match(html,/data-product-badge-color="#ABCDEF">Etiqueta &amp; prueba</);
+    }
+    const edit=base+'/productos/'+id+'/editar', edits={...item,previousStock:'2',previousSale:'2'};
+    response=await request(edit,{method:'POST',headers,body:productForm({...edits,badgeColor:'no es un color'})});
+    assert.equal(response.status,422);
+    assert.equal(stored().badge_color,'#ABCDEF');
+    response=await request(edit,{method:'POST',headers,body:productForm({...edits,shortName:'',badgeColor:'#123456'})});
+    assert.equal(response.status,303);
+    assert.deepEqual({...stored()},{short_name:'',badge_color:'#123456',stock_units:2,sale_units:2});
+    const detail=await request('/comprar/noctiva/productos/'+id,{headers:customer});
+    assert.doesNotMatch(await detail.text(),/data-product-badge-color=/);
+  }finally{raw.close();}
+});

@@ -1,8 +1,10 @@
 import { maxPhotoBytes, parseProductPrice } from './application/product.js';
 import { preparePhoto } from './photo-resize.js';
+import { paintBadgeColor, paintProductBadges } from './product-badge.js';
 
 let pageListeners: AbortController | undefined;
 function mountProductControls() {
+  paintProductBadges();
   pageListeners?.abort();
   pageListeners = new AbortController();
   const options = {signal:pageListeners.signal};
@@ -117,6 +119,7 @@ function mountProductControls() {
     const quantity=form.querySelector<HTMLInputElement>('#quantity'),unit=form.querySelector<HTMLSelectElement>('#unit');
     const stockStatus=form.querySelector<HTMLElement>('[data-preview-stock]');
     const culture=form.querySelector<HTMLElement>('[data-preview-culture]');
+    const shortName=form.querySelector<HTMLInputElement>('#short-name'),badgeColor=form.querySelector<HTMLInputElement>('#badge-color');
     const descriptionPreview=form.querySelector<HTMLElement>('[data-preview-description]');
     const isNoctiva=!!form.closest('[data-noctiva-editor]');
     const inputName=form.querySelector<HTMLInputElement>('#name'),inputPrice=form.querySelector<HTMLInputElement>('#price');
@@ -173,10 +176,14 @@ function mountProductControls() {
         stockStatus.classList.toggle('noctiva-low-stock',visibility&&count>0&&count<=5);
         stockStatus.textContent=!visibility?'No visible':!Number.isFinite(count)?'Existencias por indicar':count===0?'Agotado':count===1?'Queda 1':count<=5?'Quedan '+count:'Disponible';
       }
-      if(culture&&isNoctiva){
-        const tokens:[RegExp,string,string][]=[[/premium|mixto/i,'4 cultivos','premium'],[/helveticus/i,'Helveticus','helveticus'],[/shirota/i,'Shirota','shirota'],[/gasseri/i,'Gasseri','gasseri'],[/reuteri|gastrus|original/i,'Reuteri','reuteri']];
-        const match=tokens.find(([pattern])=>pattern.test(text));
-        culture.hidden=!match;culture.textContent=match?.[1]??'';culture.dataset.tone=match?.[2]??'';
+      if(shortName&&badgeColor){
+        paintBadgeColor(shortName,badgeColor.value);
+        if(culture){
+          const label=shortName.value.trim();
+          culture.hidden=!label;
+          culture.textContent=label;
+          paintBadgeColor(culture,badgeColor.value);
+        }
       }
       if(descriptionPreview){
         const copy=description?.value.trim()??'';
