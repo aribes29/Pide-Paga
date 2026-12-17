@@ -2387,11 +2387,12 @@ test('cierra solo el mensaje fijo de recogida sin cambiar el punto ni el pedido'
   }finally{await browser?.close();raw.close();}
 });
 
-test('Google Maps no desplaza el esquema y permite volver a intentar si falla',{timeout:60000},async()=>{
+test('Google Maps no desplaza el esquema y permite volver a intentar si falla',{timeout:60000},async t=>{
   const {request,raw,env}=setup();env.GOOGLE_MAPS_BROWSER_KEY='test-placeholder-not-a-key';
   raw.prepare("INSERT INTO delivery_points(id,store_slug,kind,code,name) VALUES (?,'noctiva','pickup','AJUSTES','Punto de prueba')").run(crypto.randomUUID());
   let browser,allowFailure;
   const waitForFailure=new Promise(resolve=>{allowFailure=resolve});
+  t.signal.addEventListener('abort',()=>{allowFailure();void browser?.close().catch(()=>{});},{once:true});
   try{
     const start=await request('/auth/google');
     const auth=await request('/auth/google/callback?code=fixture&state='+new URL(start.headers.get('Location')).searchParams.get('state'),
@@ -2400,6 +2401,7 @@ test('Google Maps no desplaza el esquema y permite volver a intentar si falla',{
     const cookie=auth.headers.getSetCookie().find(c=>c.startsWith('__Host-noctiva-merchant=')).split(';')[0];
     browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined});
     const page=await browser.newPage({viewport:{width:1366,height:800}});
+    page.setDefaultTimeout(10000);
     let mapRequests=0;
     await page.route('**/*',async route=>{
       const req=route.request(),url=new URL(req.url());
@@ -2421,6 +2423,8 @@ test('Google Maps no desplaza el esquema y permite volver a intentar si falla',{
       return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
     });
     await page.goto(origin+'/tiendas/noctiva?vista=ajustes',{waitUntil:'domcontentloaded'});
+    // Do not operate the delivery settings before its browser module is initialized.
+    await page.getByText('El esquema seguirá visible mientras se carga el mapa.').waitFor();
     const stage=page.locator('.store-map-stage');
     const chevrons=page.locator('.settings-chevron');
     assert.deepEqual(await chevrons.evaluateAll(els=>els.map(el=>[el.offsetWidth,el.querySelector('svg').getBoundingClientRect().width])),Array(5).fill([29,20]));
