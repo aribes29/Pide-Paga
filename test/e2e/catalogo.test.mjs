@@ -1998,11 +1998,16 @@ test('gestión NOCTIVA a 360 px: editar sin perder cambios, inventario y navegac
     assert.match(await preview.innerText(),/Yocool Shirota edición.*Texto nuevo.*5,25.*350 g/s);
     assert.equal(await preview.locator('[data-preview-culture]').innerText(),'Shirota');
     const initial=await original.getAttribute('src');
+    assert.equal(initial,`${path}/productos/${id}/foto`);
+    assert.equal(await preview.locator('[data-product-preview-image]').getAttribute('src'),initial);
     await form.locator('input[name=photo]').setInputFiles({name:'foto-test.png',mimeType:'image/png',buffer:photo});
     await page.getByRole('button',{name:'Deshacer cambio de foto'}).waitFor();
-    assert.match(await preview.locator('[data-product-preview-image]').getAttribute('src'),/^blob:/);
+    const temporarySrc=await preview.locator('[data-product-preview-image]').getAttribute('src');
+    assert.match(temporarySrc,/^blob:/);
+    assert.equal(await original.getAttribute('src'),temporarySrc);
     await page.getByRole('button',{name:'Deshacer cambio de foto'}).click();
     assert.equal(await original.getAttribute('src'),initial);
+    assert.equal(await preview.locator('[data-product-preview-image]').getAttribute('src'),initial);
     await form.locator('#initial-sale').fill('6');
     assert.equal(await page.getByRole('button',{name:'Modificar producto'}).isDisabled(),true);
     await form.locator('#initial-sale').fill('3');
