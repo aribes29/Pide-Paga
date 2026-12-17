@@ -6,7 +6,7 @@ if (toggle instanceof HTMLButtonElement && knob instanceof HTMLElement) {
     document.body.classList.toggle('light',light);
     if(document.body.classList.contains('noctiva-ui'))document.documentElement.classList.toggle('noctiva-day',light);
     const colorScheme=document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
-    if(colorScheme)colorScheme.content=light?'only light':'dark';
+    if(colorScheme&&!colorScheme.hasAttribute('data-preserve-palette'))colorScheme.content=light?'only light':'dark';
     toggle.setAttribute('aria-pressed',String(light));
     toggle.setAttribute('aria-label',light?'Modo oscuro':'Modo claro');
     knob.textContent=light?'☀️':'🌙';

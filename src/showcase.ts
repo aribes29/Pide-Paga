@@ -21,7 +21,7 @@ function merchantBrandedPage(brasa:boolean,title:string,body:string,{dashboard=f
   const scope='/tiendas/'+encodeURIComponent(nav.slug);
   const cover=brasa?commerceCover(name,'RESTAURANTE DE PRUEBA',lead,undefined,lead?'Gestiona la carta y los pedidos.':undefined,'brasa')
     :commerceCover(name,'GESTIÓN · REUS',lead,base,lead?'Yocool · Fermentos lácteos artesanos':undefined);
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>${faviconLink}${noticeAssets}
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8">${brasa?'':'<meta name="color-scheme" content="only light" data-preserve-palette>'}<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>${faviconLink}${noticeAssets}
   <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="${themeCss}">${themeScript}${merchantAssets}${brasa?'':appearanceLink}</head>
   <body class="commerce-ui ${brasa?'brasa-ui':'noctiva-ui'} merchant-ui${lead?' merchant-home':''}${nav?' merchant-workspace':''}"><a class="client-skip" href="#merchant-main">Saltar al contenido</a>
   ${commerceHeader('tienda','/mis-tiendas',!brasa,cover)}<main class="client-shell has-shop-actions" id="merchant-main" data-workspace="${scope}" tabindex="-1">

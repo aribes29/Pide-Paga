@@ -2390,9 +2390,8 @@ test('cierra solo el mensaje fijo de recogida sin cambiar el punto ni el pedido'
 test('Google Maps no desplaza el esquema y permite volver a intentar si falla',{timeout:60000},async t=>{
   const {request,raw,env}=setup();env.GOOGLE_MAPS_BROWSER_KEY='test-placeholder-not-a-key';
   raw.prepare("INSERT INTO delivery_points(id,store_slug,kind,code,name) VALUES (?,'noctiva','pickup','AJUSTES','Punto de prueba')").run(crypto.randomUUID());
-  let browser,allowFailure;
-  const waitForFailure=new Promise(resolve=>{allowFailure=resolve});
-  t.signal.addEventListener('abort',()=>{allowFailure();void browser?.close().catch(()=>{});},{once:true});
+  let browser;
+  t.signal.addEventListener('abort',()=>{void browser?.close().catch(()=>{});},{once:true});
   try{
     const start=await request('/auth/google');
     const auth=await request('/auth/google/callback?code=fixture&state='+new URL(start.headers.get('Location')).searchParams.get('state'),
@@ -2406,7 +2405,7 @@ test('Google Maps no desplaza el esquema y permite volver a intentar si falla',{
     await page.route('**/*',async route=>{
       const req=route.request(),url=new URL(req.url());
       if(url.hostname==='maps.googleapis.com'&&url.pathname==='/maps/api/js'){
-        if(++mapRequests===1){await waitForFailure;return route.abort();}
+        if(++mapRequests===1)return route.fulfill({contentType:'application/javascript',body:"document.documentElement.dataset.fixtureMapPending='true';"});
         return route.fulfill({contentType:'application/javascript',body:`window.google={maps:{
           Map:class{constructor(el){el.textContent='Mapa ficticio';}setCenter(){}fitBounds(){}addListener(){}},
           Geocoder:class{geocode(){return Promise.resolve({results:[{geometry:{location:{lat:()=>41.15,lng:()=>1.12}}}]});}},
@@ -2456,7 +2455,9 @@ test('Google Maps no desplaza el esquema y permite volver a intentar si falla',{
     assert.deepEqual(await grid.evaluate(el=>[el.offsetWidth,el.getBoundingClientRect().top+scrollY,el.getBoundingClientRect().height]),before);
     assert.equal(await frame.isVisible(),false);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-    allowFailure();
+    const pendingMap=page.frameLocator('.store-map-stage iframe').locator('html[data-fixture-map-pending]');
+    await pendingMap.waitFor();
+    await pendingMap.evaluate(()=>window.gm_authFailure());
     const retry=page.getByRole('button',{name:'Reintentar Google Maps'});
     await retry.waitFor();
     assert.equal(await retry.isEnabled(),true);
@@ -2627,7 +2628,7 @@ test('Google Maps no desplaza el esquema y permite volver a intentar si falla',{
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     assert.ok(await panel.locator('[data-settings-dirty]').isVisible());
     assert.equal(raw.prepare("SELECT hours_json FROM store_operating_settings WHERE store_slug='noctiva'").get(),undefined);
-  }finally{allowFailure();await browser?.close();raw.close();}
+  }finally{await browser?.close();raw.close();}
 });
 
 
@@ -2706,7 +2707,7 @@ test('Apariencia de NOCTIVA: dos modos, cabecera reversible y tema aplicado sin 
       return auth.headers.getSetCookie().at(-1).split(';')[0];
     }
     const cookie=[await loginCookie('/auth/google','theme-merchant',owner),await loginCookie('/auth/google?modo=cliente','theme-customer','theme-customer@gmail.com')].join('; ');
-    browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined});
+    browser=await chromium.launch({...(process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{channel:'chromium'})});
     const context=await browser.newContext({viewport:{width:360,height:800}});
     const page=await context.newPage();
     await context.route('**/*',async route=>{
