@@ -179,6 +179,8 @@ body.commerce-ui.noctiva-ui .settings-preview{
   background:var(--n-custom-summaryBg)!important;color:var(--n-custom-summary-text)!important;
   border-color:var(--n-custom-border);border-radius:var(--n-custom-card-radius)
 }
+/* Native dark controls for the bank of settings in the authored night theme. */
+body.commerce-ui.noctiva-ui.merchant-ui:not(.light) .settings-preview{color-scheme:dark}
 body.commerce-ui.noctiva-ui .settings-preview small{color:var(--n-custom-summary-muted)}
 body.commerce-ui.noctiva-ui .settings-preview-cover[data-appearance-cover]{border-radius:var(--n-custom-card-radius)}
 body.commerce-ui.noctiva-ui .settings-preview-cover[data-appearance-cover]:has(:is(img,canvas):not([hidden])){

@@ -2387,8 +2387,8 @@ test('cierra solo el mensaje fijo de recogida sin cambiar el punto ni el pedido'
   }finally{await browser?.close();raw.close();}
 });
 
-test('Google Maps no desplaza el esquema y permite volver a intentar si falla',{timeout:60000},async t=>{
-  const {request,raw,env}=setup();env.GOOGLE_MAPS_BROWSER_KEY='test-placeholder-not-a-key';
+async function withNoctivaSettingsPage(t,{withMaps=false}={},run){
+  const {request,raw,env}=setup();if(withMaps)env.GOOGLE_MAPS_BROWSER_KEY='test-placeholder-not-a-key';
   raw.prepare("INSERT INTO delivery_points(id,store_slug,kind,code,name) VALUES (?,'noctiva','pickup','AJUSTES','Punto de prueba')").run(crypto.randomUUID());
   let browser;
   t.signal.addEventListener('abort',()=>{void browser?.close().catch(()=>{});},{once:true});
@@ -2422,9 +2422,53 @@ test('Google Maps no desplaza el esquema y permite volver a intentar si falla',{
       return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
     });
     await page.goto(origin+'/tiendas/noctiva?vista=ajustes',{waitUntil:'domcontentloaded'});
+    await run({page,raw,mapRequests:()=>mapRequests});
+  }finally{await browser?.close();raw.close();}
+}
+
+test('Google Maps: carga automatica, esquema al fallar y reintento',{timeout:45000},t=>withNoctivaSettingsPage(t,{withMaps:true},async({page,mapRequests})=>{
     // Do not operate the delivery settings before its browser module is initialized.
     await page.getByText('El esquema seguirá visible mientras se carga el mapa.').waitFor();
     const stage=page.locator('.store-map-stage');
+    const panel=page.locator('[data-noctiva-settings]');
+    if(process.env.CI)console.info('[Ajustes E2E] carga automatica confirmada');
+    const grid=stage.locator('svg');
+    const frame=stage.locator('iframe');
+    const before=await grid.evaluate(el=>[el.offsetWidth,el.getBoundingClientRect().top+scrollY,el.getBoundingClientRect().height]);
+    await page.getByText('El esquema seguirá visible mientras se carga el mapa.').waitFor();
+    assert.equal(await page.getByRole('button',{name:'Cargar Google Maps'}).isVisible(),false);
+    assert.deepEqual(await grid.evaluate(el=>[el.offsetWidth,el.getBoundingClientRect().top+scrollY,el.getBoundingClientRect().height]),before);
+    assert.equal(await frame.isVisible(),false);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    const pendingMap=page.frameLocator('.store-map-stage iframe').locator('html[data-fixture-map-pending]');
+    await pendingMap.waitFor({state:'attached'});
+    await pendingMap.evaluate(()=>window.gm_authFailure());
+    const retry=page.getByRole('button',{name:'Reintentar Google Maps'});
+    await retry.waitFor();
+    assert.equal(await retry.isEnabled(),true);
+    assert.equal(await frame.count(),0);
+    assert.equal(await grid.isVisible(),true);
+    if(process.env.CI)console.info('[Ajustes E2E] fallo simulado y esquema conservado');
+    await retry.click();
+    await page.frameLocator('.store-map-stage iframe').getByText('Mapa ficticio').waitFor();
+    await panel.getByLabel('Dirección',{exact:true}).fill('Calle de prueba, Reus');
+    const find=panel.getByRole('button',{name:'Buscar dirección',exact:true});
+    const [mapBox,findBox]=await Promise.all([frame.boundingBox(),find.boundingBox()]);
+    assert.ok(mapBox&&findBox&&Math.abs(mapBox.x+mapBox.width/2-findBox.x-findBox.width/2)<2);
+    assert.ok(findBox.y-mapBox.y-mapBox.height>=10);
+    await find.click();
+    await page.waitForFunction(()=>document.querySelector('[name=latitude]')?.value==='41.1500000',undefined,{timeout:8000});
+    assert.doesNotMatch(await panel.locator('.settings-preview').innerText(),/Calle de prueba/);
+    await page.waitForFunction(()=>document.querySelector('[data-map-schematic]').hidden,undefined,{timeout:8000});
+    assert.equal(await frame.isVisible(),true);
+    assert.equal(await grid.isVisible(),false);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.equal(mapRequests(),2);
+    if(process.env.CI)console.info('[Ajustes E2E] reintento, coordenadas y mapa visibles');
+}));
+
+test('Ajustes: disposicion, entrega, equipo, pago y horario sin Google Maps',{timeout:60000},t=>withNoctivaSettingsPage(t,{},async({page,raw})=>{
+    if(process.env.CI)console.info('[Ajustes E2E] inicia controles de Ajustes');
     const chevrons=page.locator('.settings-chevron');
     assert.deepEqual(await chevrons.evaluateAll(els=>els.map(el=>[el.offsetWidth,el.querySelector('svg').getBoundingClientRect().width])),Array(5).fill([29,20]));
     assert.equal(await chevrons.first().evaluate(el=>getComputedStyle(el).rotate),'180deg');
@@ -2447,22 +2491,8 @@ test('Google Maps no desplaza el esquema y permite volver a intentar si falla',{
     const [mainBox,asideBox]=await Promise.all([page.locator('.settings-main').boundingBox(),page.locator('.settings-aside').boundingBox()]);
     assert.ok(mainBox&&asideBox&&asideBox.x>mainBox.x+mainBox.width);
     assert.equal(await page.locator('.settings-fold').first().evaluate(el=>getComputedStyle(el,'::details-content').transitionDuration.includes('1s')),true);
-    const grid=stage.locator('svg');
-    const frame=stage.locator('iframe');
-    const before=await grid.evaluate(el=>[el.offsetWidth,el.getBoundingClientRect().top+scrollY,el.getBoundingClientRect().height]);
-    await page.getByText('El esquema seguirá visible mientras se carga el mapa.').waitFor();
-    assert.equal(await page.getByRole('button',{name:'Cargar Google Maps'}).isVisible(),false);
-    assert.deepEqual(await grid.evaluate(el=>[el.offsetWidth,el.getBoundingClientRect().top+scrollY,el.getBoundingClientRect().height]),before);
-    assert.equal(await frame.isVisible(),false);
-    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-    const pendingMap=page.frameLocator('.store-map-stage iframe').locator('html[data-fixture-map-pending]');
-    await pendingMap.waitFor();
-    await pendingMap.evaluate(()=>window.gm_authFailure());
-    const retry=page.getByRole('button',{name:'Reintentar Google Maps'});
-    await retry.waitFor();
-    assert.equal(await retry.isEnabled(),true);
-    assert.equal(await frame.count(),0);
-    assert.equal(await grid.isVisible(),true);
+    // Movement has its own check above and in the scrolling test. Measure the settled layout here.
+    await page.emulateMedia({reducedMotion:'reduce'});
     await page.setViewportSize({width:360,height:800});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     {const heights=await deliveryHeights();assert.ok(Math.max(...heights)-Math.min(...heights)<1,JSON.stringify(heights));}
@@ -2494,25 +2524,15 @@ test('Google Maps no desplaza el esquema y permite volver a intentar si falla',{
     await panel.getByLabel('Pedido mínimo').fill('-1');
     assert.equal(await panel.getByRole('button',{name:'Guardar ajustes'}).isDisabled(),true);
     await panel.getByLabel('Pedido mínimo').fill('12,00');
-    await retry.click();
-    await page.frameLocator('.store-map-stage iframe').getByText('Mapa ficticio').waitFor();
     await panel.getByLabel('Dirección',{exact:true}).fill('Calle de prueba, Reus');
-    const find=panel.getByRole('button',{name:'Buscar dirección',exact:true});
-    const [mapBox,findBox]=await Promise.all([frame.boundingBox(),find.boundingBox()]);
-    assert.ok(mapBox&&findBox&&Math.abs(mapBox.x+mapBox.width/2-findBox.x-findBox.width/2)<2);
-    assert.ok(findBox.y-mapBox.y-mapBox.height>=10);
-    await find.click();
-    await page.waitForFunction(()=>document.querySelector('[name=latitude]')?.value==='41.1500000');
-    assert.doesNotMatch(await panel.locator('.settings-preview').innerText(),/Calle de prueba/);
-    await page.waitForFunction(()=>document.querySelector('[data-map-schematic]').hidden);
-    assert.equal(await frame.isVisible(),true);
-    assert.equal(await grid.isVisible(),false);
-    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-    assert.equal(mapRequests,2);
+    await panel.getByLabel('Latitud').fill('41.1500000');
+    await panel.getByLabel('Longitud').fill('1.1200000');
+    if(process.env.CI)console.info('[Ajustes E2E] reparto comprobado; empieza equipo');
     const save=panel.getByRole('button',{name:'Guardar ajustes'});
     const team=panel.locator('[data-settings-fold="2"]');
     assert.equal(await team.getAttribute('open'),null);
-    await team.locator('summary').click();
+    await team.locator('summary').press('Enter');
+    await team.and(page.locator('[open]')).waitFor({state:'attached'});
     await page.waitForFunction(()=>document.querySelector('[data-settings-fold="2"] summary')?.getAttribute('aria-expanded')==='true',undefined,{timeout:7500});
     await team.getByRole('heading',{name:'Equipo de la tienda'}).waitFor({state:'visible'});
     const contact=team.locator('.team-contact-grid');
@@ -2533,9 +2553,11 @@ test('Google Maps no desplaza el esquema y permite volver a intentar si falla',{
     assert.equal(await contact.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1);
     assert.ok(await sameRows());
     await page.setViewportSize({width:360,height:800});
+    if(process.env.CI)console.info('[Ajustes E2E] equipo comprobado; empieza pagos');
     const pay=panel.locator('[data-settings-fold="3"]');
     assert.equal(await pay.getAttribute('open'),null);
-    await pay.locator('summary').click();
+    await pay.locator('summary').press('Enter');
+    await pay.and(page.locator('[open]')).waitFor({state:'attached'});
     const methods=pay.locator('.settings-payment-methods');
     assert.equal(await methods.locator('.payment-method-icon svg').count(),4);
     assert.equal(await methods.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),2);
@@ -2554,9 +2576,11 @@ test('Google Maps no desplaza el esquema y permite volver a intentar si falla',{
     await pay.getByRole('checkbox',{name:'Efectivo al entregar'}).uncheck();
     assert.equal(await save.isDisabled(),true);
     await pay.getByRole('checkbox',{name:'Efectivo al entregar'}).check();
+    if(process.env.CI)console.info('[Ajustes E2E] pagos comprobados; empieza horario');
     const hours=panel.locator('[data-settings-fold="4"]');
     assert.equal(await hours.getAttribute('open'),null);
-    await hours.locator('summary').click();
+    await hours.locator('summary').press('Enter');
+    await hours.and(page.locator('[open]')).waitFor({state:'attached'});
     assert.equal(await hours.locator('[data-hour-day]').count(),7);
     const monday=hours.locator('[data-hour-day="mon"]');
     assert.equal(await monday.getByLabel('Apertura 1').isDisabled(),true);
@@ -2628,8 +2652,7 @@ test('Google Maps no desplaza el esquema y permite volver a intentar si falla',{
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     assert.ok(await panel.locator('[data-settings-dirty]').isVisible());
     assert.equal(raw.prepare("SELECT hours_json FROM store_operating_settings WHERE store_slug='noctiva'").get(),undefined);
-  }finally{await browser?.close();raw.close();}
-});
+}));
 
 
 test('Horario semanal guarda y avisa sin recargar la página',{timeout:60000},async()=>{
@@ -2746,13 +2769,11 @@ test('Apariencia de NOCTIVA: dos modos, cabecera reversible y tema aplicado sin 
     await color('text').fill('#2B1D3A');
     await color('card').fill('#F0E7D5');
     assert.equal(await color('summaryBg').inputValue(),'#F4E3CD');
-    const darkMode=await context.newCDPSession(page);
-    await darkMode.send('Emulation.setAutoDarkModeOverride',{enabled:true});
-    try{
-      await editor.locator('[data-palette-picker=summaryBg]').fill('#f0ce9d');
-      assert.equal(await color('summaryBg').inputValue(),'#F0CE9D');
+    const expectedPreview='rgb(240, 206, 157)';
+    const previewColor=()=>summary.evaluate(el=>getComputedStyle(el).backgroundColor);
+    async function paintedPreview(){
       const pixels=await summary.screenshot({animations:'disabled'});
-      const painted=await summary.evaluate(async(_el,base64)=>{
+      return summary.evaluate(async(_el,base64)=>{
         const bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
         const bitmap=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
         const canvas=document.createElement('canvas');
@@ -2763,9 +2784,23 @@ test('Apariencia de NOCTIVA: dos modos, cabecera reversible y tema aplicado sin 
         bitmap.close();
         return pixel;
       },pixels.toString('base64'));
-      assert.deepEqual(painted,[240,206,157,255]);
+    }
+    await editor.locator('[data-palette-picker=summaryBg]').fill('#f0ce9d');
+    assert.equal(await color('summaryBg').inputValue(),'#F0CE9D');
+    assert.equal(await previewColor(),expectedPreview,'the selected colour reaches the preview without emulation');
+    assert.deepEqual(await paintedPreview(),[240,206,157,255],'normal browser pixel');
+    const darkMode=await context.newCDPSession(page);
+    try{
+      // DevTools enables the dark media preference before enabling Auto Dark.
+      // Setting only the paint flag leaves Linux on its host light preference.
+      await page.emulateMedia({colorScheme:'dark'});
+      await darkMode.send('Emulation.setAutoDarkModeOverride',{enabled:true});
+      assert.equal(await page.evaluate(()=>matchMedia('(prefers-color-scheme: dark)').matches),true);
+      assert.equal(await previewColor(),expectedPreview,'the emulator must not change the authored CSS value');
+      assert.deepEqual(await paintedPreview(),[240,206,157,255],'the selected colour survives forced darkening');
     }finally{
-      await darkMode.send('Emulation.setAutoDarkModeOverride',{enabled:false});
+      await darkMode.send('Emulation.setAutoDarkModeOverride',{});
+      await page.emulateMedia({colorScheme:null});
       await darkMode.detach();
     }
     await color('summaryBg').fill('#E3CEDA');
