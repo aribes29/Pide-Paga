@@ -219,8 +219,9 @@ function setupNoctivaSettings(form:HTMLFormElement, options:AddEventListenerOpti
   setupTeam(form,options);
   const folds=[...form.querySelectorAll<HTMLDetailsElement>('[data-settings-fold]')];
   const reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
-  let scrollTimer=0;
-  const cancelScroll=()=>window.clearTimeout(scrollTimer);
+  let scrollRevision=0;
+  const cancelScroll=()=>{scrollRevision++;};
+  const nextFrame=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
   options.signal?.addEventListener('abort',cancelScroll,{once:true});
   for(const event of ['pointerdown','wheel','touchstart','keydown'] as const)
     window.addEventListener(event,cancelScroll,{...options,passive:true,capture:true});
@@ -232,15 +233,21 @@ function setupNoctivaSettings(form:HTMLFormElement, options:AddEventListenerOpti
     summary?.addEventListener('click',event=>{
       cancelScroll();
       if(fold.open||event.defaultPrevented)return;
+      const revision=scrollRevision;
       const closingAbove=folds.slice(0,folds.indexOf(fold)).find(entry=>entry.open);
-      const duration=closingAbove&&!reduceMotion.matches?Math.max(...getComputedStyle(closingAbove,'::details-content').transitionDuration
-        .split(',').map(value=>parseFloat(value)*(value.endsWith('ms')?1:1000)||0)):0;
-      // Wait for a preceding panel to collapse so the arrow's final position is stable.
-      scrollTimer=window.setTimeout(()=>{
-        if(!fold.open||!fold.isConnected)return;
+      void (async()=>{
+        // Let details activate and the browser register the collapse transition.
+        await nextFrame();await nextFrame();
+        if(revision!==scrollRevision||!fold.open||!fold.isConnected)return;
+        if(closingAbove&&!reduceMotion.matches){
+          const transitions=closingAbove.getAnimations({subtree:true}).filter(animation=>animation.effect?.getTiming().iterations!==Infinity);
+          await Promise.allSettled(transitions.map(animation=>animation.finished));
+          await nextFrame();
+        }
+        if(revision!==scrollRevision||!fold.open||!fold.isConnected)return;
         const arrow=summary.querySelector('.settings-chevron')??summary;
-        window.scrollBy({top:arrow.getBoundingClientRect().top-12,behavior:reduceMotion.matches?'instant':'smooth'});
-      },duration?duration+45:0);
+        window.scrollTo({top:window.scrollY+arrow.getBoundingClientRect().top-12,behavior:reduceMotion.matches?'instant':'smooth'});
+      })();
     },options);
   }
   form.addEventListener('invalid',event=>{

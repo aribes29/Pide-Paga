@@ -54,7 +54,8 @@ async function checkQrDownload(page, downloadLink, thumbnail, openPath, code) {
 async function checkUnifiedHeader(page, desktop, role) {
   const masthead=page.locator('header.commerce-masthead');
   assert.equal(await masthead.count(),1);
-  const items=['.client-brand','.client-tag','#theme','.client-hero','.store-identity .client-eyebrow','.client-shop-name','.store-subtitle'];
+  const identityLabel=await masthead.locator('[data-open-store-info]').count()?'[data-open-store-info]':'.store-identity .client-eyebrow';
+  const items=['.client-brand','.client-tag','#theme','.client-hero',identityLabel,'.client-shop-name','.store-subtitle'];
   const [brand,mode,theme,hero,label,name,subtitle]=await Promise.all(items.map(selector=>masthead.locator(selector).boundingBox()));
   assert.ok(brand&&mode&&theme&&hero&&label&&name&&subtitle);
   assert.equal(await masthead.locator('.client-tag').innerText(),'MODO '+role);
@@ -2626,7 +2627,7 @@ test('Google Maps no desplaza el esquema y permite volver a intentar si falla',{
 });
 
 
-test('Horario semanal guarda y avisa sin recargar la página',async()=>{
+test('Horario semanal guarda y avisa sin recargar la página',{timeout:60000},async()=>{
   const {request,raw,env}=setup();
   let browser,server;
   try{
@@ -2659,12 +2660,12 @@ test('Horario semanal guarda y avisa sin recargar la página',async()=>{
     const panel=page.locator('[data-noctiva-settings]');
     const hours=panel.locator('[data-settings-fold="4"]');
     await hours.locator('.settings-chevron').click();
-    await page.waitForFunction(()=>Math.abs(document.querySelector('[data-settings-fold="4"] .settings-chevron').getBoundingClientRect().top-12)<3);
+    await page.waitForFunction(()=>Math.abs(document.querySelector('[data-settings-fold="4"] .settings-chevron').getBoundingClientRect().top-12)<3,undefined,{timeout:8000});
     await hours.locator('summary').click();
     await page.emulateMedia({reducedMotion:'reduce'});
     await hours.locator('summary').focus();
     await page.keyboard.press('Enter');
-    await page.waitForFunction(()=>Math.abs(document.querySelector('[data-settings-fold="4"] .settings-chevron').getBoundingClientRect().top-12)<3);
+    await page.waitForFunction(()=>Math.abs(document.querySelector('[data-settings-fold="4"] .settings-chevron').getBoundingClientRect().top-12)<3,undefined,{timeout:8000});
     const monday=hours.locator('[data-hour-day=mon]');
     await monday.getByRole('button',{name:'Abrir lunes'}).click();
     await monday.getByLabel('Apertura 1').fill('09:00');
