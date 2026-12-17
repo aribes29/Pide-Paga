@@ -16,6 +16,10 @@ function setup(){
   const schematic=form.querySelector<HTMLElement>('[data-map-schematic]')!;
   const link=form.querySelector<HTMLAnchorElement>('[data-store-map-link]')!;
   const load=form.querySelector<HTMLButtonElement>('[data-load-store-map]');
+  const auto=form.hasAttribute('data-noctiva-settings');
+  const storeSlug=new URL(form.action,location.href).pathname.split('/')[2];
+  const find=form.querySelector<HTMLButtonElement>('[data-map-find]');
+  let requestedAddress:string|undefined;
   let frame:HTMLIFrameElement|undefined;
   const feedback=form.querySelector<HTMLElement>('[data-store-map-feedback]');
   let ready=false;
@@ -24,6 +28,7 @@ function setup(){
   function showFallback(){
     clearWait();
     frame?.remove();frame=undefined;ready=false;schematic.hidden=false;
+    if(find)find.hidden=true;
     if(load){load.hidden=false;load.disabled=false;load.textContent='Reintentar Google Maps';}
     if(feedback)feedback.textContent='No se pudo cargar Google Maps. Puedes reintentar o introducir las coordenadas.';
   }
@@ -43,39 +48,225 @@ function setup(){
   delivery.addEventListener('change',()=>refresh(true),options);
   for(const field of [lat,lng])field.addEventListener('change',()=>refresh(true),options);
   address.addEventListener('input',()=>refresh(),options);
+  find?.addEventListener('click',()=>{
+    if(!ready||!frame||!address.value.trim())return;
+    requestedAddress=address.value.trim();
+    if(feedback)feedback.textContent='Buscando la dirección en Google Maps.';
+    frame.contentWindow?.postMessage({kind:'pide-paga-map-find',address:requestedAddress},'*');
+  },options);
   window.addEventListener('message',event=>{
     if(event.origin!=='null'||!frame||event.source!==frame.contentWindow||!event.data||typeof event.data!=='object')return;
     if(event.data.kind==='pide-paga-map-ready'){
       clearWait();
       ready=true;schematic.hidden=true;frame.removeAttribute('data-map-loading');
-      if(load)load.textContent='Google Maps cargado';
+      if(load){load.textContent='Google Maps cargado';load.hidden=auto;}
+      if(find)find.hidden=false;
       if(feedback)feedback.textContent='';
       refresh(true);
     }
     else if(event.data.kind==='pide-paga-map-error')showFallback();
-    else if(event.data.kind==='pide-paga-map-pin'&&ready){
+    else if(event.data.kind==='pide-paga-map-not-found'&&ready&&event.data.address===requestedAddress&&requestedAddress===address.value.trim()){
+      if(feedback)feedback.textContent='No se encontró la dirección. Sitúa el pin en el mapa o indica las coordenadas.';
+    }
+    else if(ready&&(event.data.kind==='pide-paga-map-pin'||(event.data.kind==='pide-paga-map-found'&&event.data.address===requestedAddress&&requestedAddress===address.value.trim()))){
       const y=event.data.lat,x=event.data.lng;
       if(typeof y==='number'&&typeof x==='number'&&Number.isFinite(y)&&Number.isFinite(x)&&Math.abs(y)<=90&&Math.abs(x)<=180){
-        lat.value=y.toFixed(7);lng.value=x.toFixed(7);refresh();
+        lat.value=y.toFixed(7);lng.value=x.toFixed(7);
+        if(event.data.kind==='pide-paga-map-found'&&feedback)feedback.textContent='Dirección situada en el mapa.';
+        lat.dispatchEvent(new Event('input',{bubbles:true}));refresh(event.data.kind==='pide-paga-map-found');
       }
     }
   },options);
-  load?.addEventListener('click',()=>{
-    if(frame)return;
+  function loadMap(){
+    if(!load||frame)return;
     frame=document.createElement('iframe');
     frame.title='Google Maps · Ubicación de la tienda';
     frame.setAttribute('sandbox','allow-scripts');
     frame.referrerPolicy='origin';
     frame.setAttribute('data-map-loading','');
-    frame.src='/mapa-ajustes';
+    frame.src='/mapa-ajustes?'+new URLSearchParams({tienda:storeSlug});
     schematic.before(frame);
     load.disabled=true;
+    load.hidden=auto;
     load.textContent='Cargando Google Maps…';
     if(feedback)feedback.textContent='El esquema seguirá visible mientras se carga el mapa.';
     timer=window.setTimeout(showFallback,16000);
-  },options);
+  }
+  load?.addEventListener('click',loadMap,options);
+  if(auto)loadMap();
   setupHours(form,options);
+  setupNoctivaSettings(form,options);
   refresh();
+}
+
+
+
+function settingsPaymentValidator(form:HTMLFormElement, options:AddEventListenerOptions){
+  const root=form.querySelector<HTMLElement>('[data-settings-payments]')!;
+  const present=root.querySelector<HTMLInputElement>('[name=payment_present]')!;
+  const phone=root.querySelector<HTMLInputElement>('[name=payment_phone]')!;
+  const iban=root.querySelector<HTMLInputElement>('[name=payment_iban]')!;
+  const cash=root.querySelector<HTMLInputElement>('[name=payment_cash]')!;
+  const error=root.querySelector<HTMLElement>('[data-payment-error]')!;
+  const names:Record<string,string>={bizum:'Bizum',cash:'Efectivo',transfer:'Transferencia'};
+  root.addEventListener('change',()=>{present.value='1';},options);
+  root.addEventListener('input',()=>{present.value='1';},options);
+  function ibanIsValid(value:string){
+    if(!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(value)||value.startsWith('ES')&&value.length!==24)return false;
+    let r=0;for(const c of value.slice(4)+value.slice(0,4))r=(r*(c>='A'?100:10)+(c>='A'?c.charCodeAt(0)-55:Number(c)))%97;
+    return r===1;
+  }
+  return ()=>{
+    const fields=[...root.querySelectorAll<HTMLInputElement>('[name=payment_method]:not(:disabled)')];
+    const active=new Set(fields.filter(f=>f.checked).map(f=>f.value));
+    const valid:Record<string,boolean>={bizum:/^(?:\+34)?[67]\d{8}$/.test(phone.value.replace(/[\s-]/g,'')),cash:cash.checked,transfer:ibanIsValid(iban.value.replace(/[\s-]/g,'').toUpperCase())};
+    for(const field of fields){
+      const on=active.has(field.value),ready=on&&valid[field.value];
+      const area=root.querySelector<HTMLElement>('[data-payment-fields="'+field.value+'"]')!;
+      area.hidden=!on;
+      const label=field.closest('label')!;
+      label.toggleAttribute('data-active',ready);
+      label.querySelector('[data-payment-state]')!.textContent=ready?'Activo':on?'Falta configurar':'No activo';
+    }
+    for(const [input,id] of [[phone,'bizum'],[iban,'transfer']] as const){
+      const bad=active.has(id)&&!valid[id];
+      root.querySelector<HTMLElement>('#'+input.getAttribute('aria-describedby'))!.hidden=!bad;
+      if(bad)input.setAttribute('aria-invalid','true');else input.removeAttribute('aria-invalid');
+    }
+    const selected=[...active].filter(id=>valid[id]).map(id=>names[id]);
+    const prompt=present.value==='1'&&!active.size?'Activa al menos un método de pago.':
+      [...active].some(id=>!valid[id])?'Completa la configuración de los métodos seleccionados.':'';
+    error.textContent=prompt;error.hidden=!prompt;
+    form.querySelector('[data-payment-heading]')!.textContent=selected.join(' · ')||'Sin configurar';
+    form.querySelector('[data-preview-payments]')!.textContent=selected.length?'Pago: '+selected.join(' · '):'Pago: sin métodos configurados';
+    return !prompt;
+  };
+}
+function settingsHoursValidator(form:HTMLFormElement, options:AddEventListenerOptions){
+  const list=form.querySelector<HTMLElement>('[data-exception-list]')!;
+  const add=form.querySelector<HTMLButtonElement>('[data-add-exception]')!;
+  const template=form.querySelector<HTMLTemplateElement>('[data-exception-template]')!;
+  const weekly=[...form.querySelectorAll<HTMLElement>('[data-hour-day]')];
+  const exceptionPreview=form.querySelector<HTMLElement>('[data-preview-exception]')!;
+  const today=form.dataset.settingsToday??'';
+  const timeOk=(value:string)=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+  let onStructureChange=()=>{};
+  add.addEventListener('click',()=>{
+    if(list.childElementCount>=20)return;
+    const entry=template.content.cloneNode(true) as DocumentFragment;
+    const first=entry.querySelector('input');
+    list.append(entry);first?.focus();onStructureChange();
+  },options);
+  list.addEventListener('click',e=>{
+    if(!(e.target instanceof Element))return;
+    const button=e.target.closest('[data-remove-exception]');
+    if(button){button.closest('[data-exception-row]')?.remove();add.focus();onStructureChange();}
+  },options);
+  return {watch(callback:()=>void){onStructureChange=callback;},validate(){
+    let valid=true;
+    for(const day of weekly){
+      const open=day.querySelector('select')?.value==='open';
+      const fields=[...day.querySelectorAll<HTMLInputElement>('input[type=time]')].map(e=>e.value);
+      const two=day.dataset.secondExpanded==='true';
+      const msg=!open?'':!timeOk(fields[0])||!timeOk(fields[1])||fields[0]>=fields[1]?'Indica la primera franja. El cierre debe ser posterior, sin cruzar medianoche.':
+        two&&(!timeOk(fields[2])||!timeOk(fields[3])||fields[2]>=fields[3]||fields[1]>fields[2])?'Completa la segunda franja sin cruzar medianoche ni solapar la primera.':'';
+      const output=day.querySelector<HTMLElement>('[data-hour-error]')!;
+      output.textContent=msg;output.hidden=!msg;
+      valid&&=!msg;
+    }
+    const rows=[...list.querySelectorAll<HTMLElement>('[data-exception-row]')].map(e=>{
+      const val=(name:string)=>e.querySelector<HTMLInputElement|HTMLSelectElement>('[name='+name+']')!.value;
+      const from=val('exception_from'),to=val('exception_to')||from,open=val('exception_mode')==='open';
+      const start=val('exception_start'),end=val('exception_end');
+      for(const field of e.querySelectorAll<HTMLElement>('[data-special-time]'))field.hidden=!open;
+      return {e,from,to,open,start,end,note:val('exception_note')};
+    });
+    for(const row of rows){
+      const output=row.e.querySelector<HTMLElement>('[data-exception-error]')!;
+      const msg=!row.from||!row.to||row.to<row.from?'Introduce un rango de fechas válido.':
+        row.open&&(!timeOk(row.start)||!timeOk(row.end)||row.start>=row.end)?'El horario especial necesita apertura y cierre válidos.':
+        rows.some(other=>other!==row&&other.from&&other.to&&other.from<=row.to&&other.to>=row.from)?'Este rango coincide con otra excepción.':'';
+      output.textContent=msg;output.hidden=!msg;valid&&=!msg;
+    }
+    add.disabled=rows.length>=20;
+    const active=rows.find(row=>row.from&&row.from<=today&&row.to>=today);
+    exceptionPreview.hidden=!active;
+    exceptionPreview.textContent=active?(active.open?'Hoy: horario especial '+active.start+'–'+active.end:'Hoy: cerrado')+(active.note?' · '+active.note:''):'';
+    return valid;
+  }};
+}
+
+function setupNoctivaSettings(form:HTMLFormElement, options:AddEventListenerOptions){
+  if(!form.hasAttribute('data-noctiva-settings'))return;
+  const folds=[...form.querySelectorAll<HTMLDetailsElement>('[data-settings-fold]')];
+  for(const fold of folds)fold.addEventListener('toggle',()=>{
+    for(const entry of folds)entry.querySelector('summary')?.setAttribute('aria-expanded',String(entry.open));
+  },options);
+  form.addEventListener('invalid',event=>{
+    if(event.target instanceof HTMLElement){
+      const fold=event.target.closest<HTMLDetailsElement>('details');if(fold)fold.open=true;
+    }
+  },{...options,capture:true});
+  const delivery=form.querySelector<HTMLInputElement>('[name=home_delivery]')!;
+  const pickup=form.querySelector<HTMLSelectElement>('[name=pickup_enabled]')!;
+  const pickupToggle=form.querySelector<HTMLInputElement>('[data-pickup-toggle]')!;
+  pickup.hidden=true;pickupToggle.hidden=false;
+  const radius=form.querySelector<HTMLInputElement>('[name=radius_km]')!;
+  const fieldset=form.querySelector<HTMLElement>('[data-weekly-hours]')!;
+  const dirty=form.querySelector<HTMLElement>('[data-settings-dirty]')!;
+  const submit=form.querySelector<HTMLButtonElement>('.store-settings-save')!;
+  const error=form.querySelector<HTMLElement>('[data-delivery-method-error]')!;
+  const deliverySummary=form.querySelector<HTMLElement>('[data-preview-delivery]')!;
+  const hours=form.querySelector<HTMLElement>('[data-preview-hours]')!;
+  const homeRow=form.querySelector<HTMLElement>('[data-summary-home]')!;
+  const pickupRow=form.querySelector<HTMLElement>('[data-summary-pickup]')!;
+  const count=form.querySelector<HTMLElement>('[data-method-count]')!;
+  const pickupCard=form.querySelector<HTMLElement>('[data-method-pickup]')!;
+  const pickupExists=Number(form.dataset.pickupCount)>0;
+  const fields=[...form.querySelectorAll<HTMLInputElement>('.settings-cost input')];
+  const format=new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'});
+  const validatePayment=settingsPaymentValidator(form,options);
+  const validateHours=settingsHoursValidator(form,options);
+  const baseline=new URLSearchParams([...new FormData(form)].map(([key,value])=>[key,String(value)])).toString();
+  function update(){
+    const fixed=pickup.value==='1';
+    const active=Number(delivery.checked)+Number(fixed&&pickupExists);
+    count.textContent=active+(active===1?' método activo':' métodos activos');
+    pickupCard.toggleAttribute('data-active',fixed&&pickupExists);
+    pickupCard.querySelector('.settings-state')!.textContent=fixed?(pickupExists?'Activo':'Sin puntos registrados'):'Desactivado';
+    form.querySelector('[data-method-home] .settings-state')!.textContent=delivery.checked?'Activo':'Desactivado';
+    homeRow.hidden=!delivery.checked;pickupRow.hidden=!fixed||!pickupExists;
+    const validMethods=delivery.checked||fixed;
+    error.hidden=validMethods;
+    let validCosts=true;
+    const amounts=fields.map(field=>{
+      const value=field.value.trim();
+      const valid=!value||/^\d{1,5}(?:[.,]\d{1,2})?$/.test(value);
+      validCosts&&=valid;
+      const msg=field.closest('label')!.querySelector<HTMLElement>('[data-delivery-error]')!;
+      msg.hidden=valid;msg.textContent=valid?'':'Introduce euros sin negativos y con hasta dos decimales.';
+      if(valid)field.removeAttribute('aria-invalid');else field.setAttribute('aria-invalid','true');
+      return valid&&value?Number(value.replace(',','.')):0;
+    });
+    const validPayment=validatePayment(),validHours=validateHours.validate();
+    submit.disabled=!validMethods||!validCosts||!validPayment||!validHours;
+    deliverySummary.textContent='Radio de '+radius.value+' km · '+format.format(amounts[0])+(amounts[1]?' · Gratis desde '+format.format(amounts[1]):'');
+    const slots=[...fieldset.querySelectorAll<HTMLElement>('[data-hour-day]')].flatMap(row=>{
+      if(row.querySelector('select')?.value!=='open')return [];
+      const times=[...row.querySelectorAll<HTMLInputElement>('input[type=time]:not(:disabled)')].map(e=>e.value);
+      return times[0]&&times[1]?[row.querySelector('legend')?.textContent+' '+times[0]+'–'+times[1]+(times[2]&&times[3]?' / '+times[2]+'–'+times[3]:'')]:[];
+    });
+    hours.textContent=slots.join(' · ')||'Sin horario de apertura indicado';
+    form.querySelector('[data-hours-heading]')!.textContent=hours.textContent;
+    dirty.hidden=new URLSearchParams([...new FormData(form)].map(([key,value])=>[key,String(value)])).toString()===baseline;
+  }
+  pickupToggle.addEventListener('change',()=>{pickup.value=pickupToggle.checked?'1':'0';},options);
+  form.addEventListener('input',update,options);
+  form.addEventListener('change',update,options);
+  fieldset.addEventListener('click',()=>queueMicrotask(update),options);
+  validateHours.watch(update);
+  form.addEventListener('submit',event=>{update();if(submit.disabled)event.preventDefault();},options);
+  update();
 }
 
 function setupHours(form:HTMLFormElement, options:AddEventListenerOptions){
@@ -140,6 +331,7 @@ function setupHours(form:HTMLFormElement, options:AddEventListenerOptions){
   button.addEventListener('click',()=>{
     const monday=rows.find(row=>row.element.dataset.hourDay==='mon');
     if(!monday)return;
+    if(form.hasAttribute('data-noctiva-settings')&&!window.confirm('Se sustituirá el horario de martes a viernes. ¿Continuar?'))return;
     for(const row of rows.filter(row=>['tue','wed','thu','fri'].includes(row.element.dataset.hourDay??''))){
       row.mode.value=monday.mode.value;
       row.showSecond=monday.showSecond;

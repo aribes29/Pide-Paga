@@ -697,3 +697,46 @@ test('carrito compacto: etiqueta corta, precio unitario condicional e ingredient
     assert.equal(raw.prepare("SELECT ingredients FROM store_products WHERE id=?").get(a).ingredients,'LECHE entera, azucar.');
   }finally{raw.close();}
 });
+
+test('NOCTIVA verifica el método activo, protege el IBAN y conserva el método en pedidos antiguos',async()=>{
+  const {request,raw}=setup();
+  const base='/comprar/noctiva',postSettings='/tiendas/noctiva/ajustes';
+  const iban='ES9121000418450200051332';
+  const hours=Object.fromEntries(['mon','tue','wed','thu','fri','sat','sun'].map(day=>['hours_'+day+'_mode','closed']));
+  try{
+    raw.prepare("INSERT INTO store_products(id,store_slug,name,description,price_cents,created_at,stock_units,sale_units) VALUES (?,'noctiva','Prueba','Ficha',350,1,7,5)").run(a);
+    const customer={Cookie:cookie(await login(request,'fixture-pay'))}, other={Cookie:cookie(await login(request,'fixture-other-pay'))};
+    const merchant={Cookie:cookie(await login(request,'owner','/auth/google'))};
+    const payload={...hours,address:'Reus',latitude:'41,15',longitude:'1,10',radius_km:'3',home_delivery:'1',payment_present:'1',exception_present:'1'};
+    const post=(path,body,h)=>request(path,{method:'POST',headers:{...h,Origin:origin},body:body instanceof URLSearchParams?body:new URLSearchParams(body)});
+    const save=(...methods)=>{
+      const fields=new URLSearchParams({...payload,payment_phone:'612345678',payment_iban:iban,payment_cash:'1',
+        exception_from:'1970-01-01',exception_to:'1970-01-02',exception_mode:'closed',exception_start:'',exception_end:'',exception_note:'Vacaciones'});
+      for(const method of methods)fields.append('payment_method',method);
+      return post(postSettings,fields,merchant);
+    };
+    assert.equal((await save()).status,422);
+    assert.equal((await post(postSettings,{...payload,payment_method:'bizum'},merchant)).status,422);
+    assert.equal((await save('card')).status,422);
+    assert.notEqual((await post(postSettings,{...payload,payment_method:'cash',payment_cash:'1'},customer)).status,303);
+    assert.equal((await save('bizum','cash','transfer')).status,303);
+    assert.equal((await post(base+'/productos/'+a+'/anadir',{quantity:'1'},customer)).status,303);
+    const cart=await(await request(base+'?ver=pedido',{headers:customer})).text();
+    assert.match(cart,/option value="bizum".*option value="cash".*option value="transfer"/s);
+    assert.doesNotMatch(cart,/option value="card"|ES9121000418450200051332|612345678/);
+    assert.match(cart,/Vacaciones/);
+    const id=crypto.randomUUID();
+    const order={pedido:id,total:'350',punto:'domicilio',direccion:'Reus'};
+    assert.equal((await post(base+'/realizar-pedido',{...order,pago:'card'},customer)).status,409);
+    assert.equal(raw.prepare('SELECT sale_units FROM store_products WHERE id=?').get(a).sale_units,5);
+    assert.equal((await post(base+'/realizar-pedido',{...order,pago:'transfer'},customer)).status,303,'las vacaciones informan, no bloquean');
+    assert.equal(raw.prepare('SELECT sale_units FROM store_products WHERE id=?').get(a).sale_units,4);
+    assert.match(await(await request(base+'?pedido='+id,{headers:customer})).text(),new RegExp(iban));
+    assert.doesNotMatch(await(await request(base+'?pedido='+id,{headers:other})).text(),new RegExp(iban));
+    assert.equal((await save('cash')).status,303);
+    assert.match(await(await request(base+'?pedido='+id,{headers:customer})).text(),new RegExp(iban));
+    assert.equal((await post(base+'/productos/'+a+'/anadir',{quantity:'1'},customer)).status,303);
+    const second=await(await request(base+'?ver=pedido',{headers:customer})).text();
+    assert.match(second,/option value="cash"/);assert.doesNotMatch(second,/option value="transfer"/);
+  }finally{raw.close();}
+});

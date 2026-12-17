@@ -275,6 +275,9 @@ function mountCustomerControls() {
   const focusDelivery=()=>cartBody?.querySelector<HTMLElement>('#checkout-point,[data-delivery-option]');
   function updateHomeAddress(event?:Event){
     const delivery=selectedDelivery();
+    const payment=cartBody?.querySelector<HTMLSelectElement>('#checkout-payment');
+    const cash=payment?.querySelector<HTMLOptionElement>('option[value=cash]');
+    if(cash&&payment){cash.disabled=!delivery?.value;if(cash.disabled&&payment.value==='cash')payment.value='';}
     const address=cartBody?.querySelector<HTMLInputElement>('#checkout-address');
     if(!address)return;
     address.required=delivery?.value==='domicilio';

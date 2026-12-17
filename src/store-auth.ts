@@ -123,6 +123,11 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
   if(path==='/mapa-ajustes'&&req.method==='GET'){
     const key=mapsBrowserKey(env.GOOGLE_MAPS_BROWSER_KEY),expected=configuredOrigin(env.APP_ORIGIN);
     if(!key||url.origin!==expected)return respond(null,404);
+    const slug=url.searchParams.get('tienda')??'noctiva',token=fromCookie(req,sessionCookie);
+    if(url.searchParams.getAll('tienda').length>1||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))return respond(null,400);
+    if(!token)return respond(null,401);
+    const access=await d1MerchantSessions(db).listBySession(await hash(token),now);
+    if(!access?.some(store=>store.slug===slug&&store.accessRole==='owner'))return respond(null,403);
     // Keep Google scripts in a sandboxed document, never in the merchant workspace.
     // The private Sites proxy can reject a module request from the opaque iframe origin.
     // Inline only the built-in bootstrap, with its exact CSP hash, keeping the iframe isolated.
@@ -364,24 +369,26 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
       const site=req.headers.get('Sec-Fetch-Site');
       if(req.headers.get('Origin')!==url.origin||(site!==null&&site!=='same-origin'))return respond(null,403);
       if(req.headers.get('Content-Type')?.split(';')[0]?.toLowerCase()!=='application/x-www-form-urlencoded')return respond(null,415);
-      const body=await readBody(req,4096);
+      const body=await readBody(req,selected.slug==='noctiva'?12_288:4096);
       if(typeof body==='number')return respond(null,body);
-      parsed=parseStoreSettings(new URLSearchParams(await body.text()));
+      parsed=parseStoreSettings(new URLSearchParams(await body.text()),selected.slug==='noctiva');
       if(!parsed.error){
         if(!await saveStoreSettings(db,{slug:selected.slug,tokenHash,now},parsed.data))return respond(null,403);
         return redirect(base+'?vista=ajustes&guardado=1');
       }
     }
-    const [products,orders,operating]=await Promise.all([
+    const [products,orders,operating,pickup]=await Promise.all([
       settings?'':catalogForShop(url,db,selected.slug,tokenHash,now,canManage),
       canManage?d1Orders(db).count({slug:selected.slug,tokenHash,now}):null,
       settings?(parsed?.data??loadStoreSettings(db,selected.slug)):null,
+      settings&&selected.slug==='noctiva'?d1DeliveryPoints(db).pickupPoints(selected.slug):[],
     ]);
     const count=canManage?orders?.count??0:undefined;
     const tools=count===undefined?'':liveOrderTools(base,count,{settings,lifetime:orders?.lifetime,revision:orders?.revision});
-    const feedback=parsed?.error?{error:parsed.error}:url.searchParams.get('guardado')==='1'?{saved:true as const}:undefined;
-    const body=operating?`<section class="merchant-settings" aria-label="Ajustes de avisos"><h2>Avisos de pedidos</h2>${tools}</section>`
-      +storeSettingsForm(base,operating,!!mapsBrowserKey(env.GOOGLE_MAPS_BROWSER_KEY),feedback):tools+products;
+    const feedback=parsed?.error?{error:parsed.error,draft:parsed.draft,paymentDraft:parsed.paymentDraft,exceptionDraft:parsed.exceptionDraft}:url.searchParams.get('guardado')==='1'?{saved:true as const}:undefined;
+    const noctivaSettings=selected.slug==='noctiva'?{pointCount:pickup.length,tools,name:selected.name,now}:undefined;
+    const body=operating?(noctivaSettings?'':`<section class="merchant-settings" aria-label="Ajustes de avisos"><h2>Avisos de pedidos</h2>${tools}</section>`)
+      +storeSettingsForm(base,operating,!!mapsBrowserKey(env.GOOGLE_MAPS_BROWSER_KEY),feedback,noctivaSettings):tools+products;
     return respond(merchantPage(selected.name,selected.name,body,{
       dashboard:true,nav:{slug:selected.slug,active:settings?'settings':'products',canManage,count},
     }),parsed?.error?422:200,{'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin'});

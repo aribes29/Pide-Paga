@@ -36,7 +36,14 @@ test('el titular guarda y lee ubicación, radio y horario de su tienda; no se me
     assert.equal((await post(postPath,sample(),'https://fuera.invalid')).status,403);
     assert.equal((await post('/tiendas/otra/ajustes',sample())).status,404);
     assert.equal((await request(postPath,{method:'POST',headers:{Origin:origin},body:sample()})).status,401);
-    const saved=await post(postPath,sample());
+    const invalid=sample({shipping_cents:'-1,50'});
+    const issue=await post(postPath,invalid);
+    assert.equal(issue.status,422);
+    assert.match(await issue.text(),/value="-1,50"/);
+    const noMethods=sample({pickup_enabled:'0'});
+    noMethods.delete('home_delivery');
+    assert.equal((await post(postPath,noMethods)).status,422);
+    const saved=await post(postPath,sample({shipping_cents:'2,90',free_shipping_cents:'35',minimum_order_cents:'12',lead_hours:'24'}));
     assert.equal(saved.headers.get('Location'),settingsPath+'&guardado=1');
     const page=await (await request(saved.headers.get('Location'),{headers:{Cookie}})).text();
     assert.match(page,/Ajustes guardados.*Carrer de prova 12/s);
@@ -46,6 +53,9 @@ test('el titular guarda y lee ubicación, radio y horario de su tienda; no se me
     assert.equal(row.latitude,41.1498);
     assert.equal(row.longitude,1.1055);
     assert.equal(row.radius_km,6);
+    assert.deepEqual([row.shipping_cents,row.free_shipping_cents,row.minimum_order_cents,row.lead_hours],[290,3500,1200,24]);
+    const preview=page.slice(page.indexOf('class="settings-preview"'));
+    assert.doesNotMatch(preview,/Carrer de prova 12/);
     assert.deepEqual(JSON.parse(row.hours_json).mon.second,{start:'17:00',end:'20:00'});
     const disabled=sample();
     disabled.delete('home_delivery');
@@ -53,7 +63,7 @@ test('el titular guarda y lee ubicación, radio y horario de su tienda; no se me
     assert.equal(raw.prepare('SELECT home_delivery FROM store_operating_settings').get().home_delivery,0);
   }finally{raw.close();}
 });
-test('Google Maps solo se ofrece si hay una clave separada; no abre permisos externos en el panel',async()=>{
+test('Google Maps está acotado al encargado y no abre permisos externos en el panel',async()=>{
   const {request,raw,env}=setup();
   try{
     const Cookie=await merchantLogin(request,'owner-fixture',owner);
@@ -64,7 +74,13 @@ test('Google Maps solo se ofrece si hay una clave separada; no abre permisos ext
     assert.match(panel.headers.get('Content-Security-Policy'),/script-src 'self';/);
     assert.doesNotMatch(panel.headers.get('Content-Security-Policy'),/googleapis/);
     assert.match(await panel.text(),/Cargar Google Maps/);
-    const iframe=await request('/mapa-ajustes');
+    assert.equal((await request('/mapa-ajustes?tienda=noctiva')).status,401);
+    raw.exec("INSERT INTO store_memberships VALUES ('noctiva','staff-settings','staff')");
+    const staff=await merchantLogin(request,'staff-settings','staff-settings@gmail.com');
+    assert.equal((await request(settingsPath,{headers:{Cookie:staff}})).status,403);
+    assert.equal((await request(postPath,{method:'POST',headers:{Cookie:staff,Origin:origin},body:sample()})).status,403);
+    assert.equal((await request('/mapa-ajustes?tienda=noctiva',{headers:{Cookie:staff}})).status,403);
+    const iframe=await request('/mapa-ajustes?tienda=noctiva',{headers:{Cookie}});
     assert.equal(iframe.status,200);
     assert.match(iframe.headers.get('Content-Security-Policy'),/sandbox allow-scripts;/);
     assert.doesNotMatch(iframe.headers.get('Content-Security-Policy'),/allow-same-origin/);
