@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "bash build.sh",
+    "check:sql": "node scripts/check-sql.mjs",
     "test": "node --test test/*.test.mjs test/*.test.ts",
     "test:e2e": "node --test test/e2e/catalogo.test.mjs"
   },
