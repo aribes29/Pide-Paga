@@ -279,6 +279,8 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       }finally{await page.setViewportSize({width:390,height:844});}
     });
     await page.getByLabel('Nombre del producto').fill('Fermentado de prueba');
+    await page.getByLabel('Nombre corto',{exact:true}).fill('Fermentado');
+    await page.getByLabel('Color de fondo',{exact:true}).fill('#345678');
     await page.getByLabel('Descripción').fill('Producto ficticio para probar el alta.');
     await page.getByLabel('Ingredientes').fill('Leche');
     await page.getByLabel('Cantidad por producto').fill('250');
@@ -1709,12 +1711,21 @@ test('centra los distintivos de NOCTIVA y conserva sus colores entre carta, fich
   const {request,raw,env}=setup();
   let browser;
   try{
+    const {defaultAppearance,inkOn}=await import('../../src/noctiva-theme-model.ts');
+    const theme=defaultAppearance();
+    theme.night.colors.accent='#A35D21';
+    theme.day.colors.accent='#EEC795';
+    raw.prepare("INSERT INTO store_appearance(store_slug,theme_json,revision) VALUES ('noctiva',?,1)").run(JSON.stringify(theme));
+    const toRgb=hex=>'rgb('+hex.slice(1).match(/../g).map(d=>parseInt(d,16)).join(', ')+')';
+    const expectedStockColors=light=>{const accent=theme[light?'day':'night'].colors.accent;return [toRgb(accent),toRgb(inkOn(accent))];};
+    const getStockColors=el=>{const style=getComputedStyle(el);return [style.backgroundColor,style.color];};
     const names=['Yocool PREMIUM','Yocool Helveticus','Yocool Shirota','Yocool Gasseri','Yocool Original Reuteri'];
     const insert=raw.prepare("INSERT INTO store_products(id,store_slug,name,description,price_cents,created_at,stock_units,sale_units) VALUES (?,'noctiva',?,?,450,?,5,5)");
     const products=names.map((name,i)=>({name,id:crypto.randomUUID(),order:i+1}));
     for(const {id,name,order} of products)insert.run(id,name,'Producto de prueba',order);
+    raw.prepare('UPDATE store_products SET short_name=?,badge_color=? WHERE id=?').run('Edicion especial','#246447',products[1].id);
     const colors={
-      premium:'rgb(164, 106, 23)',helveticus:'rgb(118, 84, 173)',shirota:'rgb(72, 116, 159)',
+      premium:'rgb(164, 106, 23)',helveticus:'rgb(36, 100, 71)',shirota:'rgb(72, 116, 159)',
       gasseri:'rgb(77, 120, 72)',reuteri:'rgb(162, 92, 41)',
     };
     const start=await request('/auth/google?modo=cliente');
@@ -1746,6 +1757,7 @@ test('centra los distintivos de NOCTIVA y conserva sus colores entre carta, fich
       return route.fulfill({status:asset.status,headers:Object.fromEntries(asset.headers),body:Buffer.from(await asset.arrayBuffer())});
     });
     await page.goto(origin+'/comprar/noctiva');
+    assert.equal(await page.locator('.catalog-grid [data-culture=helveticus]').textContent(),'Edicion especial');
     for(const width of [320,390,1366]){
       await page.setViewportSize({width,height:844});
       await page.mouse.move(0,0);
@@ -1761,6 +1773,7 @@ test('centra los distintivos de NOCTIVA y conserva sus colores entre carta, fich
         }));
         assert.equal(cards.length,5);
         assert.equal(new Set(cards.map(card=>card.tone)).size,5);
+        assert.deepEqual(await page.locator('.catalog-grid [data-live-stock]').first().evaluate(getStockColors),expectedStockColors(light));
         for(const card of cards){
           assert.equal(card.color,colors[card.tone]);
           assert.equal(card.text,'rgb(255, 255, 255)');
@@ -1773,6 +1786,7 @@ test('centra los distintivos de NOCTIVA y conserva sus colores entre carta, fich
     for(const {id} of products){
       await page.goto(origin+'/comprar/noctiva/productos/'+id);
       const badge=page.locator('.noctiva-product-media .noctiva-culture');
+      if(id===products[1].id)assert.equal(await badge.textContent(),'Edicion especial');
       for(const width of [390,1366]){
         await page.setViewportSize({width,height:844});
         for(const light of [false,true]){
@@ -1782,6 +1796,15 @@ test('centra los distintivos de NOCTIVA y conserva sus colores entre carta, fich
             const style=getComputedStyle(el);return [style.backgroundColor,style.color];
           });
           assert.deepEqual(appearance,[colors[tone],'rgb(255, 255, 255)']);
+          const detailStock=page.locator('[data-product-stock]');
+          assert.equal(await detailStock.textContent(),'Quedan 5');
+          assert.deepEqual(await detailStock.evaluate(getStockColors),expectedStockColors(light));
+          const detail=page.locator('.noctiva-product');
+          for(const unavailable of ['0','retirado']){
+            await detail.evaluate((el,state)=>{el.dataset.liveUnits=state;},unavailable);
+            assert.equal(await detailStock.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(55, 37, 64)');
+          }
+          await detail.evaluate(el=>{el.dataset.liveUnits='5';});
         }
       }
     }
@@ -2083,7 +2106,17 @@ test('gestión NOCTIVA a 360 px: editar sin perder cambios, inventario y navegac
     const preview=page.locator('.product-customer-preview');
     assert.match(await preview.innerText(),/4,50.*400 g/s);
     assert.ok(await preview.getByRole('button',{name:'Añadir'}).isDisabled());
+    const shortName=form.getByLabel('Nombre corto',{exact:true});
+    const badgeColor=form.getByLabel('Color de fondo',{exact:true});
+    assert.equal(await shortName.inputValue(),'Helveticus');
+    assert.equal(await badgeColor.inputValue(),'#7654ad');
     await name.fill('Yocool Shirota edición');
+    assert.equal(await preview.locator('[data-preview-culture]').innerText(),'Helveticus');
+    await shortName.fill('Shirota');
+    await badgeColor.fill('#48749f');
+    const badgeBg=el=>getComputedStyle(el).backgroundColor;
+    assert.equal(await shortName.evaluate(badgeBg),'rgb(72, 116, 159)');
+    assert.equal(await preview.locator('[data-preview-culture]').evaluate(badgeBg),'rgb(72, 116, 159)');
     await price.fill('5,25');
     await page.getByLabel('Cantidad por producto').fill('350');
     await page.getByLabel('Descripción').fill('Texto nuevo para la carta del cliente.');
