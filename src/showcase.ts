@@ -47,7 +47,8 @@ export const merchantCss=`
 .merchant-ui .client-hero-art{inset-inline-start:24%}
 .merchant-home .client-hero>div:first-child{max-width:100%}
 .merchant-home .client-hero p:last-child{font-size:clamp(.8rem,4vw,1rem)}
-html.noctiva-day:has(.merchant-ui){color-scheme:only light}
+/* The merchant palette is explicit in both modes; do not auto-darken it again. */
+html:has(body.noctiva-ui.merchant-ui){color-scheme:only light}
 /* Daytime uses its own light cover instead of the dark overlay from night mode. */
 .merchant-ui.light{--bg:#fffdf9;--surface:#fff;--line:#eadfed;--soft:#f7eff8}
 .merchant-ui.light .client-hero{background:#fff3e4;color:#30243c;border-color:#f1e2d4}

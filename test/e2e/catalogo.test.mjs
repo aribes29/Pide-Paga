@@ -2467,7 +2467,7 @@ test('Google Maps no desplaza el esquema y permite volver a intentar si falla',a
     const team=panel.locator('[data-settings-fold="2"]');
     assert.equal(await team.getAttribute('open'),null);
     await team.locator('summary').click();
-    assert.equal(await team.locator('summary').getAttribute('aria-expanded'),'true');
+    await page.waitForFunction(()=>document.querySelector('[data-settings-fold="2"] summary')?.getAttribute('aria-expanded')==='true');
     await team.getByRole('heading',{name:'Equipo de la tienda'}).waitFor({state:'visible'});
     const contact=team.locator('.team-contact-grid');
     assert.equal(await contact.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1);
