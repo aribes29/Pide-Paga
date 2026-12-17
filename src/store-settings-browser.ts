@@ -43,7 +43,17 @@ function setup(){
     link.href='https://www.google.com/maps/search/?'+args;
     if(ready)frame?.contentWindow?.postMessage({kind:'pide-paga-map-state',position:coordinate?{lat:y,lng:x}:null,radius:delivery.checked?km*1000:0,fit},'*');
   }
-  radius.addEventListener('input',()=>refresh(),options);
+  const radiusNumber=form.querySelector<HTMLInputElement>('[data-radius-number]');
+  radius.addEventListener('input',()=>{
+    if(radiusNumber&&radiusNumber.valueAsNumber!==Number(radius.value))radiusNumber.value=radius.value;
+    refresh();
+  },options);
+  radiusNumber?.addEventListener('input',()=>{
+    if(!radiusNumber.validity.valid)return;
+    radius.value=radiusNumber.value;
+    radius.dispatchEvent(new Event('input',{bubbles:true}));
+    refresh(true);
+  },options);
   radius.addEventListener('change',()=>refresh(true),options);
   delivery.addEventListener('change',()=>refresh(true),options);
   for(const field of [lat,lng])field.addEventListener('change',()=>refresh(true),options);
@@ -166,11 +176,19 @@ function settingsHoursValidator(form:HTMLFormElement, options:AddEventListenerOp
     let valid=true;
     for(const day of weekly){
       const open=day.querySelector('select')?.value==='open';
-      const fields=[...day.querySelectorAll<HTMLInputElement>('input[type=time]')].map(e=>e.value);
+      const inputs=[...day.querySelectorAll<HTMLInputElement>('input[type=time]')];
+      const fields=inputs.map(e=>e.value);
       const two=day.dataset.secondExpanded==='true';
-      const msg=!open?'':!timeOk(fields[0])||!timeOk(fields[1])||fields[0]>=fields[1]?'Indica la primera franja. El cierre debe ser posterior, sin cruzar medianoche.':
-        two&&(!timeOk(fields[2])||!timeOk(fields[3])||fields[2]>=fields[3]||fields[1]>fields[2])?'Completa la segunda franja sin cruzar medianoche ni solapar la primera.':'';
+      const firstInvalid=open&&(!timeOk(fields[0])||!timeOk(fields[1])||fields[0]>=fields[1]);
+      const secondInvalid=open&&two&&(!timeOk(fields[2])||!timeOk(fields[3])||fields[2]>=fields[3]||fields[1]>fields[2]);
+      const msg=firstInvalid?'Indica la primera franja. El cierre debe ser posterior, sin cruzar medianoche.':
+        secondInvalid?'Completa la segunda franja sin cruzar medianoche ni solapar la primera.':'';
       const output=day.querySelector<HTMLElement>('[data-hour-error]')!;
+      for(const [index,input] of inputs.entries()){
+        if(index<2?firstInvalid:secondInvalid){
+          input.setAttribute('aria-invalid','true');input.setAttribute('aria-describedby',output.id);
+        }else{input.removeAttribute('aria-invalid');input.removeAttribute('aria-describedby');}
+      }
       output.textContent=msg;output.hidden=!msg;
       valid&&=!msg;
     }
@@ -198,10 +216,40 @@ function settingsHoursValidator(form:HTMLFormElement, options:AddEventListenerOp
 
 function setupNoctivaSettings(form:HTMLFormElement, options:AddEventListenerOptions){
   if(!form.hasAttribute('data-noctiva-settings'))return;
+  setupTeam(form,options);
   const folds=[...form.querySelectorAll<HTMLDetailsElement>('[data-settings-fold]')];
-  for(const fold of folds)fold.addEventListener('toggle',()=>{
-    for(const entry of folds)entry.querySelector('summary')?.setAttribute('aria-expanded',String(entry.open));
-  },options);
+  const reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+  let scrollRevision=0;
+  const cancelScroll=()=>{scrollRevision++;};
+  const nextFrame=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+  options.signal?.addEventListener('abort',cancelScroll,{once:true});
+  for(const event of ['pointerdown','wheel','touchstart','keydown'] as const)
+    window.addEventListener(event,cancelScroll,{...options,passive:true,capture:true});
+  for(const fold of folds){
+    const summary=fold.querySelector('summary');
+    fold.addEventListener('toggle',()=>{
+      for(const entry of folds)entry.querySelector('summary')?.setAttribute('aria-expanded',String(entry.open));
+    },options);
+    summary?.addEventListener('click',event=>{
+      cancelScroll();
+      if(fold.open||event.defaultPrevented)return;
+      const revision=scrollRevision;
+      const closingAbove=folds.slice(0,folds.indexOf(fold)).find(entry=>entry.open);
+      void (async()=>{
+        // Let details activate and the browser register the collapse transition.
+        await nextFrame();await nextFrame();
+        if(revision!==scrollRevision||!fold.open||!fold.isConnected)return;
+        if(closingAbove&&!reduceMotion.matches){
+          const transitions=closingAbove.getAnimations({subtree:true}).filter(animation=>animation.effect?.getTiming().iterations!==Infinity);
+          await Promise.allSettled(transitions.map(animation=>animation.finished));
+          await nextFrame();
+        }
+        if(revision!==scrollRevision||!fold.open||!fold.isConnected)return;
+        const arrow=summary.querySelector('.settings-chevron')??summary;
+        window.scrollTo({top:window.scrollY+arrow.getBoundingClientRect().top-12,behavior:reduceMotion.matches?'instant':'smooth'});
+      })();
+    },options);
+  }
   form.addEventListener('invalid',event=>{
     if(event.target instanceof HTMLElement){
       const fold=event.target.closest<HTMLDetailsElement>('details');if(fold)fold.open=true;
@@ -249,14 +297,33 @@ function setupNoctivaSettings(form:HTMLFormElement, options:AddEventListenerOpti
       return valid&&value?Number(value.replace(',','.')):0;
     });
     const validPayment=validatePayment(),validHours=validateHours.validate();
-    submit.disabled=!validMethods||!validCosts||!validPayment||!validHours;
+    const validContact=refreshContactFields(form);
+    const radiusNumber=form.querySelector<HTMLInputElement>('[data-radius-number]');
+    if(radiusNumber)radiusNumber.disabled=!delivery.checked;
+    const validRadius=!delivery.checked||!radiusNumber||radiusNumber.validity.valid;
+    const radiusError=form.querySelector<HTMLElement>('[data-radius-error]');
+    if(radiusError)radiusError.hidden=validRadius;
+    if(radiusNumber){
+      if(validRadius)radiusNumber.removeAttribute('aria-invalid');
+      else radiusNumber.setAttribute('aria-invalid','true');
+    }
+    submit.disabled=!validMethods||!validCosts||!validPayment||!validHours||!validContact||!validRadius;
     deliverySummary.textContent='Radio de '+radius.value+' km · '+format.format(amounts[0])+(amounts[1]?' · Gratis desde '+format.format(amounts[1]):'');
-    const slots=[...fieldset.querySelectorAll<HTMLElement>('[data-hour-day]')].flatMap(row=>{
-      if(row.querySelector('select')?.value!=='open')return [];
+    const rows=[...fieldset.querySelectorAll<HTMLElement>('[data-hour-day]')];
+    const slots=rows.map(row=>{
+      if(row.querySelector('select')?.value!=='open')return '';
       const times=[...row.querySelectorAll<HTMLInputElement>('input[type=time]:not(:disabled)')].map(e=>e.value);
-      return times[0]&&times[1]?[row.querySelector('legend')?.textContent+' '+times[0]+'–'+times[1]+(times[2]&&times[3]?' / '+times[2]+'–'+times[3]:'')]:[];
+      return times[0]&&times[1]?times[0]+'–'+times[1]+(times[2]&&times[3]?' / '+times[2]+'–'+times[3]:''):'';
     });
-    hours.textContent=slots.join(' · ')||'Sin horario de apertura indicado';
+    const chunks:string[]=[];
+    const dayLabel=['Lun.','Mar.','Mié.','Jue.','Vie.','Sáb.','Dom.'];
+    for(let i=0;i<slots.length;){
+      const start=i,slot=slots[i++];
+      while(i<slots.length&&slots[i]===slot)i++;
+      if(slot)chunks.push(dayLabel[start]+(i-start>1?'–'+dayLabel[i-1]:'')+' '+slot);
+    }
+    if(chunks.length&&rows.slice(5).every(row=>row.dataset.hourState==='closed'))chunks.push('fin de semana cerrado');
+    hours.textContent=chunks.join(' · ')||'Sin horario de apertura indicado';
     form.querySelector('[data-hours-heading]')!.textContent=hours.textContent;
     dirty.hidden=new URLSearchParams([...new FormData(form)].map(([key,value])=>[key,String(value)])).toString()===baseline;
   }
@@ -269,6 +336,140 @@ function setupNoctivaSettings(form:HTMLFormElement, options:AddEventListenerOpti
   update();
 }
 
+
+function setupTeam(form:HTMLFormElement, options:AddEventListenerOptions){
+  const root=form.querySelector<HTMLElement>('[data-team]');
+  if(!root)return;
+  const sel=<T extends HTMLElement=HTMLElement>(s:string)=>root.querySelector<T>(s)!;
+  const email=sel<HTMLInputElement>('[data-team-invite-email]');
+  const choices=sel<HTMLSelectElement>('[data-team-invite-role]');
+  const source=sel<HTMLSelectElement>('[data-team-target]');
+  const former=sel<HTMLSelectElement>('[data-team-demotion]');
+  const teamError=sel('[data-team-error]'),inviteError=sel('#team-invite-error');
+  const transferControls=sel('[data-team-transfer-controls]'),transferEditor=sel('[data-team-transfer-editor]');
+  const ownerTransfer=sel<HTMLButtonElement>('[data-team-owner-transfer]');
+  const people=sel('[data-team-people]');
+  const actionUrl=root.dataset.teamEndpoint;
+  if(actionUrl!=='/tiendas/noctiva/equipo')return;
+  type Member={email:string;role:string;status:'active'|'pending';expires_at:number;transfer:number};
+  type Reply={error?:string;message?:string;now?:number;team?:{people:Member[];pending:string|null}};
+  const node=<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string,className?:string)=>{
+    const el=document.createElement(tag);if(text)el.textContent=text;if(className)el.className=className;return el;
+  };
+  const button=(label:string,action:string,css?:string)=>{
+    const el=node('button',label,css);el.type='button';el.dataset.teamAction=action;return el;
+  };
+  const showError=(message:string,field=false)=>{
+    inviteError.textContent=field?message:'';inviteError.hidden=!field||!message;
+    if(field&&message)email.setAttribute('aria-invalid','true');else email.removeAttribute('aria-invalid');
+    teamError.textContent=field?'':message;teamError.hidden=field||!message;
+  };
+  email.addEventListener('input',()=>showError(''),options);
+  let busy=false;
+  const apply=(data:Reply)=>{
+    if(!data.team||!Array.isArray(data.team.people))return;
+    const rows=data.team.people.filter(p=>typeof p.email==='string'&&['active','pending'].includes(p.status));
+    const validRoles=new Map([...choices.options].map(opt=>[opt.value,opt.dataset.teamSummary??'']));
+    const optionsNodes=[...choices.options];
+    people.replaceChildren(...rows.flatMap(row=>{
+      if(!validRoles.has(row.role))return [];
+      const line=node('div',undefined,'team-person');line.dataset.teamEmail=row.email;
+      const avatar=node('span',row.email.slice(0,2).toUpperCase(),'team-avatar');avatar.setAttribute('aria-hidden','true');
+      const identity=node('div');identity.append(node('strong',row.email),node('small','Permisos: '+validRoles.get(row.role)));
+      const role=node('select');role.dataset.teamRole='';role.setAttribute('aria-label','Rol de '+row.email);
+      role.replaceChildren(...optionsNodes.map(opt=>opt.cloneNode(true)));role.value=row.role;role.dataset.previousRole=row.role;
+      const active=row.status==='active';
+      const status=node('span',active?'Activo':row.expires_at>(data.now??Date.now())?'Invitación pendiente':'Invitación caducada',
+        'team-status'+(active?' team-active':''));
+      const actions=node('div',undefined,'team-actions');
+      if(active){
+        const promote=node('button','Hacer encargado');promote.type='button';promote.dataset.teamSelectTarget='';
+        promote.hidden=!!data.team?.pending;actions.append(promote);
+      }else actions.append(button('Renovar invitación','resend'));
+      actions.append(button(active?'Quitar':'Cancelar invitación','remove','danger-button'));
+      line.append(avatar,identity,role,status,actions);return [line];
+    }));
+    source.replaceChildren(...rows.filter(p=>p.status==='active').map(p=>node('option',p.email)));
+    sel('[data-team-transfer-text]').textContent=data.team.pending?'Pendiente de aceptación por '+data.team.pending:'';
+    transferControls.hidden=!data.team.pending;
+    ownerTransfer.hidden=!!data.team.pending||source.options.length===0;
+    transferEditor.hidden=true;
+  };
+  async function send(action:string,target='',
+    role='',confirm=false){
+    if(busy)return false;
+    busy=true;showError('');
+    root!.setAttribute('aria-busy','true');
+    try{
+      const payload=new URLSearchParams({action});
+      if(target)payload.set('email',target);
+      if(role)payload.set('role',role);
+      if(confirm)payload.set('confirm','1');
+      const response=await fetch(actionUrl!,{method:'POST',credentials:'same-origin',mode:'same-origin',body:payload,
+        headers:{Accept:'application/json'},signal:options.signal});
+      const data=await response.json() as Reply;
+      if(!response.ok){showError(data.error??'No se pudo completar la acción.',action==='invite');return false;}
+      if(action==='invite')email.value='';
+      apply(data);
+      const toast=node('p',data.message??'Equipo actualizado.');toast.setAttribute('role','status');toast.dataset.noticeOnly='';
+      root!.prepend(toast);
+      return true;
+    }catch{if(!options.signal?.aborted)showError('No se pudo confirmar la acción; comprueba el estado antes de reintentar.');return false;}
+    finally{busy=false;root!.removeAttribute('aria-busy');}
+  }
+  for(const picker of root.querySelectorAll<HTMLSelectElement>('[data-team-role]'))picker.dataset.previousRole=picker.value;
+  root.addEventListener('change',event=>{
+    const picker=event.target;
+    if(!(picker instanceof HTMLSelectElement)||!picker.hasAttribute('data-team-role'))return;
+    const member=picker.closest<HTMLElement>('[data-team-email]');
+    if(member?.dataset.teamEmail)void send('role',member.dataset.teamEmail,picker.value).then(ok=>{
+      if(!ok&&picker.isConnected)picker.value=picker.dataset.previousRole??'kitchen';
+    });
+  },options);
+  root.addEventListener('keydown',event=>{
+    if(event.key==='Enter'&&event.target===email){event.preventDefault();root.querySelector<HTMLButtonElement>('[data-team-action=invite]')?.click();}
+  },options);
+  root.addEventListener('click',event=>{
+    if(!(event.target instanceof Element))return;
+    const trigger=event.target.closest('button');
+    if(!trigger||busy)return;
+    const row=trigger.closest<HTMLElement>('[data-team-email]'),target=row?.dataset.teamEmail??'';
+    if(trigger===ownerTransfer||trigger.hasAttribute('data-team-select-target')){
+      transferEditor.hidden=!transferEditor.hidden&&trigger===ownerTransfer;
+      if(target)source.value=target;
+      if(!transferEditor.hidden)source.focus();
+      return;
+    }
+    const action=trigger.dataset.teamAction;
+    if(action==='invite'){
+      if(!email.value.trim()||!email.checkValidity()){showError('Introduce un email válido.',true);email.focus();return;}
+      void send(action,email.value,choices.value);
+    }else if(action==='remove'){
+      if(window.confirm(target+' perderá el acceso a la tienda. ¿Continuar?'))void send(action,target,'',true);
+    }else if(action==='transfer'){
+      const to=source.value,role=former.selectedOptions[0]?.textContent??'empleado';
+      if(to&&window.confirm(to+' pasará a ser el encargado de la tienda y tú pasarás a '+role+' cuando acepte. El nuevo encargado podrá quitarte el acceso. ¿Continuar?'))
+        void send(action,to,former.value,true);
+    }else if(action==='resend'||action==='cancel-transfer')void send(action,target);
+  },options);
+}
+function refreshContactFields(form:HTMLFormElement):boolean{
+  let validAll=true;
+  for(const field of ['contact_phone','contact_email','contact_whatsapp']){
+    const input=form.querySelector<HTMLInputElement>('[name='+field+']');
+    if(!input)continue;
+    const value=input.value.trim(),msg=form.querySelector<HTMLElement>('#'+field+'-error')!;
+    const valid=!value||(field==='contact_email'?input.validity.valid:
+      /^\+?[0-9 ()-]+$/.test(value)&&/^\+?\d{7,15}$/.test(value.replace(/[ ()-]/g,'')));
+    validAll&&=valid;msg.hidden=valid;msg.textContent=valid?'':field==='contact_email'?'Introduce un email válido.':'Introduce un teléfono válido (7 a 15 cifras).';
+    if(valid)input.removeAttribute('aria-invalid');else input.setAttribute('aria-invalid','true');
+    const line=form.querySelector<HTMLElement>('[data-contact-line='+field+']');
+    if(line){line.hidden=!value||!valid;line.querySelector('small')!.textContent=valid?value:'';}
+    if(field==='contact_whatsapp')form.querySelector('[data-whatsapp-recommended]')?.toggleAttribute('hidden',!value||!valid);
+  }
+  return validAll;
+}
+
 function setupHours(form:HTMLFormElement, options:AddEventListenerOptions){
   const schedule=form.querySelector<HTMLElement>('[data-weekly-hours]');
   if(!schedule)return;
@@ -279,6 +480,8 @@ function setupHours(form:HTMLFormElement, options:AddEventListenerOptions){
     const ranges=element.querySelector<HTMLElement>('[data-hour-ranges]')!;
     const second=element.querySelector<HTMLElement>('[data-hour-slot=second]')!;
     const secondButton=element.querySelector<HTMLButtonElement>('[data-hour-second]')!;
+    const openButton=element.querySelector<HTMLButtonElement>('[data-hour-open]');
+    const compact=!!openButton;
     const fields=[...ranges.querySelectorAll<HTMLInputElement>('input')];
     const state=element.querySelector<HTMLElement>('[data-hour-state]')!;
     const summary=element.querySelector<HTMLElement>('[data-hour-summary]')!;
@@ -287,10 +490,14 @@ function setupHours(form:HTMLFormElement, options:AddEventListenerOptions){
       const open=mode.value==='open';
       toggle.checked=open;
       state.textContent=open?'Abierto':'Cerrado';
-      ranges.hidden=!open;
-      second.hidden=!model.showSecond;
+      ranges.hidden=!open&&!compact;
+      second.hidden=!open||!model.showSecond;
+      element.dataset.hourState=open?'open':'closed';
+      if(openButton)openButton.hidden=open;
       element.dataset.secondExpanded=String(model.showSecond);
+      secondButton.hidden=!open;
       secondButton.textContent=model.showSecond?'Quitar segunda franja':'Añadir segunda franja';
+      secondButton.title=secondButton.textContent;
       secondButton.setAttribute('aria-expanded',String(model.showSecond));
       for(const [index,field] of fields.entries())field.disabled=!open||(index>=2&&!model.showSecond);
       const format=(start:string,end:string)=>start&&end?start+'–'+end:'Por completar';
@@ -300,8 +507,24 @@ function setupHours(form:HTMLFormElement, options:AddEventListenerOptions){
     }
     element.querySelector<HTMLElement>('[data-hour-fallback]')!.hidden=true;
     toggle.closest('label')!.hidden=false;
-    secondButton.hidden=false;
-    toggle.addEventListener('change',()=>{mode.value=toggle.checked?'open':'closed';render();},options);
+    function setOpen(open:boolean,focusToggle=false){
+      const top=toggle.getBoundingClientRect().top;
+      mode.value=open?'open':'closed';
+      render();
+      if(focusToggle)toggle.focus({preventScroll:true});
+      if(!compact)return;
+      const scroll=window.scrollY;
+      // The summary and validation can change height. Keep the control in place before painting.
+      requestAnimationFrame(()=>{
+        if(options.signal?.aborted||!toggle.isConnected||Math.abs(window.scrollY-scroll)>1)return;
+        const delta=toggle.getBoundingClientRect().top-top;
+        if(Math.abs(delta)>1)window.scrollBy({top:delta,behavior:'instant'});
+      });
+    }
+    openButton?.addEventListener('click',()=>{
+      setOpen(true,true);mode.dispatchEvent(new Event('change',{bubbles:true}));
+    },options);
+    toggle.addEventListener('change',()=>setOpen(toggle.checked),options);
     for(const field of fields)field.addEventListener('input',render,options);
     secondButton.addEventListener('click',()=>{
       model.showSecond=!model.showSecond;
@@ -312,6 +535,7 @@ function setupHours(form:HTMLFormElement, options:AddEventListenerOptions){
     render();
     return model;
   });
+  schedule.setAttribute('data-hours-ready','');
   const updateSummary=()=>{
     const first=rows.find(row=>row.mode.value==='open');
     if(!first){weekSummary.textContent='Cerrado toda la semana';return;}

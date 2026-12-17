@@ -4,11 +4,34 @@ type LiveOrder={id:string;reference:string;date:string;iso:string;total:string;d
 type Update={count:number;lifetime:number;revision:number;next?:boolean;orders?:LiveOrder[]};
 let disposeOrderControls: (()=>void) | undefined;
 let audio: AudioContext | undefined;
+let noctivaCount: Pick<Update,'count'|'lifetime'|'revision'> | undefined;
 function mountOrders() {
   disposeOrderControls?.();
   const controller = new AbortController();
   const options = {signal:controller.signal};
-  const wrapper=document.querySelector<HTMLElement>('[data-live-orders]');
+  let wrapper=document.querySelector<HTMLElement>('[data-live-orders]');
+  const noctivaWorkspace=document.querySelector<HTMLElement>('body.noctiva-ui.merchant-ui main[data-workspace="/tiendas/noctiva"]');
+  const countNode=document.querySelector<HTMLElement>('[data-live-count]');
+  const extraView=!wrapper&&!!noctivaWorkspace&&!!countNode;
+  if(noctivaWorkspace&&wrapper?.dataset.count!==undefined){
+    noctivaCount={count:Number(wrapper.dataset.count),lifetime:Number(wrapper.dataset.lifetime),revision:Number(wrapper.dataset.revision)};
+  }
+  if(extraView&&noctivaWorkspace&&countNode){
+    // Owner-only navigation has the badge even on views without order controls.
+    // Use the same authenticated check, without requesting customer/order details.
+    wrapper=document.createElement('aside');
+    wrapper.className='orders-live orders-live-passive';
+    wrapper.dataset.liveOrders='/tiendas/noctiva/pedidos/estado';
+    wrapper.dataset.lifetime=String(noctivaCount?.lifetime??0);
+    wrapper.dataset.revision=String(noctivaCount?.revision??0);
+    if(noctivaCount)countNode.textContent=String(noctivaCount.count);
+    const status=document.createElement('p');
+    status.setAttribute('data-order-notice','');
+    status.setAttribute('role','status');
+    status.setAttribute('aria-live','polite');
+    wrapper.append(status);
+    noctivaWorkspace.append(wrapper);
+  }
   const bell=wrapper?.querySelector<HTMLElement>('[data-bell-state]');
   const inlineVolume=wrapper?.querySelector<HTMLElement>('[data-inline-volume]');
   const notice=wrapper?.querySelector<HTMLParagraphElement>('[data-order-notice]');
@@ -17,8 +40,9 @@ function mountOrders() {
   const preview=wrapper?.querySelector<HTMLButtonElement>('[data-order-preview]');
   const audioStatus=wrapper?.querySelector<HTMLElement>('[data-audio-status]');
   const list=document.querySelector<HTMLUListElement>('[data-live-order-list]');
+  const noctiva=list?.closest('.noctiva-order-list')!==null&&Boolean(list);
+  const titleCount=document.querySelector<HTMLElement>('[data-order-title-count]');
   const trashIcon=document.querySelector<HTMLTemplateElement>('[data-order-trash-icon]');
-  const countNode=document.querySelector<HTMLElement>('[data-live-count]');
   const pagination=document.querySelector<HTMLElement>('[data-live-pagination]');
   const nextLink=document.querySelector<HTMLAnchorElement>('[data-live-next]');
   const empty=document.querySelector<HTMLElement>('[data-live-empty]');
@@ -124,7 +148,7 @@ function mountOrders() {
     preview?.addEventListener('click',()=>{if(audible)play();},options);
 
     let lifetime=Number(wrapper.dataset.lifetime), revision=Number(wrapper.dataset.revision),timer:number|undefined,inflight=false,stopped=false,delay=5000;
-    let outageAnnounced=false;
+    let outageAnnounced=false, baselineReady=!extraView||!!noctivaCount;
     const showCheckError=(status:number)=>{
       if(stopped||outageAnnounced||!wrapper.isConnected)return;
       outageAnnounced=true;
@@ -150,10 +174,22 @@ function mountOrders() {
             time=document.createElement('time'), total=document.createElement('strong');
           li.dataset.orderId=row.id;link.href=listUrl+'/'+row.id;link.textContent='Pedido '+row.reference;
           time.dateTime=row.iso;time.textContent=row.date;total.textContent=row.total;
-          group.className='order-list-meta';group.append(link);
+          group.className='order-list-meta';
+          if(noctiva){
+            const reference=document.createElement('strong');reference.className='order-list-reference';
+            reference.textContent='Pedido '+row.reference;group.append(reference);
+            link.className='order-detail-link';link.textContent='Ver detalle';
+            link.setAttribute('aria-label','Ver detalle del pedido '+row.reference);
+            total.className='order-list-total';
+          }else group.append(link);
           if(typeof row.delivery==='string'&&row.delivery){
             const point=document.createElement('small');point.textContent=row.delivery;
-            point.className='order-list-delivery';group.append(point);
+            point.className='order-list-delivery';
+            if(noctiva){
+              point.classList.add('order-fulfilment');point.title=row.delivery;
+              if(row.delivery==='A domicilio')point.classList.add('order-fulfilment-home');
+            }
+            group.append(point);
           }
           group.append(time);
           const actions=document.createElement('div'),form=document.createElement('form'),button=document.createElement('button');
@@ -162,7 +198,9 @@ function mountOrders() {
           button.type='submit';button.className='danger-button point-delete';button.title='Enviar a la papelera';
           button.setAttribute('aria-label','Enviar pedido '+row.reference+' a la papelera');
           if(trashIcon)button.append(trashIcon.content.cloneNode(true));else button.textContent='Papelera';
-          form.append(button);actions.append(total,form);
+          form.append(button);
+          if(noctiva)actions.append(link);
+          actions.append(total,form);
           li.append(group,actions);entry=li;
         }
         list.insertBefore(entry,anchor);renderedIds.add(row.id);
@@ -191,13 +229,15 @@ function mountOrders() {
         outageAnnounced=false;
         if(list&&Array.isArray(update.orders))refreshOrders(update.orders,update.next===true);
         if(countNode)countNode.textContent=String(update.count);
-        if(!stopped&&update.lifetime>lifetime) {
+        if(titleCount)titleCount.textContent=update.count+(update.count===1?' pedido':' pedidos');
+        if(noctivaWorkspace)noctivaCount={count:update.count,lifetime:update.lifetime,revision:update.revision};
+        if(!stopped&&baselineReady&&update.lifetime>lifetime) {
           const added=update.lifetime-lifetime;
           notice.textContent=added===1?'Nuevo pedido. ':'Nuevos pedidos: '+added+'. ';
           const link=document.createElement('a');link.href=listUrl;link.textContent='Ver pedidos';notice.append(link);
           if(audible)play();
         }
-        lifetime=update.lifetime;revision=update.revision;delay=5000;
+        baselineReady=true;lifetime=update.lifetime;revision=update.revision;delay=5000;
       } catch { delay=15000; }
       finally {inflight=false;if(!stopped&&!document.hidden)timer=window.setTimeout(()=>void check(),delay);}
     };
@@ -207,7 +247,7 @@ function mountOrders() {
     },options);
     disposeOrderControls=()=>{stopped=true;controller.abort();window.clearTimeout(timer);};
     wrapper.hidden=false;
-    timer=window.setTimeout(()=>void check(),5000);
+    timer=window.setTimeout(()=>void check(),extraView?0:5000);
   }
 }
 document.addEventListener('pide-paga:workspace-changing',()=>disposeOrderControls?.());

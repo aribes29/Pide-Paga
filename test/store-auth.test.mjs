@@ -518,7 +518,7 @@ test('la barra común abre una vista por opción y reserva ajustes al propietari
     const cases=[
       ['', 'Productos', /id="catalog-heading"/],
       ['/productos/nuevo','Nuevo producto', /id="product-form"/],
-      ['/pedidos','Pedidos', /class="inventory" aria-label="Lista de pedidos"/],
+      ['/pedidos','Pedidos', /class="inventory noctiva-order-list" aria-label="Lista de pedidos"/],
       ['/puntos','Puntos de entrega', /Todavía no hay puntos registrados/],
       ['/puntos?vista=nuevo','Nuevo punto', /class="point-fields(?: [^"]*)?"/],
       ['/productos/papelera','Papelera', /<h2 class="merchant-title sr-only">Papelera<\/h2>/],
@@ -536,7 +536,7 @@ test('la barra común abre una vista por opción y reserva ajustes al propietari
       assert.doesNotMatch(html.match(/<footer[^>]*>.*?<\/footer>/s)?.[0]??'',/Papelera/);
       if(active==='Papelera'){
         assert.doesNotMatch(html,/Al recuperar un producto/);
-        assert.match(html,/<h2 id="product-trash-title">Productos borrados<\/h2>\s*<p>No hay productos borrados\.<\/p>/);
+        assert.match(html,/<h2 id="product-trash-title">Productos borrados<\/h2><\/div>\s*<p>No hay productos borrados\.<\/p>/);
         assert.match(html,/<p>No hay puntos de entrega borrados\.<\/p>/);
         assert.match(html,/<p>No hay pedidos borrados\.<\/p>/);
       }

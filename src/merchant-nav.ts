@@ -23,13 +23,14 @@ export function merchantNav({slug,active,canManage,count}:MerchantNavigation):st
     ['points','Puntos de entrega',merchantPointsUrl(slug)],['new-point','Nuevo punto',merchantNewPointUrl(slug)],
     ['extras','Extras',base+'/extras'],['trash','Papelera',merchantTrashUrl(slug)],['settings','Ajustes',base+'?vista=ajustes']);
   const noctiva=slug==='noctiva';
-  return `<nav class="merchant-nav" aria-label="Opciones de tienda">${items.map(([id,label,href])=>{
+  const utility=noctiva&&(['points','new-point','extras','trash','orders'] as MerchantSection[]).includes(active);
+  return `<nav class="merchant-nav" aria-label="Opciones de tienda"${utility?' data-utility-nav aria-describedby="merchant-scroll-hint"':''}>${items.map(([id,label,href])=>{
     const icon=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${icons[id]}"/></svg>`;
-    const pill=id==='orders'&&count!==undefined?`<strong data-live-count>${count}</strong>`:'';
+    const pill=id==='orders'&&(count!==undefined||noctiva)?`<strong data-live-count>${count??'…'}</strong>`:'';
     const name=`<span class="merchant-nav-label"${id==='trash'?' data-points-width-anchor':''}>${label}</span>`;
-    return `<a class="merchant-nav-link${id==='settings'?' merchant-nav-settings':''}" href="${href}" title="${label}" aria-label="${label}"${active===id?' aria-current="page"':''}>
+    return `<a class="merchant-nav-link${id==='settings'?' merchant-nav-settings':''}${noctiva&&id==='orders'?' merchant-nav-orders':''}" href="${href}" title="${label}" aria-label="${label}"${active===id?' aria-current="page"':''}>
     ${noctiva?`<span class="merchant-nav-icon">${icon}${pill}</span>${name}<span class="merchant-nav-short" aria-hidden="true">${mobileLabels[id]}</span>`:`${icon}${name}${pill}`}</a>`;
-  }).join('')}</nav>`;
+  }).join('')}</nav>${utility?'<p class="merchant-scroll-hint" id="merchant-scroll-hint" hidden>Desliza para ver más opciones <span aria-hidden="true">↔</span></p>':''}`;
 }
 
 export const merchantNavCss=`

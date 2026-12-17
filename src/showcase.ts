@@ -1,4 +1,6 @@
 import { noticeAssets } from './platform-notices.js';
+import { appearanceLink } from './noctiva-appearance.js';
+import { noctivaUtilitiesCss } from './noctiva-utilities-style.js';
 import { shopActions } from './merchant-footer.js';
 import { faviconLink } from './brand.js';
 import { brasaSlug } from './brasa.js';
@@ -19,8 +21,8 @@ function merchantBrandedPage(brasa:boolean,title:string,body:string,{dashboard=f
   const scope='/tiendas/'+encodeURIComponent(nav.slug);
   const cover=brasa?commerceCover(name,'RESTAURANTE DE PRUEBA',lead,undefined,lead?'Gestiona la carta y los pedidos.':undefined,'brasa')
     :commerceCover(name,'GESTIÓN · REUS',lead,base,lead?'Yocool · Fermentos lácteos artesanos':undefined);
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>${faviconLink}${noticeAssets}
-  <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="${themeCss}">${themeScript}${merchantAssets}</head>
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8">${brasa?'':'<meta name="color-scheme" content="dark" data-preserve-palette>'}<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>${faviconLink}${noticeAssets}
+  <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="${themeCss}">${themeScript}${merchantAssets}${brasa?'':appearanceLink}</head>
   <body class="commerce-ui ${brasa?'brasa-ui':'noctiva-ui'} merchant-ui${lead?' merchant-home':''}${nav?' merchant-workspace':''}"><a class="client-skip" href="#merchant-main">Saltar al contenido</a>
   ${commerceHeader('tienda','/mis-tiendas',!brasa,cover)}<main class="client-shell has-shop-actions" id="merchant-main" data-workspace="${scope}" tabindex="-1">
   ${merchantNav(nav)}${dashboard?'':`<h2 class="merchant-title${quietHeading?' sr-only':''}">${escape(title)}</h2>`}${body}</main>${shopActions(!brasa)}</body></html>`;
@@ -45,7 +47,9 @@ export const merchantCss=`
 .merchant-ui .client-hero-art{inset-inline-start:24%}
 .merchant-home .client-hero>div:first-child{max-width:100%}
 .merchant-home .client-hero p:last-child{font-size:clamp(.8rem,4vw,1rem)}
-html.noctiva-day:has(.merchant-ui){color-scheme:only light}
+/* The merchant palette is explicit in both modes; do not auto-darken it again. */
+html:has(body.noctiva-ui.merchant-ui){color-scheme:dark}
+html.noctiva-day:has(body.noctiva-ui.merchant-ui){color-scheme:only light}
 /* Daytime uses its own light cover instead of the dark overlay from night mode. */
 .merchant-ui.light{--bg:#fffdf9;--surface:#fff;--line:#eadfed;--soft:#f7eff8}
 .merchant-ui.light .client-hero{background:#fff3e4;color:#30243c;border-color:#f1e2d4}
@@ -228,20 +232,25 @@ html:has(body.noctiva-ui.merchant-ui){scroll-padding-bottom:calc(84px + env(safe
   grid-column:1/-1;grid-row:auto;justify-self:end;width:auto;min-width:5.5rem;padding:.24rem .7rem;
   min-height:44px;background:var(--merchant-sage);color:#142711;border:0;border-radius:10px;font-size:.86rem;font-weight:700;
 }
-.noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock .card-stock-save:disabled:not([data-card-saved]){background:#48664c;color:#fff6e9;opacity:1;cursor:default}
-.noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock .card-stock-save[data-card-saved]{background:var(--merchant-sage);color:#142711;opacity:1}
+.noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock .card-stock-save:disabled:not([data-card-saved]){opacity:1;cursor:not-allowed}
+.noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock .card-stock-save[data-card-saved]{opacity:1}
 .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock [data-level-error]{grid-row:2;grid-column:1/-1;color:#862d34;border-color:#dbb4ae;background:#ffede8}
 @media(min-width:1020px){
   .noctiva-ui.merchant-ui .catalog .catalog-with-stock{grid-template-columns:minmax(0,1fr)}
   .noctiva-ui.merchant-ui .catalog .catalog-with-stock>li{grid-template-columns:minmax(12rem,.9fr) minmax(0,1.7fr);align-items:center}
   .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock{
     --stock-control-width:7rem;
-    grid-template-columns:repeat(3,minmax(0,1fr)) minmax(5.5rem,.75fr);border-top:0;border-left:1px solid #eee1d7;
+    --stock-control-height:calc(var(--step-height)*2);
+    grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,var(--stock-control-width)) minmax(6rem,1fr);
+    align-items:end;border-top:0;border-left:1px solid #eee1d7;
   }
-  .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock .card-stock-save{grid-column:4;grid-row:1;align-self:end}
+  .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock :is(.card-price-control input,.card-stock-save){
+    box-sizing:border-box;block-size:var(--stock-control-height);min-block-size:var(--stock-control-height)
+  }
+  .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock .card-price-control input{display:block}
+  .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock .card-stock-save{grid-column:4;grid-row:1;align-self:end;justify-self:center}
 }
 @media(min-width:1020px) and (pointer:fine){
   .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock{--step-height:24px}
-  .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock .card-stock-save{min-height:38px}
 }
-`;
+`+noctivaUtilitiesCss;
