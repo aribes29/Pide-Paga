@@ -94,8 +94,22 @@ function mountProductControls() {
   if (form && feedback && progress && button && photoInput && typeof window.fetch==='function') {
     const preview=form.querySelector<HTMLImageElement>('[data-product-preview-image]'),empty=form.querySelector<HTMLElement>('[data-product-no-photo]');
     const name=form.querySelector<HTMLElement>('[data-product-preview-name]'),price=form.querySelector<HTMLElement>('[data-product-preview-price]');
-    const initial=preview?.getAttribute('src');
     const uploadImage=form.querySelector<HTMLImageElement>('[data-product-upload-image]');
+    const editPath=form.getAttribute('action')??'';
+    const savedPhotoPath=/^\/tiendas\/[a-z0-9-]+\/productos\/(?:[a-zA-Z0-9_.!~*'()-]|%[a-fA-F0-9]{2})+\/editar$/.test(editPath)
+      ?editPath.slice(0,-'/editar'.length)+'/foto':undefined;
+    // Keep the server-rendered image. Never read a DOM URL and assign it to another image.
+    const photoSlots=[preview,uploadImage].flatMap(original=>{
+      if(!original)return [];
+      const hasSaved=!!savedPhotoPath&&original.getAttribute('src')===savedPhotoPath;
+      if(!hasSaved)original.removeAttribute('src');
+      original.hidden=!hasSaved;
+      const temporary=original.cloneNode(false) as HTMLImageElement;
+      temporary.removeAttribute('src');
+      temporary.hidden=false;
+      if(original===uploadImage)temporary.alt='Vista previa de la nueva foto';
+      return [{original,temporary,hasSaved}];
+    });
     const undo=form.querySelector<HTMLButtonElement>('[data-product-undo-photo]');
     const description=form.querySelector<HTMLTextAreaElement>('#description');
     const stock=form.querySelector<HTMLInputElement>('#initial-stock'),sale=form.querySelector<HTMLInputElement>('#initial-sale');
@@ -170,16 +184,20 @@ function mountProductControls() {
       const file=photoInput.files?.[0];
       if(objectUrl)URL.revokeObjectURL(objectUrl);
       objectUrl=file&&/^image\/(?:jpeg|png|webp)$/.test(file.type)?URL.createObjectURL(file):undefined;
-      const src=objectUrl??initial;
-      for(const image of [preview,uploadImage])if(image){
-        if(src)image.src=src;else image.removeAttribute('src');
-        image.hidden=!src;
-        if(image===uploadImage)image.alt=objectUrl?'Vista previa de la nueva foto':'Foto actual del producto';
+      for(const {original,temporary} of photoSlots){
+        if(objectUrl){
+          temporary.src=objectUrl;
+          if(original.parentNode)original.replaceWith(temporary);
+        }else{
+          if(temporary.parentNode)temporary.replaceWith(original);
+          temporary.removeAttribute('src');
+        }
       }
       if(undo)undo.hidden=!file;
-      if(empty)empty.hidden=!!src;
+      if(empty)empty.hidden=!!objectUrl||photoSlots.some(slot=>slot.original===preview&&slot.hasSaved);
       refresh();
     };
+    if(empty)empty.hidden=photoSlots.some(slot=>slot.original===preview&&slot.hasSaved);
     photoInput.addEventListener('change',showPhoto,options);
     undo?.addEventListener('click',()=>{photoInput.value='';showPhoto();form.querySelector<HTMLElement>('[data-product-picker]')?.focus();},options);
     document.querySelector('#product-trash-form')?.addEventListener('submit',()=>{leaving=true;window.setTimeout(()=>{leaving=false;},1000);},options);

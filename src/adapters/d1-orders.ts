@@ -1,10 +1,11 @@
 import type { DeliveryPointKind } from './d1-delivery-points.js';
 import type { Database } from '../d1.js';
+import type { PaymentSelection } from '../store-payments.js';
 
 export const orderIdPattern='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 export const validOrderId=new RegExp('^'+orderIdPattern+'$');
 export type Order = {id:string;created_at:number;total_cents:number;delivery_point_id:string|null;
-  home_delivery_address:string|null;delivery_point_kind:DeliveryPointKind|null;delivery_point_code:string|null;delivery_point_name:string|null;delivery_point_address:string|null};
+  home_delivery_address:string|null;delivery_point_kind:DeliveryPointKind|null;delivery_point_code:string|null;delivery_point_name:string|null;delivery_point_address:string|null;payment_snapshot?:string|null};
 type Line={name:string;unit_cents:number;units:number;extras_label:string;extras_short_label:string|null};
 type Scope={slug:string;tokenHash:string;now:number};
 const owner=`EXISTS (SELECT 1 FROM merchant_account_sessions a
@@ -18,7 +19,7 @@ export const d1Orders=(db:Database)=>({
     return (await db.prepare('SELECT home_delivery FROM store_operating_settings WHERE store_slug=? AND home_delivery=1')
       .bind(slug).first<{home_delivery:number}>())!==null;
   },
-  async place(session:string,slug:string,id:string,total:number,now:number,pointId:string|null=null,homeAddress:string|null=null) {
+  async place(session:string,slug:string,id:string,total:number,now:number,pointId:string|null=null,homeAddress:string|null=null,payment:PaymentSelection|null=null) {
     // One SQLite statement; the trigger snapshots prices, deducts units and clears the cart atomically.
     await db.prepare(`WITH candidate AS (
       SELECT count(*) AS size,sum(c.units*c.price_cents) AS total,
@@ -28,20 +29,21 @@ export const d1Orders=(db:Database)=>({
       SELECT id,kind,code,name,address FROM delivery_points WHERE store_slug=? AND id=? AND active=1
     )
     INSERT INTO customer_orders(id,store_slug,customer_subject,created_at,total_cents,checkout_source,
-      delivery_point_id,delivery_point_kind,delivery_point_code,delivery_point_name,delivery_point_address,home_delivery_address)
-      SELECT ?,?,s.google_subject,?,candidate.total,s.token_hash,p.id,p.kind,p.code,p.name,p.address,?
+      delivery_point_id,delivery_point_kind,delivery_point_code,delivery_point_name,delivery_point_address,home_delivery_address,payment_snapshot)
+      SELECT ?,?,s.google_subject,?,candidate.total,s.token_hash,p.id,p.kind,p.code,p.name,p.address,?,?
       FROM candidate CROSS JOIN customer_sessions s LEFT JOIN selected_point p ON 1=1
       WHERE s.token_hash=? AND s.idle>? AND s.absolute>? AND size>0 AND invalid=0 AND candidate.total=?
+        AND (? <> 'noctiva' OR (SELECT payment_json FROM store_operating_settings WHERE store_slug=?) IS ?)
         AND (? IS NULL OR p.id IS NOT NULL)
         AND (? IS NULL OR (p.id IS NULL AND EXISTS (SELECT 1 FROM store_operating_settings WHERE store_slug=? AND home_delivery=1)))
         AND (p.id IS NOT NULL OR ? IS NOT NULL OR (
           NOT EXISTS (SELECT 1 FROM delivery_points WHERE store_slug=? AND kind='pickup' AND active=1)
           AND NOT EXISTS (SELECT 1 FROM store_operating_settings WHERE store_slug=? AND home_delivery=1)))
-    ON CONFLICT(id) DO NOTHING RETURNING id`).bind(session,slug,slug,pointId,id,slug,now,homeAddress,session,now,now,total,pointId,homeAddress,slug,homeAddress,slug,slug).first<{id:string}>();
+    ON CONFLICT(id) DO NOTHING RETURNING id`).bind(session,slug,slug,pointId,id,slug,now,homeAddress,payment?JSON.stringify(payment.option):null,session,now,now,total,slug,slug,payment?.config??null,pointId,homeAddress,slug,homeAddress,slug,slug).first<{id:string}>();
     return this.receipt(session,slug,id,now);
   },
   receipt(session:string,slug:string,id:string,now:number) {
-    return db.prepare(`SELECT ${publicFields} FROM customer_orders WHERE store_slug=? AND id=? AND EXISTS (
+    return db.prepare(`SELECT ${publicFields},payment_snapshot FROM customer_orders WHERE store_slug=? AND id=? AND EXISTS (
       SELECT 1 FROM customer_sessions s WHERE s.token_hash=? AND s.google_subject=customer_orders.customer_subject
         AND s.idle>? AND s.absolute>?)`).bind(slug,id,session,now,now).first<Order>();
   },

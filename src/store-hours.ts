@@ -41,10 +41,10 @@ export function parseStoreHours(form:URLSearchParams):ParseResult {
   return {ok:true,hours};
 }
 
-export function renderStoreHours(hours:StoreHours):string {
+export function renderStoreHours(hours:StoreHours,noctiva=false):string {
   const safeTime = (time?:string) => time && isoTime.test(time) ? time : '';
   return '<fieldset class="store-hours" data-weekly-hours><legend>Horario semanal</legend>'
-    + '<p>Horas locales. Las franjas no pueden cruzar medianoche.</p>'
+    + (noctiva?'<p>Horas locales: Europe/Madrid. Las franjas no pueden cruzar medianoche.</p><p>Los pedidos se pueden enviar fuera de horario. La tienda confirmará cuándo puede atenderlos.</p>':'<p>Horas locales. Las franjas no pueden cruzar medianoche.</p>')
     + '<p class="store-hours-week-summary" data-hours-week-summary></p>'
     + '<div class="store-hours-tools" hidden><button type="button" data-copy-monday aria-describedby="copy-monday-explainer">Copiar lunes a laborables</button><small id="copy-monday-explainer">Sustituye el horario de martes a viernes.</small><span data-copy-notice role="status"></span></div>'
     + keys.map(day => {
@@ -58,6 +58,6 @@ export function renderStoreHours(hours:StoreHours):string {
         <span class="store-hours-summary" data-hour-summary>${summary}</span></div>`
         + `<div class="store-hours-ranges" data-hour-ranges>`
         + slots.map((slot,i)=>`<div class="store-hours-slot" data-hour-slot="${slot}"><label>Apertura ${i+1} <input type="time" name="${field}_${slot}_start" value="${safeTime(row[slot]?.start)}"></label><label>Cierre ${i+1} <input type="time" name="${field}_${slot}_end" value="${safeTime(row[slot]?.end)}"></label></div>`).join('')
-        + '<button type="button" data-hour-second hidden>Añadir segunda franja</button></div></fieldset>';
+        + '<button type="button" data-hour-second hidden>Añadir segunda franja</button></div>'+(noctiva?'<small class="settings-error" data-hour-error hidden></small>':'')+'</fieldset>';
     }).join('') + '</fieldset>';
 }

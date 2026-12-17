@@ -1998,11 +1998,16 @@ test('gestión NOCTIVA a 360 px: editar sin perder cambios, inventario y navegac
     assert.match(await preview.innerText(),/Yocool Shirota edición.*Texto nuevo.*5,25.*350 g/s);
     assert.equal(await preview.locator('[data-preview-culture]').innerText(),'Shirota');
     const initial=await original.getAttribute('src');
+    assert.equal(initial,`${path}/productos/${id}/foto`);
+    assert.equal(await preview.locator('[data-product-preview-image]').getAttribute('src'),initial);
     await form.locator('input[name=photo]').setInputFiles({name:'foto-test.png',mimeType:'image/png',buffer:photo});
     await page.getByRole('button',{name:'Deshacer cambio de foto'}).waitFor();
-    assert.match(await preview.locator('[data-product-preview-image]').getAttribute('src'),/^blob:/);
+    const temporarySrc=await preview.locator('[data-product-preview-image]').getAttribute('src');
+    assert.match(temporarySrc,/^blob:/);
+    assert.equal(await original.getAttribute('src'),temporarySrc);
     await page.getByRole('button',{name:'Deshacer cambio de foto'}).click();
     assert.equal(await original.getAttribute('src'),initial);
+    assert.equal(await preview.locator('[data-product-preview-image]').getAttribute('src'),initial);
     await form.locator('#initial-sale').fill('6');
     assert.equal(await page.getByRole('button',{name:'Modificar producto'}).isDisabled(),true);
     await form.locator('#initial-sale').fill('3');
@@ -2267,6 +2272,7 @@ test('Google Maps no desplaza el esquema y permite volver a intentar si falla',a
         if(++mapRequests===1){await waitForFailure;return route.abort();}
         return route.fulfill({contentType:'application/javascript',body:`window.google={maps:{
           Map:class{constructor(el){el.textContent='Mapa ficticio';}setCenter(){}fitBounds(){}addListener(){}},
+          Geocoder:class{geocode(){return Promise.resolve({results:[{geometry:{location:{lat:()=>41.15,lng:()=>1.12}}}]});}},
           Marker:class{setPosition(){}setVisible(){}},
           Circle:class{setCenter(){}setRadius(){}setVisible(){}getBounds(){}}
         }};window.pidePagaMapsReady();`});
@@ -2279,14 +2285,16 @@ test('Google Maps no desplaza el esquema y permite volver a intentar si falla',a
         ??await worker.fetch(new Request(url,{method:req.method(),headers}),env);
       return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
     });
-    await page.goto(origin+'/tiendas/noctiva?vista=ajustes');
+    await page.goto(origin+'/tiendas/noctiva?vista=ajustes',{waitUntil:'domcontentloaded'});
     const stage=page.locator('.store-map-stage');
+    const [mainBox,asideBox]=await Promise.all([page.locator('.settings-main').boundingBox(),page.locator('.settings-aside').boundingBox()]);
+    assert.ok(mainBox&&asideBox&&asideBox.x>mainBox.x+mainBox.width);
+    assert.equal(await page.locator('.settings-fold').first().evaluate(el=>getComputedStyle(el,'::details-content').transitionDuration.includes('1s')),true);
     const grid=stage.locator('svg');
     const frame=stage.locator('iframe');
     const before=await grid.evaluate(el=>[el.offsetWidth,el.getBoundingClientRect().top+scrollY,el.getBoundingClientRect().height]);
-    await page.getByRole('button',{name:'Cargar Google Maps'}).click();
     await page.getByText('El esquema seguirá visible mientras se carga el mapa.').waitFor();
-    assert.equal(await page.getByRole('button',{name:'Cargando Google Maps…'}).isDisabled(),true);
+    assert.equal(await page.getByRole('button',{name:'Cargar Google Maps'}).isVisible(),false);
     assert.deepEqual(await grid.evaluate(el=>[el.offsetWidth,el.getBoundingClientRect().top+scrollY,el.getBoundingClientRect().height]),before);
     assert.equal(await frame.isVisible(),false);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -2296,13 +2304,67 @@ test('Google Maps no desplaza el esquema y permite volver a intentar si falla',a
     assert.equal(await retry.isEnabled(),true);
     assert.equal(await frame.count(),0);
     assert.equal(await grid.isVisible(),true);
-    await page.setViewportSize({width:390,height:844});
+    await page.setViewportSize({width:360,height:800});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    const panel=page.locator('[data-noctiva-settings]');
+    assert.equal(await panel.locator('[data-settings-fold][open]').count(),1);
+    await panel.locator('[data-settings-fold="4"] summary').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await panel.locator('[data-settings-fold="4"]').getAttribute('open'),'');
+    assert.equal(await panel.locator('[data-settings-fold="1"]').getAttribute('open'),null);
+    await panel.locator('[data-settings-fold="1"] summary').click();
+    await panel.getByLabel('Reparto a domicilio').check();
+    await panel.getByLabel('Gastos de envío').fill('2,90');
+    await panel.getByRole('slider').fill('7');
+    assert.match(await panel.locator('[data-preview-delivery]').innerText(),/7 km.*2,90/);
+    await panel.getByLabel('Pedido mínimo').fill('-1');
+    assert.equal(await panel.getByRole('button',{name:'Guardar ajustes'}).isDisabled(),true);
+    await panel.getByLabel('Pedido mínimo').fill('12,00');
     await retry.click();
     await page.frameLocator('.store-map-stage iframe').getByText('Mapa ficticio').waitFor();
+    await panel.getByLabel('Dirección',{exact:true}).fill('Calle de prueba, Reus');
+    await panel.getByRole('button',{name:'Buscar dirección en el mapa'}).click();
+    await page.waitForFunction(()=>document.querySelector('[name=latitude]')?.value==='41.1500000');
+    assert.doesNotMatch(await panel.locator('.settings-preview').innerText(),/Calle de prueba/);
     await page.waitForFunction(()=>document.querySelector('[data-map-schematic]').hidden);
     assert.equal(await frame.isVisible(),true);
     assert.equal(await grid.isVisible(),false);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     assert.equal(mapRequests,2);
+    const save=panel.getByRole('button',{name:'Guardar ajustes'});
+    const pay=panel.locator('[data-settings-fold="3"]');
+    assert.equal(await pay.getAttribute('open'),null);
+    await pay.locator('summary').click();
+    assert.equal(await pay.getByRole('checkbox',{name:'Tarjeta'}).isDisabled(),true);
+    await pay.getByRole('checkbox',{name:'Bizum'}).check();
+    assert.equal(await save.isDisabled(),true);
+    await pay.getByLabel('Número de Bizum').fill('612345678');
+    await pay.getByRole('checkbox',{name:'Efectivo al entregar'}).check();
+    await pay.getByRole('checkbox',{name:/Permitir pago contra reembolso/}).check();
+    assert.match(await panel.locator('[data-preview-payments]').innerText(),/Bizum.*Efectivo/);
+    await pay.getByRole('checkbox',{name:'Bizum'}).uncheck();
+    await pay.getByRole('checkbox',{name:'Efectivo al entregar'}).uncheck();
+    assert.equal(await save.isDisabled(),true);
+    await pay.getByRole('checkbox',{name:'Efectivo al entregar'}).check();
+    const hours=panel.locator('[data-settings-fold="4"]');
+    await hours.locator('summary').click();
+    assert.equal(await hours.locator('[data-hour-day]').count(),7);
+    const monday=hours.locator('[data-hour-day="mon"]');
+    await monday.getByRole('switch').check();
+    assert.equal(await save.isDisabled(),true);
+    await monday.getByLabel('Apertura 1').fill('09:00');
+    await monday.getByLabel('Cierre 1').fill('13:00');
+    await monday.getByRole('button',{name:'Añadir segunda franja'}).click();
+    await monday.getByLabel('Apertura 2').fill('12:00');
+    await monday.getByLabel('Cierre 2').fill('17:00');
+    assert.equal(await save.isDisabled(),true);
+    await monday.getByLabel('Apertura 2').fill('14:00');
+    assert.equal(await save.isEnabled(),true);
+    await hours.getByRole('button',{name:'Añadir excepción'}).click();
+    const row=hours.locator('[data-exception-row]');
+    await row.getByLabel('Desde').fill(await panel.getAttribute('data-settings-today'));
+    await row.getByLabel('Motivo visible (opcional)').fill('Vacaciones');
+    assert.match(await panel.locator('[data-preview-exception]').innerText(),/Hoy: cerrado.*Vacaciones/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   }finally{allowFailure();await browser?.close();raw.close();}
 });

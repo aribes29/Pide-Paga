@@ -20,6 +20,7 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci
+      - run: npm run check:sql
       - run: npm run build
       - run: npm test
       - run: npx playwright-core install --with-deps chromium
