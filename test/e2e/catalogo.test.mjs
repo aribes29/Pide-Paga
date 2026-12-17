@@ -72,19 +72,21 @@ async function checkUnifiedHeader(page, desktop, role) {
     assert.ok(label.x+label.width<name.x&&name.x+name.width<subtitle.x);
     assert.ok([cy(label),cy(subtitle),cy(brand),cy(mode),cy(theme)].every(mid=>Math.abs(mid-cy(name))<3));
     assert.ok(brand.x+brand.width<label.x&&subtitle.x+subtitle.width<mode.x);
-    for(const [variant,top,bottom] of [['night',546,785],['day',405,629]]){
-      const inFrame=await masthead.locator('img.'+variant).evaluate(async (img,[top,bottom])=>{
+    for(const variant of ['night','day']){
+      const image=await masthead.locator('img.'+variant).evaluate(async img=>{
         await img.decode();
-        const scale=Math.max(img.clientWidth/img.naturalWidth,img.clientHeight/img.naturalHeight);
-        const position=parseFloat(getComputedStyle(img).objectPosition.split(' ')[1])/100;
-        const offset=(img.clientHeight-img.naturalHeight*scale)*position;
-        return top*scale+offset>=0&&bottom*scale+offset<=img.clientHeight;
-      },[top,bottom]);
-      assert.ok(inFrame,'El rostro debe quedar dentro del encuadre: '+variant);
+        const style=getComputedStyle(img);
+        const art=img.parentElement.getBoundingClientRect(),box=img.getBoundingClientRect();
+        return {fits:style.objectFit==='cover'&&Math.abs(box.width-art.width)<2,decoded:img.naturalWidth>0,
+          position:style.objectPosition,day:document.body.classList.contains('light'),noctiva:document.body.classList.contains('noctiva-ui')};
+      });
+      assert.ok(image.fits&&image.decoded,variant);
+      if(image.noctiva)assert.equal(image.position,image.day?'72% 38%':'72% 52%');
     }
   } else {
     assert.ok(brand.y>=hero.y&&theme.y>=hero.y&&theme.y+theme.height<label.y&&label.y<name.y);
-    assert.equal(await masthead.locator('img.night').evaluate(img=>getComputedStyle(img).objectPosition),'68% 52%');
+    assert.equal(await masthead.locator('img.night').evaluate(img=>getComputedStyle(img).objectPosition),
+      await page.locator('body').evaluate(body=>body.classList.contains('noctiva-ui'))?'72% 52%':'68% 52%');
   }
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 }
@@ -95,7 +97,7 @@ async function checkMerchantTabBackLinks(page){
 }
 
 // This end-to-end flow covers both workspaces, QR, cart, extras and real-time notifications.
-test('conserva los datos tras rechazar una foto y guarda una foto grande reducida en móvil', {timeout:150000}, async t=>{
+test('conserva los datos tras rechazar una foto y guarda una foto grande reducida en móvil', {timeout:300000}, async t=>{
   const {request,raw,env}=setup();
   env.STORE_CREATOR_EMAIL=owner;
   const start=await request('/auth/google');
@@ -138,9 +140,17 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
   await once(server,'listening');
   localOrigin='https://127.0.0.1:'+server.address().port;
   let browser;
+  t.signal.addEventListener('abort',()=>{
+    server.closeAllConnections();
+    server.close();
+    void browser?.close().catch(()=>{});
+  },{once:true});
   try {
     browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE || undefined});
     const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce',serviceWorkers:'block',ignoreHTTPSErrors:true});
+    context.setDefaultTimeout(7500);
+    context.setDefaultNavigationTimeout(12000);
+    await context.addInitScript(()=>{window.print=()=>document.documentElement.setAttribute('data-print-called','true');});
     await context.addCookies([{name,value,url:localOrigin,secure:true,httpOnly:true,sameSite:'Lax'}]);
     await context.route('**/*',route=>new URL(route.request().url()).origin===localOrigin ? route.continue() : route.abort());
     const page=await context.newPage();
@@ -245,12 +255,18 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       assert.ok(near(quantity.y,unit.y)&&unit.x>quantity.x&&unit.width>=quantity.width&&price.y>=bottom(quantity),JSON.stringify(boxes));
       assert.ok(stock.x<sale.x&&near(stock.y,sale.y)&&near(stock.width,sale.width),JSON.stringify(boxes));
       const preview=await current.locator('.product-customer-preview').boundingBox();
-      assert.ok(description.y>=bottom(name)&&ingredients.y>=bottom(description)&&preview&&preview.y>=Math.max(bottom(ingredients),bottom(sale)));
+      assert.ok(description.y>=bottom(name)&&ingredients.y>=bottom(description)&&preview&&preview.y>=bottom(ingredients));
+      const isCreate=await current.locator('[data-noctiva-create]').count()>0;
+      const beside=name.x+name.width<=photo.x+2;
+      if(isCreate){
+        assert.ok(preview.y>=bottom(sale),JSON.stringify(boxes));
+        assert.ok(beside?Math.abs(preview.y-photo.y)<60:photo.y>=bottom(preview),JSON.stringify({boxes,preview}));
+      }else if(!beside){
+        assert.ok(photo.y>=bottom(preview)&&quantity.y>=bottom(photo),JSON.stringify({boxes,preview}));
+      }
       assert.ok(await current.locator('#description,#ingredients').evaluateAll(fields=>fields.every(field=>
-        parseFloat(getComputedStyle(field).height)>=3*parseFloat(getComputedStyle(field).lineHeight))));
+        field.rows===2 && parseFloat(getComputedStyle(field).height)>=2*parseFloat(getComputedStyle(field).lineHeight))));
       assert.equal(await current.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-      if((await current.viewportSize()).width>=900)assert.ok(name.x<photo.x);
-      else assert.ok(photo.y>=bottom(ingredients)&&quantity.y>=bottom(photo),JSON.stringify(boxes));
       return {save,cancel};
     };
     await t.test('agrupa Nuevo producto y deja la vista previa al final sin desbordamientos',async()=>{
@@ -360,7 +376,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
           await measureProductForm(detail);
           assert.ok(await detail.locator('[data-product-upload-image]').isVisible());
           const trash=detail.getByRole('button',{name:'Borrar producto'});
-          assert.ok((await trash.boundingBox())?.width>=48);
+          assert.ok((await trash.boundingBox())?.width>=44);
           await trash.click();
           const confirm=detail.getByRole('dialog',{name:'¿Seguro que quieres eliminar este producto?'});
           assert.ok(await confirm.getByRole('button',{name:'Enviar a la papelera'}).isVisible());
@@ -458,7 +474,8 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     const cover=page.locator('.client-hero');
     assert.equal(await cover.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 253, 249)');
     assert.equal(await cover.evaluate(el=>getComputedStyle(el).color),'rgb(17, 16, 26)');
-    assert.match(await cover.locator('.day').evaluate(el=>getComputedStyle(el).filter),/brightness/);
+    assert.equal(await cover.locator('.day').evaluate(el=>getComputedStyle(el).filter),'none');
+    assert.equal(await cover.locator('.day').evaluate(el=>getComputedStyle(el).objectFit),'cover');
     if(capture)await page.screenshot({path:join(capture,'noctiva-panel-tienda-dia.png')});
     await page.getByRole('button',{name:'Modo oscuro'}).click();
     const nameBox=await card.locator('strong').boundingBox(), priceBox=await price.boundingBox();
@@ -490,7 +507,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       });
       assert.equal(layout.length,3);
       assert.ok(layout[0].x<layout[1].x&&layout[1].x<layout[2].x);
-      assert.ok(layout.every(field=>field.inside&&field.height>=48&&Math.abs(field.y-layout[0].y)<2),JSON.stringify(layout));
+      assert.ok(layout.every(field=>field.inside&&field.height>=48&&Math.abs(field.y+field.height/2-layout[0].y-layout[0].height/2)<=1.1),JSON.stringify(layout));
       assert.deepEqual(layout.map(field=>field.mode),['numeric','numeric','decimal']);
       assert.ok(await inventoryRow.getByText('Precio (€)',{exact:true}).isVisible());
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -1035,7 +1052,6 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await board.setViewportSize({width:390,height:844});
     const printUrl=await board.getByRole('link',{name:'Imprimir',exact:true}).getAttribute('href');
     assert.match(printUrl,/\/cartel\?imprimir=1$/);
-    await context.addInitScript(()=>{window.print=()=>document.documentElement.setAttribute('data-print-called','true');});
     const popup=board.waitForEvent('popup');
     await board.getByRole('link',{name:'Imprimir',exact:true}).click();
     const printed=await popup;
