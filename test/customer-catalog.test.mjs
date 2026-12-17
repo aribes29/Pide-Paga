@@ -360,9 +360,18 @@ test('domicilio es explícito, preserva el recibo y solo se guarda en tiendas ac
     assert.match(page,/role="alert" data-notice-only data-address-error><p>Indica la dirección/);
     assert.match(page,/id="checkout-address"[^>]+aria-invalid="true" autofocus/);
     assert.equal(raw.prepare('SELECT count(*) n FROM customer_orders').get().n,0);
-    const result=await post(base+'/realizar-pedido',payload);
+    raw.exec("UPDATE store_operating_settings SET shipping_cents=222,free_shipping_cents=400,minimum_order_cents=399,lead_hours=2 WHERE store_slug='noctiva'");
+    const minimum=await post(base+'/realizar-pedido',payload);
+    assert.equal(minimum.status,409);
+    assert.match(await minimum.text(),/pedido mínimo para entrega/);
+    raw.exec("UPDATE store_operating_settings SET minimum_order_cents=300 WHERE store_slug='noctiva'");
+    const outdated=await post(base+'/realizar-pedido',payload);
+    assert.equal(outdated.status,409);
+    assert.match(await outdated.text(),/coste del envío ha cambiado/);
+    const result=await post(base+'/realizar-pedido',{...payload,envio:'222'});
     assert.equal(result.status,303);
-    assert.equal(raw.prepare('SELECT home_delivery_address FROM customer_orders').get().home_delivery_address,address);
+    assert.deepEqual({...raw.prepare('SELECT home_delivery_address,total_cents,shipping_cents,delivery_ready_at,delivery_status FROM customer_orders').get()},
+      {home_delivery_address:address,total_cents:572,shipping_cents:222,delivery_ready_at:8200000,delivery_status:'unverified'});
     assert.match(await(await request(base+'?pedido='+id,{headers:customer})).text(),/A domicilio<\/strong> · Calle &lt;Luz&gt;/);
     assert.doesNotMatch(await(await request(base+'?pedido='+id,{headers:other})).text(),/Calle &lt;Luz&gt;/);
     assert.match(await(await request(shop+'/pedidos/'+id,{headers:merchant})).text(),/A domicilio<\/strong> · Calle &lt;Luz&gt;/);
@@ -373,6 +382,8 @@ test('domicilio es explícito, preserva el recibo y solo se guarda en tiendas ac
     assert.doesNotMatch(listing,/Calle &lt;Luz&gt;/);
 
     assert.doesNotMatch(await(await request(shop+'/pedidos/estado?lista=1',{headers:merchant})).text(),/Calle/);
+    assert.equal((await post(shop+'/pedidos/'+id+'/aceptar-envio',{},merchant)).status,303);
+    assert.equal(raw.prepare('SELECT delivery_status FROM customer_orders').get().delivery_status,'accepted');
     raw.exec("UPDATE store_operating_settings SET home_delivery=0 WHERE store_slug='noctiva'");
     assert.equal((await post(base+'/realizar-pedido',payload)).headers.get('Location'),result.headers.get('Location'));
     assert.equal(raw.prepare('SELECT sale_units FROM store_products WHERE id=?').get(a).sale_units,4);
@@ -735,6 +746,8 @@ test('NOCTIVA verifica el método activo, protege el IBAN y conserva el método 
     assert.equal(raw.prepare('SELECT sale_units FROM store_products WHERE id=?').get(a).sale_units,5);
     assert.equal((await post(base+'/realizar-pedido',{...order,pago:'transfer'},customer)).status,303,'las vacaciones informan, no bloquean');
     assert.equal(raw.prepare('SELECT sale_units FROM store_products WHERE id=?').get(a).sale_units,4);
+    assert.doesNotMatch(await(await request(base+'?pedido='+id,{headers:customer})).text(),new RegExp(iban));
+    assert.equal((await post('/tiendas/noctiva/pedidos/'+id+'/aceptar-envio',{},merchant)).status,303);
     assert.match(await(await request(base+'?pedido='+id,{headers:customer})).text(),new RegExp(iban));
     assert.doesNotMatch(await(await request(base+'?pedido='+id,{headers:other})).text(),new RegExp(iban));
     assert.equal((await save('cash')).status,303);

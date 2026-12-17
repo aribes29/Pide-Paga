@@ -33,7 +33,7 @@ import { productScript, orderScript, customerScript, deliveryScript, workspaceSc
 import { catalogCss, productCss } from './product-view.js';
 
 type Credentials = { id: string; secret: string; owner?: string; returnUri: string };
-export type StoreEnv = { DB: Database; APP_ORIGIN?: string; GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string; NOCTIVA_OWNER_EMAIL?: string; STORE_CREATOR_EMAIL?: string; GOOGLE_MAPS_BROWSER_KEY?: string };
+export type StoreEnv = { DB: Database; APP_ORIGIN?: string; GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string; NOCTIVA_OWNER_EMAIL?: string; STORE_CREATOR_EMAIL?: string; GOOGLE_MAPS_BROWSER_KEY?: string; GOOGLE_MAPS_GEOCODING_KEY?: string };
 type Flow = { state: string; nonce: string; verifier: string };
 type AccessMode='store'|'customer'|'remembered_customer';
 export type Exchange = (code:string, flow:Flow, credentials:Credentials) => Promise<VerifiedIdentity>;
@@ -192,7 +192,7 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
       const active=tokenHash&&await db.prepare('SELECT 1 AS active FROM customer_sessions WHERE token_hash=? AND idle>? AND absolute>?')
         .bind(tokenHash,now,now).first<{active:number}>();
       // Passive refresh must never extend the lifetime of an unattended login.
-      return active&&tokenHash?customerRoute(req,db,tokenHash,now,respond):respond(null,401);
+      return active&&tokenHash?customerRoute(req,db,tokenHash,now,respond,env.GOOGLE_MAPS_GEOCODING_KEY):respond(null,401);
     }
     const session=tokenHash?await db.prepare(`UPDATE customer_sessions SET idle=max(idle,min(absolute,?+CASE WHEN remembered=1 THEN ? ELSE ? END))
       WHERE token_hash=? AND idle>? AND absolute>? RETURNING remembered`)
@@ -207,7 +207,7 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
       if(pointSlug&&point)query.set('punto',point);
       return redirect('/auth/google?'+query.toString(),t?[cook(customerCookie,'',0)]:[]);
     }
-    return customerRoute(req,db,tokenHash,now,respond);
+    return customerRoute(req,db,tokenHash,now,respond,env.GOOGLE_MAPS_GEOCODING_KEY);
   }
   if(path==='/auth/google/salir'){
     if(req.method!=='POST'||req.headers.get('Origin')!==origin)return denied();
@@ -385,6 +385,7 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
         if(invalid)return respond(null,invalid);
         return await orders.purgeFromMerchant(scope,id)?redirect(merchantTrashUrl(selected.slug)):respond(null,404);
       }
+      if(action==='aceptar-envio')return await orders.acceptDelivery(scope,id)?redirect('/tiendas/'+encodeURIComponent(selected.slug)+'/pedidos/'+id):respond(null,404);
       const trashed=action==='borrar';
       if(!await orders.setTrashed(scope,id,trashed))return respond(null,404);
       return redirect(trashed?'/tiendas/'+encodeURIComponent(selected.slug)+'/pedidos?pedido=borrado':merchantTrashUrl(selected.slug)+'?pedido=recuperado');

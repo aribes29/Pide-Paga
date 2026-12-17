@@ -270,6 +270,27 @@ function mountCustomerControls() {
   pageListeners?.abort();
   pageListeners = new AbortController();
   const options = {signal:pageListeners.signal};
+  const infoButton=document.querySelector<HTMLButtonElement>('[data-open-store-info]');
+  const infoDialog=document.querySelector<HTMLDialogElement>('#client-store-info');
+  if(infoButton&&infoDialog){
+    infoButton.addEventListener('click',()=>{
+      const hero=infoButton.closest('.client-hero');
+      for(const [from,to] of [['.client-shop-name','[data-store-info-name]'],['.store-subtitle','[data-store-info-tagline]']]){
+        const target=infoDialog.querySelector<HTMLElement>(to);
+        if(target)target.textContent=hero?.querySelector(from)?.textContent??target.textContent;
+      }
+      const image=infoDialog.querySelector<HTMLImageElement>('[data-store-info-image]');
+      const tone=document.body.classList.contains('light')?'day':'night';
+      const original=hero?.querySelector<HTMLImageElement>('img.hero.'+tone);
+      if(image){
+        image.hidden=!original||original.hidden||getComputedStyle(original).display==='none';
+        if(original&&!image.hidden)image.src=original.currentSrc||original.src;
+      }
+      if(!infoDialog.open)infoDialog.showModal();
+    },options);
+    infoDialog.querySelector<HTMLButtonElement>('[data-close-store-info]')?.addEventListener('click',()=>infoDialog.close(),options);
+    infoDialog.addEventListener('close',()=>infoButton.focus({preventScroll:true}),options);
+  }
   const pickupBanner=document.querySelector<HTMLElement>('[data-pickup-banner]');
   const point=pickupBanner?.dataset.pickupBanner;
   if(pickupBanner&&point){
@@ -307,6 +328,17 @@ function mountCustomerControls() {
     if(!address)return;
     address.required=delivery?.value==='domicilio';
     address.disabled=!address.required;
+    const fee=cartBody?.querySelector<HTMLElement>('[data-shipping]');
+    const total=cartBody?.querySelector<HTMLElement>('[data-full-cart-total]');
+    const subtotal=Number(cartBody?.querySelector<HTMLInputElement>('input[name=total]')?.value);
+    if(fee&&total&&Number.isSafeInteger(subtotal)){
+      const threshold=Number(fee.dataset.freeFrom),cost=address.required&&!(threshold>0&&subtotal>=threshold)?Number(fee.dataset.fee):0;
+      const euro=new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'});
+      fee.textContent=euro.format(cost/100);total.textContent=euro.format((subtotal+cost)/100);
+      const feeInput=cartBody?.querySelector<HTMLInputElement>('input[name=envio]');if(feeInput)feeInput.value=String(cost);
+      const submit=cartBody?.querySelector('.noctiva-cart-grid .client-order-actions button[type=submit]');
+      if(submit?.firstChild?.nodeType===Node.TEXT_NODE)submit.firstChild.textContent=(submit.firstChild.textContent??'').replace(/ · [^·]+$/u,' · '+euro.format((subtotal+cost)/100)+' ');
+    }
     const field=address.closest<HTMLElement>('[data-home-address]');
     if(field)field.hidden=!address.required;
     const missing=address.required&&!address.value.trim();
@@ -492,7 +524,7 @@ function mountCustomerControls() {
       const units=number.valueAsNumber;
       const selected=[...f.querySelectorAll<HTMLInputElement>('input[data-extra]:checked:not(:disabled)')];
       const extras=selected.reduce((n,x)=>n+Number(x.dataset.extra),0);
-      const valid=Number.isInteger(units)&&units>0&&number.validity.valid;
+      const valid=Number.isInteger(units)&&units>0&&units<=Number(number.max)&&number.validity.valid;
       const total=valid?money((base+extras)*units):'—';
       sum.textContent=total;
       if(isNoctiva){

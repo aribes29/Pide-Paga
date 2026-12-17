@@ -104,6 +104,7 @@ export const profileVariables=(profile:ThemeProfile)=>{
   '--n-custom-positive-soft':positive,
   '--n-custom-error-ink':accessibleAccent(error,negative),
   '--n-custom-success-ink':accessibleAccent(success,positive),
+  '--n-custom-success-text':inkOn(success),
   '--n-custom-text-on-field':readable(text,field)?text:inkOn(field),
   '--n-custom-button-radius':buttonRadiuses[profile.buttons],
   '--n-custom-card-radius':cardRadiuses[profile.cards],

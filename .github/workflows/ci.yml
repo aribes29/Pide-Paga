@@ -12,6 +12,7 @@ jobs:
   tests:
     name: Pruebas Pide-Paga
     runs-on: ubuntu-24.04
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v5
         with:
@@ -24,4 +25,9 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: npx playwright-core install --with-deps chromium
-      - run: npm run test:e2e
+      - name: Navegador (catálogo y gestión)
+        run: npm run test:e2e
+        timeout-minutes: 8
+      - name: Navegador (reparto a domicilio)
+        run: node --test test/e2e/reparto.test.mjs
+        timeout-minutes: 3

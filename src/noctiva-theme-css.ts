@@ -95,14 +95,26 @@ body.commerce-ui.noctiva-ui :is(a,button,select,input,textarea,summary):focus-vi
 }
 body.commerce-ui.noctiva-ui :is(.appearance-file,.extra-file-control):focus-within{outline:2px solid var(--n-custom-focus)!important}
 body.commerce-ui.noctiva-ui :is(.client-extra-tile input:checked+span,.noctiva-delivery-card:has(input:checked),.order-fulfilment-home,
-       .extra-state[data-state=active],.noctiva-quick-feedback,.catalog-notice,.noctiva-extra-check,.settings-state,.settings-payment-preview){
+       .extra-state[data-state=active],.noctiva-quick-feedback,.catalog-notice,.settings-state,.settings-payment-preview){
   background:var(--n-custom-positive-soft)!important;color:var(--n-custom-text)!important;border-color:var(--n-custom-confirm)!important;box-shadow:none
 }
 body.commerce-ui.noctiva-ui :is(button,.action-link,.client-order-link,.trash-purge,.point-actions a,.order-detail-link,.extras-actions a,.shop-return,.back-link,.merchant-nav-link,.extra-edit-link,.client-close){
   border-radius:var(--n-custom-button-radius)!important
 }
-body.commerce-ui.noctiva-ui :is(button,.action-link,.client-close,.order-detail-link,.extras-actions a,.extra-edit-link,.extra-file-button):not(.appearance-mode-controls button){
+body.commerce-ui.noctiva-ui :is(button,.action-link,.client-close,.order-detail-link,.extras-actions a,.extra-edit-link,.extra-file-button):not(.appearance-mode-controls button,[data-open-store-info]){
   background:var(--n-custom-field);color:var(--n-custom-text);border-color:var(--n-custom-border);
+}
+/* The detail stepper and selection mark are circular controls, not themed action buttons. */
+body.commerce-ui.noctiva-ui .noctiva-product .client-qty button[data-quantity]{
+  inline-size:44px;block-size:44px;border-radius:50%!important;
+  background:var(--n-custom-tabHover);color:var(--n-custom-tabHover-text);border:1px solid var(--n-custom-border);
+}
+body.commerce-ui.noctiva-ui .noctiva-product .client-qty input[readonly]{background:transparent!important}
+body.commerce-ui.noctiva-ui .noctiva-product .client-extra-tile input:checked + .client-extra-tile-content{
+  box-shadow:inset 0 0 0 2px var(--n-custom-confirm);
+}
+body.commerce-ui.noctiva-ui .noctiva-product .noctiva-extra-check{
+  background:var(--n-custom-success);color:var(--n-custom-success-text)
 }
 body.commerce-ui.noctiva-ui :is(.client-close,.extras-actions a,.extra-edit-link,.client-delivery-close,.trash-purge-buttons form[method=dialog] button,
        .point-dialog form[method=dialog] button,.appearance-tools button,.appearance-file,.appearance-editor [data-appearance-discard]){

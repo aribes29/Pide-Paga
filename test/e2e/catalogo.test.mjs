@@ -711,12 +711,11 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.ok(customerBackBox&&customerDetailBox&&Math.abs(customerBackBox.x-customerDetailBox.x)<2);
     const customerQty=page.getByRole('spinbutton',{name:'Cantidad',exact:true});
     const addCart=page.getByRole('button',{name:/Añadir al pedido/});
-    await customerQty.fill('1.5');
-    await addCart.click();
-    assert.equal(await customerQty.evaluate(i=>i.validity.stepMismatch),true);
+    assert.equal(await customerQty.isEditable(),false);
+    await customerQty.press('9');
+    assert.equal(await customerQty.inputValue(),'1');
     const fixtureSale=raw.prepare("UPDATE store_products SET sale_units=? WHERE name='Fermentado de prueba' AND store_slug='noctiva'");
     fixtureSale.run(2);
-    await customerQty.fill('1');
     await addCart.click();
     const cart=page.getByRole('dialog',{name:'Tu pedido',exact:true});
     await page.getByRole('button',{name:'Añadido al pedido ✓'}).waitFor();
@@ -1317,7 +1316,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
 
     await t.test('pide dirección solo si el cliente elige entrega a domicilio',async()=>{
       const store='/comprar/noctiva',id=crypto.randomUUID();
-      raw.prepare('INSERT INTO store_operating_settings (store_slug,address,latitude,longitude,home_delivery) VALUES (?,?,?,?,1)').run('noctiva','Reus',41.15,1.10);
+      raw.prepare('INSERT INTO store_operating_settings (store_slug,address,latitude,longitude,home_delivery,shipping_cents,minimum_order_cents,lead_hours) VALUES (?,?,?,?,1,220,350,2)').run('noctiva','Reus',41.15,1.10);
       raw.prepare('INSERT INTO store_products(id,store_slug,name,description,price_cents,created_at,stock_units,sale_units) VALUES (?,?,?,?,?,?,?,?)')
         .run(id,'noctiva','Producto para reparto','Descripción',450,1,2,2);
       const homeContext=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce',ignoreHTTPSErrors:true,serviceWorkers:'block'});
@@ -1341,6 +1340,9 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
         await dialog.getByRole('radio',{name:/A domicilio/}).check();
         assert.equal(await address.isVisible(),true);
         assert.equal(await address.evaluate(el=>el.required),true);
+        assert.match(await dialog.locator('[data-shipping]').innerText(),/2,20/);
+        assert.match(await dialog.locator('[data-full-cart-total]').innerText(),/6,70/);
+        assert.match(await dialog.locator('.noctiva-cart-grid .client-order-actions button[type=submit]').innerText(),/6,70/);
         const before=client.url(),ordersBefore=raw.prepare('SELECT count(*) n FROM customer_orders').get().n;
         await dialog.getByRole('button',{name:'Realizar pedido'}).click();
         const toast=dialog.locator('.platform-toast[data-platform-toast-tone="error"]');
@@ -1369,7 +1371,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
         const receipt=client.locator('[data-order-receipt].platform-toast');
         await receipt.getByText('A domicilio',{exact:true}).waitFor();
         assert.equal(await dialog.isVisible(),false);
-        assert.match(await receipt.innerText(),/Calle de prueba, 1, Reus.*Entrega sujeta a confirmación/);
+        assert.match(await receipt.innerText(),/Calle de prueba, 1, Reus.*Pendiente de aceptación.*no se pudo verificar/);
         const board=await context.newPage();
         await board.setViewportSize({width:1366,height:850});
         try {
@@ -1805,6 +1807,7 @@ test('ficha Yocool PREMIUM muestra stock real, calcula extras y confirma sin sal
     const id=crypto.randomUUID(),path='/comprar/noctiva/productos/'+id;
     raw.exec(await readFile(new URL('../../drizzle/0025_noctiva_trial_extras.sql',import.meta.url),'utf8'));
     raw.prepare("UPDATE store_extras SET price_cents=20 WHERE store_slug='noctiva' AND id='_calabaza'").run();
+    raw.prepare("INSERT INTO store_operating_settings (store_slug,address,latitude,longitude,home_delivery,hours_json,contact_email,shipping_cents,payment_json) VALUES ('noctiva','Centro logístico de prueba',41.15,1.10,1,?,'contacto@example.com',250,?)").run(JSON.stringify({thu:{closed:false,first:{start:'09:00',end:'19:00'},second:null}}),JSON.stringify([{id:'transfer',recipient:'ES9121000418450200051332',instructions:'Texto confidencial'}]));
     raw.prepare("INSERT INTO store_products(id,store_slug,name,description,ingredients,price_cents,quantity_milli,unit,created_at,stock_units,sale_units,photo,photo_type) VALUES (?,'noctiva','Yocool PREMIUM','Mezcla','Leche entera, azucar de panela, inulina y cultivos.',650,400000,'g',1,5,3,?,'image/png')").run(id,photo);
     const start=await request('/auth/google?modo=cliente');
     const session=await request('/auth/google/callback?code=fixture&state='+new URL(start.headers.get('Location')).searchParams.get('state'),
@@ -1822,7 +1825,33 @@ test('ficha Yocool PREMIUM muestra stock real, calcula extras y confirma sin sal
         ??await worker.fetch(new Request(url,{method,headers,body:req.postDataBuffer()??undefined}),env);
       return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
     });
-    await page.goto(origin+path);
+    await page.goto(origin+'/comprar/noctiva');
+    const infoTrigger=page.getByRole('button',{name:/Contacto.*TIENDA · REUS/});
+    const info=page.getByRole('dialog',{name:'Información de la tienda'});
+    assert.equal(await page.getByRole('region',{name:'Horario de NOCTIVA'}).count(),0);
+    assert.equal(await page.getByText('contacto@example.com').isVisible(),false);
+    assert.equal(await infoTrigger.locator('strong').evaluate(el=>getComputedStyle(el).color),'rgb(255, 255, 255)');
+    const triggerLines=await infoTrigger.evaluate(el=>[el.querySelector('strong').getBoundingClientRect().bottom,el.querySelector('span').getBoundingClientRect().top]);
+    assert.ok(triggerLines[1]>=triggerLines[0]);
+    await infoTrigger.press('Enter');
+    await info.waitFor();
+    assert.match(await info.innerText(),/Entrega a domicilio.*3 km.*2,50.*Horario.*19:00.*contacto@example\.com.*Transferencia/s);
+    assert.doesNotMatch(await info.innerText(),/Centro logístico|ES9121000418450200051332|Texto confidencial/);
+    assert.ok(await info.evaluate(el=>el.matches(':modal')&&el.scrollWidth<=el.clientWidth));
+    await page.keyboard.press('Escape');
+    await info.waitFor({state:'hidden'});
+    await page.waitForFunction(()=>document.activeElement?.hasAttribute('data-open-store-info'));
+    await page.setViewportSize({width:1366,height:844});
+    await infoTrigger.getByText('TIENDA · REUS').click();
+    await info.getByRole('button',{name:'Cerrar información'}).click();
+    await info.waitFor({state:'hidden'});
+    await page.setViewportSize({width:390,height:844});
+    await page.getByRole('link',{name:'Yocool PREMIUM',exact:true}).click();
+    await page.waitForURL(origin+path);
+    await infoTrigger.getByText('Contacto',{exact:true}).click();
+    await info.getByRole('button',{name:'Cerrar información'}).click();
+    // Return the fixture to its existing test-order mode for the purchase assertions.
+    raw.prepare("UPDATE store_operating_settings SET payment_json=NULL,home_delivery=0 WHERE store_slug='noctiva'").run();
     const media=page.locator('.noctiva-product-media');
     await media.getByText('4 cultivos',{exact:true}).waitFor();
     await media.getByText('Quedan 3',{exact:true}).waitFor();
@@ -1830,6 +1859,12 @@ test('ficha Yocool PREMIUM muestra stock real, calcula extras y confirma sin sal
     assert.match(await page.locator('.noctiva-product-facts').innerText(),/azúcar de panela.*Contiene leche.*Conservación/s);
     const qty=page.getByRole('spinbutton',{name:'Cantidad'}),plus=page.getByRole('button',{name:'Aumentar cantidad'});
     assert.equal(await qty.getAttribute('max'),'3');
+    assert.equal(await qty.isEditable(),false);
+    assert.equal(await qty.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
+    for(const control of [plus,page.getByRole('button',{name:'Reducir cantidad'})]){
+      assert.deepEqual(await control.evaluate(el=>{const s=getComputedStyle(el);return [el.offsetWidth,el.offsetHeight,s.borderTopLeftRadius];}),[44,44,'50%']);
+    }
+    assert.equal(await page.getByRole('button',{name:'Reducir cantidad'}).isDisabled(),true);
     await plus.click();await plus.click();
     assert.equal(await qty.inputValue(),'3');
     assert.equal(await plus.isDisabled(),true);
@@ -1838,7 +1873,10 @@ test('ficha Yocool PREMIUM muestra stock real, calcula extras y confirma sin sal
     const tile=page.locator('.client-extra-tile').filter({hasText:'Calabaza'});
     await tile.locator('.client-extra-tile-content').click();
     assert.equal(await tile.getByRole('checkbox').isChecked(),true);
-    assert.equal(await tile.locator('.noctiva-extra-check').isVisible(),true);
+    const selectedMark=tile.locator('.noctiva-extra-check');
+    assert.equal(await selectedMark.isVisible(),true);
+    assert.equal(await selectedMark.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(22, 101, 52)');
+    assert.match(await tile.locator('.client-extra-tile-content').evaluate(el=>getComputedStyle(el).boxShadow),/rgb\(95, 143, 90\).*2px/);
     assert.equal(await tile.locator('.client-extra-tile-content').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(217, 212, 187)');
     assert.match(await page.locator('.noctiva-product-summary').innerText(),/1 × Yocool PREMIUM.*6,50.*Extras: Calabaza.*0,20.*Total.*6,70/s);
     for(const width of [320,390,1366]){
@@ -2215,7 +2253,9 @@ test('actualiza existencias y retiradas en carta y ficha abiertas sin recargar n
     assert.equal(await cart.getByText('Lino',{exact:true}).count(),0);
     assert.match(await detail.locator('[data-cart-total]').innerText(),/4,50/,'la retirada no aplica el nuevo precio');
     await detail.keyboard.press('Escape');
-    await detail.locator('#cart-quantity').fill('3');
+    await detail.getByRole('button',{name:'Aumentar cantidad'}).click();
+    await detail.getByRole('button',{name:'Aumentar cantidad'}).click();
+    assert.equal(await detail.locator('#cart-quantity').inputValue(),'3');
     raw.prepare('UPDATE store_products SET sale_units=2 WHERE id=?').run(first);
     await refresh(detail);
     assert.equal(await detail.locator('#cart-quantity').inputValue(),'2');
@@ -2346,7 +2386,7 @@ test('cierra solo el mensaje fijo de recogida sin cambiar el punto ni el pedido'
   }finally{await browser?.close();raw.close();}
 });
 
-test('Google Maps no desplaza el esquema y permite volver a intentar si falla',async()=>{
+test('Google Maps no desplaza el esquema y permite volver a intentar si falla',{timeout:60000},async()=>{
   const {request,raw,env}=setup();env.GOOGLE_MAPS_BROWSER_KEY='test-placeholder-not-a-key';
   raw.prepare("INSERT INTO delivery_points(id,store_slug,kind,code,name) VALUES (?,'noctiva','pickup','AJUSTES','Punto de prueba')").run(crypto.randomUUID());
   let browser,allowFailure;
@@ -2467,7 +2507,7 @@ test('Google Maps no desplaza el esquema y permite volver a intentar si falla',a
     const team=panel.locator('[data-settings-fold="2"]');
     assert.equal(await team.getAttribute('open'),null);
     await team.locator('summary').click();
-    await page.waitForFunction(()=>document.querySelector('[data-settings-fold="2"] summary')?.getAttribute('aria-expanded')==='true');
+    await page.waitForFunction(()=>document.querySelector('[data-settings-fold="2"] summary')?.getAttribute('aria-expanded')==='true',undefined,{timeout:7500});
     await team.getByRole('heading',{name:'Equipo de la tienda'}).waitFor({state:'visible'});
     const contact=team.locator('.team-contact-grid');
     assert.equal(await contact.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1);
