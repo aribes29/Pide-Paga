@@ -1,4 +1,5 @@
 import { prepareExtraPhoto } from './photo-resize.js';
+import './noctiva-appearance-browser.js';
 import { cleanWorkspaceHistory } from './workspace-history.js';
 
 const main = document.querySelector<HTMLElement>('main[data-workspace]');
@@ -279,6 +280,12 @@ document.addEventListener('change',async event=>{
   const form=input instanceof HTMLInputElement?input.form:null;
   if(!(input instanceof HTMLInputElement)||input.name!=='photo'||!form?.hasAttribute('data-extra-form'))return;
   const original=input.files?.[0],container=form.querySelector('[data-extra-preview]');
+  const displayedFile=form.querySelector<HTMLElement>('[data-extra-file-name]');
+  if(displayedFile){
+    const filename=original?.name??'Sin archivo nuevo';
+    displayedFile.textContent=filename;
+    displayedFile.title=filename;
+  }
   const status=form.querySelector('[data-extra-photo-status]');
   if(!container)return;
   if(!initialExtraPreview.has(container))initialExtraPreview.set(container,[...container.childNodes]);

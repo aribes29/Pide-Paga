@@ -93,7 +93,8 @@ function mountProductControls() {
 
   if (form && feedback && progress && button && photoInput && typeof window.fetch==='function') {
     const preview=form.querySelector<HTMLImageElement>('[data-product-preview-image]'),empty=form.querySelector<HTMLElement>('[data-product-no-photo]');
-    const name=form.querySelector<HTMLElement>('[data-product-preview-name]'),price=form.querySelector<HTMLElement>('[data-product-preview-price]');
+    const name=form.querySelector<HTMLElement>('[data-product-preview-name]'),price=form.querySelector<HTMLElement>('[data-preview-amount]');
+    const packPreview=form.querySelector<HTMLElement>('[data-preview-pack]');
     const uploadImage=form.querySelector<HTMLImageElement>('[data-product-upload-image]');
     const editPath=form.getAttribute('action')??'';
     const savedPhotoPath=/^\/tiendas\/[a-z0-9-]+\/productos\/(?:[a-zA-Z0-9_.!~*'()-]|%[a-fA-F0-9]{2})+\/editar$/.test(editPath)
@@ -164,9 +165,12 @@ function mountProductControls() {
       const text=inputName?.value.trim()||'';
       if(name)name.textContent=text||'Nombre del producto';
       const pack=quantity?.value.trim();
-      if(price)price.textContent=inputPrice?.value.trim()?(isNoctiva&&!Number.isNaN(priceValue())?numberFormatter.format(priceValue()):inputPrice.value.trim()+' €')+(pack&&unit?.value?' · '+pack+' '+unit.value:''):'Precio por indicar';
+      if(price)price.textContent=inputPrice?.value.trim()?(isNoctiva&&!Number.isNaN(priceValue())?numberFormatter.format(priceValue()):inputPrice.value.trim()+' €'):'Precio por indicar';
+      if(packPreview)packPreview.textContent=pack&&unit?.value?' · '+pack+' '+unit.value:'';
       if(stockStatus&&sale){
         const count=sale.valueAsNumber, visibility=form.dataset.previewVisible!=='0';
+        stockStatus.toggleAttribute('data-scarce',visibility&&count>0&&count<=5);
+        stockStatus.classList.toggle('noctiva-low-stock',visibility&&count>0&&count<=5);
         stockStatus.textContent=!visibility?'No visible':!Number.isFinite(count)?'Existencias por indicar':count===0?'Agotado':count===1?'Queda 1':count<=5?'Quedan '+count:'Disponible';
       }
       if(culture&&isNoctiva){

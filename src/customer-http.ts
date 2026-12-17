@@ -1,4 +1,6 @@
+import {contactDisplay,publicContact} from './noctiva-team-view.js';
 import { noctivaVariety } from './noctiva-variety.js';
+import { appearanceCoverHeaders, appearanceLink, customCover } from './noctiva-appearance.js';
 import { customerExtraPhotoPath, extraPhoto, extraPhotoResponse, extraPlaceholder } from './store-extras.js';
 import { noticeAssets } from './platform-notices.js';
 import { faviconLink } from './brand.js';
@@ -34,11 +36,11 @@ const withPoint=(href:string,point:DeliveryPoint|null)=>{
   const [path,fragment]=href.split('#',2);
   return path+(path.includes('?')?'&':'?')+'punto='+encodeURIComponent(point.id)+(fragment?'#'+fragment:'');
 };
-const pointBanner=(p:DeliveryPoint|null,inCatalog=false)=>{
+const pointBanner=(p:DeliveryPoint|null,receipt?:Order|null)=>{
   if(!p)return '';
   const label=`<strong>${escape(labelPoint(p))}</strong>${p.address?' · '+escape(p.address):''}`;
-  if(!inCatalog||p.kind!=='pickup')return `<p class="notice client-delivery">${label}</p>`;
-  return `<div class="notice client-delivery client-delivery-dismissible" data-pickup-banner>
+  if(p.kind!=='pickup')return `<p class="notice client-delivery">${label}</p>`;
+  return `<div class="notice client-delivery client-delivery-dismissible" data-pickup-banner="${escape(p.id)}"${receipt?.delivery_point_id===p.id?' data-pickup-receipt="'+escape(receipt.id)+'"':''}>
     <p>${label}</p><button type="button" class="client-delivery-close" data-close-pickup-banner aria-label="Cerrar mensaje de recogida">×</button>
   </div>`;
 };
@@ -68,7 +70,7 @@ const customerStyleRevision=(()=>{
 const screen=(title:string,body:string,{store,hero=false,dock=''}:ScreenOptions={})=>{
   const branded=store?.slug==='noctiva';
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="color-scheme" content="${branded?'dark':'only light'}"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>${faviconLink}${noticeAssets}
-  <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="/carta-cliente.css?v=${customerStyleRevision}"><script type="module" src="/carta-cliente.js?v=${customerStyleRevision}"></script>${store?'<script type="module" src="/espacio-dinamico.js"></script>':''}${branded?'<script type="module" src="/comprar/noctiva/portada.js"></script>':''}</head>
+  <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="/carta-cliente.css?v=${customerStyleRevision}"><script type="module" src="/carta-cliente.js?v=${customerStyleRevision}"></script>${store?'<script type="module" src="/espacio-dinamico.js"></script>':''}${branded?appearanceLink+'<script type="module" src="/comprar/noctiva/portada.js"></script>':''}</head>
   <body class="customer-ui commerce-ui${branded?' customer-noctiva noctiva-ui':store?.slug===brasaSlug?' brasa-ui':''}"><a class="client-skip" href="#client-main">Saltar al contenido</a>
   ${commerceHeader('cliente','/comprar',branded,store?cover(store,hero):'')}
   <main class="client-shell" id="client-main" ${store?`data-workspace="${storeUrl(store.slug)}"`:''} tabindex="-1">${!store?`<h1>${escape(title)}</h1>`:''}${body}</main>${dock}</body></html>`;
@@ -308,7 +310,10 @@ export async function customerRoute(req:Request,db:Database,session:string,now:n
     if(req.method!=='GET')return reply(null,405,{Allow:'GET'});
     if(path.endsWith('.css'))return reply(customerCss+customerCartCss+customerAvailabilityCss,200,{'Content-Type':'text/css; charset=utf-8'});
     if(path.endsWith('.js'))return reply(showcaseScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
-    return reply(Uint8Array.from(atob(path.endsWith('/dia.webp')?dayImage:nightImage),c=>c.charCodeAt(0)),200,{'Content-Type':'image/webp'});
+    const mode=path.endsWith('/dia.webp')?'day':'night';
+    const uploaded=await customCover(db,mode);
+    return uploaded?reply(Uint8Array.from(new Uint8Array(uploaded.bytes)),200,appearanceCoverHeaders(uploaded.type)):
+      reply(Uint8Array.from(atob(mode==='day'?dayImage:nightImage),c=>c.charCodeAt(0)),200,appearanceCoverHeaders('image/webp'));
   }
   const extraPicture=customerExtraPhotoPath.exec(path);
   if(extraPicture)return req.method==='GET'?extraPhotoResponse(db,extraPicture[1],extraPicture[2],reply):reply(null,405,{Allow:'GET'});
@@ -335,9 +340,11 @@ export async function customerRoute(req:Request,db:Database,session:string,now:n
   ).bind(slug).first<{hours_json:string;exceptions_json:string}>():null;
   const scheduleInfo=schedule?describeHours({...defaultStoreHours(),...JSON.parse(schedule.hours_json) as Partial<StoreHours>},readExceptions(schedule.exceptions_json),now):null;
   const shopHours=pickup.length?await configuredShopHoursLabel(db,slug):undefined;
-  const publicHours=scheduleInfo?'<section class="notice" aria-label="Horario de NOCTIVA"><strong>'+escape(scheduleInfo.caption)+'</strong>'
+  // Do not show a generic closure if no hours or exception have been configured.
+  const publicHours=scheduleInfo&&(scheduleInfo.open||scheduleInfo.weekly||scheduleInfo.exception)
+    ?'<section class="client-shop-hours" aria-label="Horario de NOCTIVA"><strong>'+escape(scheduleInfo.caption)+'</strong>'
     +(scheduleInfo.exception?.note?' <span>'+escape(scheduleInfo.exception.note)+'</span>':'')
-    +(scheduleInfo.weekly?'<br><small>'+escape(scheduleInfo.weekly)+'</small>':'')+'</section>':'';
+    +(scheduleInfo.weekly?'<small>'+escape(scheduleInfo.weekly)+'</small>':'')+'</section>':'';
   let checkoutError:string|undefined, homeAddress:string|undefined, addressError=false, pointError=false;
   const cartJson=async(message:string,status:number,extra:Record<string,unknown>={},undo?:RemovedCartLine)=>{
     const cart=await repo.cart(session,slug);
@@ -474,13 +481,13 @@ export async function customerRoute(req:Request,db:Database,session:string,now:n
   const page=safePage(url.searchParams.get('pagina')),confirmed=url.searchParams.get('pedido')??'';
   const categories=await repo.categories(slug),requested=url.searchParams.get('categoria');
   const category=requested!==null&&categories.includes(requested)?requested:null;
-  const [items,cart,receipt]=await Promise.all([repo.list(slug,page,category),repo.cart(session,slug),
-    validOrderId.test(confirmed)?orders.receipt(session,slug,confirmed,now):null]);
+  const [items,cart,receipt,contact]=await Promise.all([repo.list(slug,page,category),repo.cart(session,slug),
+    validOrderId.test(confirmed)?orders.receipt(session,slug,confirmed,now):null,publicContact(db,slug)]);
   if(!point&&receipt?.delivery_point_id)point=await pointRepo.publicPoint(slug,receipt.delivery_point_id);
   const delivery={point,pickup,home:homeAvailable,homeAddress,addressError,pointError,shopHours,payments};
   if(checkoutError&&!addressError&&!pointError&&cart.some(row=>!row.available))checkoutError='No se ha podido realizar el pedido. Revisa los productos o extras que ya no están disponibles.';
   const show=url.searchParams.get('ver')==='pedido'||!!checkoutError;
-  return reply(screen(store.name,pointBanner(point,true)+publicHours+catalog(base,items.products,page,items.next,categories,category,point)+(receipt?orderNotice(receipt)+paymentReceipt(receipt):'')+
+  return reply(screen(store.name,pointBanner(point,receipt)+publicHours+contactDisplay(contact)+catalog(base,items.products,page,items.next,categories,category,point)+(receipt?orderNotice(receipt)+paymentReceipt(receipt):'')+
     `<p data-cart-message role="status">${url.searchParams.get('anadido')==='1'?'Producto añadido al carrito.':''}</p>`+
     cartDialog(withPoint(categoryUrl(base,category,page),point),cartContents(base,cart,delivery,checkoutError,show&&url.searchParams.get('quitado')==='1'),show,slug==='noctiva'),
     {store,hero:true,dock:cartDock(withPoint(checkoutUrl(base,category,page),point),cart)}),checkoutError?409:200,html);

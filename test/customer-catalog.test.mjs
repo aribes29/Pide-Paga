@@ -367,7 +367,9 @@ test('domicilio es explícito, preserva el recibo y solo se guarda en tiendas ac
     assert.doesNotMatch(await(await request(base+'?pedido='+id,{headers:other})).text(),/Calle &lt;Luz&gt;/);
     assert.match(await(await request(shop+'/pedidos/'+id,{headers:merchant})).text(),/A domicilio<\/strong> · Calle &lt;Luz&gt;/);
     const listing=await (await request(shop+'/pedidos',{headers:merchant})).text();
-    assert.match(listing,/class="order-list-meta"><a[^>]+>Pedido [0-9A-F]+<\/a>\s*<small class="order-list-delivery">A domicilio<\/small><time/);
+    assert.match(listing,/class="order-list-reference">Pedido [0-9A-F]+<\/strong>\s*<small class="order-list-delivery order-fulfilment order-fulfilment-home"[^>]*>A domicilio<\/small><time/);
+    assert.ok(listing.includes('href="'+shop+'/pedidos/'+id+'"'));
+    assert.match(listing,/>Ver detalle<\/a>/);
     assert.doesNotMatch(listing,/Calle &lt;Luz&gt;/);
 
     assert.doesNotMatch(await(await request(shop+'/pedidos/estado?lista=1',{headers:merchant})).text(),/Calle/);
@@ -707,7 +709,7 @@ test('NOCTIVA verifica el método activo, protege el IBAN y conserva el método 
     raw.prepare("INSERT INTO store_products(id,store_slug,name,description,price_cents,created_at,stock_units,sale_units) VALUES (?,'noctiva','Prueba','Ficha',350,1,7,5)").run(a);
     const customer={Cookie:cookie(await login(request,'fixture-pay'))}, other={Cookie:cookie(await login(request,'fixture-other-pay'))};
     const merchant={Cookie:cookie(await login(request,'owner','/auth/google'))};
-    const payload={...hours,address:'Reus',latitude:'41,15',longitude:'1,10',radius_km:'3',home_delivery:'1',payment_present:'1',exception_present:'1'};
+    const payload={...hours,hours_sat_mode:'open',hours_sat_first_start:'10:00',hours_sat_first_end:'12:00',address:'Reus',latitude:'41,15',longitude:'1,10',radius_km:'3',home_delivery:'1',payment_present:'1',exception_present:'1'};
     const post=(path,body,h)=>request(path,{method:'POST',headers:{...h,Origin:origin},body:body instanceof URLSearchParams?body:new URLSearchParams(body)});
     const save=(...methods)=>{
       const fields=new URLSearchParams({...payload,payment_phone:'612345678',payment_iban:iban,payment_cash:'1',
@@ -724,7 +726,9 @@ test('NOCTIVA verifica el método activo, protege el IBAN y conserva el método 
     const cart=await(await request(base+'?ver=pedido',{headers:customer})).text();
     assert.match(cart,/option value="bizum".*option value="cash".*option value="transfer"/s);
     assert.doesNotMatch(cart,/option value="card"|ES9121000418450200051332|612345678/);
+    assert.match(cart,/class="client-shop-hours".*Cerrado ahora\. Abre sábado 03\/01\/1970 a las 10:00/s);
     assert.match(cart,/Vacaciones/);
+    assert.match(cart,/Sáb\. 10:00–12:00/);
     const id=crypto.randomUUID();
     const order={pedido:id,total:'350',punto:'domicilio',direccion:'Reus'};
     assert.equal((await post(base+'/realizar-pedido',{...order,pago:'card'},customer)).status,409);

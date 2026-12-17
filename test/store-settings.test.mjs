@@ -57,6 +57,8 @@ test('el titular guarda y lee ubicación, radio y horario de su tienda; no se me
     const preview=page.slice(page.indexOf('class="settings-preview"'));
     assert.doesNotMatch(preview,/Carrer de prova 12/);
     assert.deepEqual(JSON.parse(row.hours_json).mon.second,{start:'17:00',end:'20:00'});
+    assert.equal((await post(postPath,sample({shipping_cents:'2,90',free_shipping_cents:'35',minimum_order_cents:'12',lead_hours:'24'}))).status,303);
+    assert.deepEqual(JSON.parse(raw.prepare("SELECT hours_json FROM store_operating_settings WHERE store_slug='noctiva'").get().hours_json),JSON.parse(row.hours_json));
     const disabled=sample();
     disabled.delete('home_delivery');
     assert.equal((await post(postPath,disabled)).status,303);

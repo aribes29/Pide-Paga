@@ -105,17 +105,18 @@ function pointForm(shop:Merchant,draft:Draft,fragment:boolean,error?:string,crea
   const title=fixed==='table'?'Añadir mesa':fixed==='pickup'?'Añadir punto de recogida':'Añadir punto de entrega';
   const notice=error?`<p class="notice error" role="alert">${esc(error)}</p>`:created
     ?`<p class="point-toast" role="status" data-point-toast data-notice-query="creado">Punto guardado.</p>`:'';
-  const code=`<label for="point-code">${fixed==='table'?'Número o código de mesa':'Código del punto'}</label><input id="point-code" name="code" maxlength="32" required aria-describedby="point-code-hint" value="${esc(draft.code)}" placeholder="${fixed==='table'?'07':'CENTRO'}"><small id="point-code-hint">Letras, números, guion o guion bajo.</small>`;
+  const inlineError=fixed==='pickup'&&error?'<p id="point-field-notice" class="point-field-notice" role="alert">'+esc(error)+'</p>':'';
+  const code=`<label for="point-code">${fixed==='table'?'Número o código de mesa':'Código del punto'}</label><input id="point-code" name="code" maxlength="32" required aria-describedby="point-code-hint${inlineError?' point-field-notice':''}" value="${esc(draft.code)}" placeholder="${fixed==='table'?'07':'CENTRO'}"><small id="point-code-hint">Letras, números, guion o guion bajo.</small>`;
   const name=`<label for="point-name">Nombre del comercio colaborador${fixed?'':' (para recogida)'}</label><input id="point-name" name="name" maxlength="120"${fixed?' required':''} value="${esc(draft.name)}">`;
   const address=`<label for="point-address">Dirección (opcional)</label><input id="point-address" name="address" maxlength="240" value="${esc(draft.address)}">`;
   const submit='<button type="submit">Guardar y generar QR</button>';
   const fields=fixed==='pickup'
     ?`<div class="point-pickup-field point-pickup-name">${name}</div>
-    <div class="point-pickup-field point-pickup-code">${code}</div>
+    <div class="point-pickup-field point-pickup-code">${code}${inlineError}</div>
     <div class="point-pickup-field point-pickup-address">${address}</div>
     <div class="actions point-pickup-submit">${submit}</div>`
     :code+(fixed==='table'?'':name+address)+`<div class="actions">${submit}</div>`;
-  return pointScreen(shop,title,`${fixed==='pickup'?'':`<p class="point-intro">${fixed==='table'?'Registra el código de cada mesa y coloca su QR impreso en la mesa correspondiente.':'Registra una mesa o un punto de recogida. Cada punto tendrá su propio QR.'}</p>`}${notice}
+  return pointScreen(shop,title,`${fixed==='pickup'?'':`<p class="point-intro">${fixed==='table'?'Registra el código de cada mesa y coloca su QR impreso en la mesa correspondiente.':'Registra una mesa o un punto de recogida. Cada punto tendrá su propio QR.'}</p>`}${inlineError?'':notice}
   <form class="point-fields${fixed==='pickup'?' point-fields-pickup':''}" data-point-async action="${merchantNewPointUrl(shop.slug)}" method="post">
     ${fixed?`<input type="hidden" name="kind" value="${fixed}">`:`<label for="point-kind">Tipo de punto</label><select name="kind" id="point-kind"><option value="table"${draft.kind==='table'?' selected':''}>Mesa</option><option value="pickup"${draft.kind==='pickup'?' selected':''}>Recogida</option></select>`}
     ${fields}
@@ -136,10 +137,10 @@ function pointList(shop:Merchant,points:DeliveryPoint[],removed:boolean,fragment
     return `<li class="point-item${pickup?' point-item-pickup':''}">
       ${pickup?thumb+info:info+thumb}
       <div class="point-actions">
-        <a href="${posterLink}?imprimir=1" target="_blank" rel="noopener" aria-label="Imprimir${pickup?' QR':''}" title="Imprimir QR">${actionIcon('print',pickup?'Imprimir QR':'Imprimir')}</a>
-        <a href="${qrDownloadUrl(qr)}" download="${qrDownloadName(p.code)}" aria-label="Descargar${pickup?' QR':''}" title="Descargar QR">${actionIcon('download',pickup?'Descargar QR':'Descargar')}</a>
-        <a href="${esc(pointCartPath(shop.slug,p.id))}" target="_blank" rel="noopener" aria-label="Abrir enlace" title="Abrir enlace">${actionIcon('link','Abrir enlace')}</a>
-        <form class="compact-form" data-point-async action="${route}/borrar" method="post"><button type="submit" class="danger-button point-delete" aria-label="Borrar ${label}" title="Borrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/></svg></button></form>
+        <a href="${posterLink}?imprimir=1" target="_blank" rel="noopener" aria-label="Imprimir${pickup?' QR':''}" title="Imprimir QR">${actionIcon('print',shop.slug==='noctiva'?'Imprimir':pickup?'Imprimir QR':'Imprimir')}</a>
+        <a href="${qrDownloadUrl(qr)}" download="${qrDownloadName(p.code)}" aria-label="Descargar${pickup?' QR':''}" title="Descargar QR">${actionIcon('download',shop.slug==='noctiva'?'Descargar':pickup?'Descargar QR':'Descargar')}</a>
+        <a href="${esc(pointCartPath(shop.slug,p.id))}" target="_blank" rel="noopener" aria-label="Abrir enlace" title="Abrir enlace">${actionIcon('link',shop.slug==='noctiva'?'Abrir':'Abrir enlace')}</a>
+        <form class="compact-form" data-point-async action="${route}/borrar" method="post"><button type="submit" class="danger-button point-delete" aria-label="Borrar ${label}" title="Borrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/></svg>${shop.slug==='noctiva'?'<span class="point-delete-label">Borrar</span>':''}</button></form>
       </div>
     </li>`;
   }).join('')}</ul><dialog class="point-dialog" data-point-dialog aria-labelledby="point-dialog-title">
@@ -176,7 +177,7 @@ export function pointTrashSection(slug:string,points:readonly DeliveryPoint[],st
         ${trashConfirmTrigger(purge)}
       </div>${trashConfirmDialog(purge)}</li>`;
   }).join('');
-  return `<section class="inventory" aria-labelledby="point-trash-title"><h2 id="point-trash-title">Puntos de entrega borrados</h2>${notice}
+  return `<section class="inventory${slug==='noctiva'?' utility-trash':''}" aria-labelledby="point-trash-title"><div class="trash-heading"><h2 id="point-trash-title">Puntos de entrega borrados</h2>${slug==='noctiva'&&points.length?`<span class="trash-count" aria-label="${points.length} ${points.length===1?'elemento':'elementos'}${page>1||hasNext?' en esta página':''}">${points.length}</span>`:''}</div>${notice}
     ${rows?`<ul class="trash-list">${rows}</ul>`:'<p>No hay puntos de entrega borrados.</p>'}
     ${page>1||hasNext?`<nav class="catalog-pages" aria-label="Páginas de puntos borrados">${page>1?`<a href="${base}?pagina-puntos=${page-1}">Anteriores</a>`:''}${hasNext?`<a href="${base}?pagina-puntos=${page+1}">Siguientes</a>`:''}</nav>`:''}
   </section>`;

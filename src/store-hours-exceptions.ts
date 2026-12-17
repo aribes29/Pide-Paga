@@ -55,11 +55,20 @@ export function describeHours(hours:StoreHours,exceptions:Exception[],now:number
       target=special?.closed?addDay(special.to,1):addDay(target,1);
     }
   }
-  const weekly=weekdays.slice(1).concat('sun').flatMap(key=>{
-    const row=hours[key];if(!row||row.closed||!row.first||!time.test(row.first.start)||!time.test(row.first.end))return [];
-    const slot=[row.first,row.second].filter(Boolean).map(s=>s!.start+'–'+s!.end).join(' / ');
-    return [days[weekdays.indexOf(key)]+' '+slot];
-  }).join(' · ');
+  const ordered=weekdays.slice(1).concat('sun');
+  const short=['Lun.','Mar.','Mié.','Jue.','Vie.','Sáb.','Dom.'];
+  const slotsByDay=ordered.map(key=>{
+    const row=hours[key];if(!row||row.closed||!row.first||!time.test(row.first.start)||!time.test(row.first.end))return '';
+    return [row.first,row.second].filter(Boolean).map(s=>s!.start+'–'+s!.end).join(' / ');
+  });
+  const groups:string[]=[];
+  for(let i=0;i<slotsByDay.length;){
+    const first=i,slot=slotsByDay[i++];
+    while(i<slotsByDay.length&&slotsByDay[i]===slot)i++;
+    if(slot)groups.push(short[first]+(i-first>1?'–'+short[i-1]:'')+' '+slot);
+  }
+  if(groups.length&&hours.sat.closed&&hours.sun.closed)groups.push('fin de semana cerrado');
+  const weekly=groups.join(' · ');
   return {open:!!open,weekly,caption:open?'Abierto hasta las '+open.end:upcoming?'Cerrado ahora. Abre '+upcoming+'.':'Cerrado ahora. Sin próxima apertura indicada.',
     exception:exceptionAt(date,exceptions),today:date};
 }

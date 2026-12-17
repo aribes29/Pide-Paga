@@ -257,15 +257,40 @@ function trackAvailability(options:{signal:AbortSignal}, busy:()=>boolean,reconc
   window.addEventListener('pageshow',event=>{if(event.persisted){away=false;resume();}},options);
   schedule(0);
 }
+// Keep only a display preference in this tab, never alter its delivery or order state.
+const pickupSessionFallback=new Map<string,string>();
+function pickupSessionValue(key:string){
+  try{return sessionStorage.getItem(key)??pickupSessionFallback.get(key);}catch{return pickupSessionFallback.get(key);}
+}
+function setPickupSessionValue(key:string,value:string){
+  pickupSessionFallback.set(key,value);
+  try{sessionStorage.setItem(key,value);}catch{/* Allow in-document navigation when storage is disabled. */}
+}
 function mountCustomerControls() {
   pageListeners?.abort();
   pageListeners = new AbortController();
   const options = {signal:pageListeners.signal};
-  document.querySelector<HTMLButtonElement>('[data-close-pickup-banner]')?.addEventListener('click',event=>{
-    const button=event.currentTarget as HTMLButtonElement;
-    button.closest('[data-pickup-banner]')?.remove();
-    document.getElementById('customer-products')?.focus({preventScroll:true});
-  },options);
+  const pickupBanner=document.querySelector<HTMLElement>('[data-pickup-banner]');
+  const point=pickupBanner?.dataset.pickupBanner;
+  if(pickupBanner&&point){
+    const key='pide-paga:pickup-dismissed:'+point;
+    const receipt=pickupBanner.dataset.pickupReceipt;
+    if(receipt){
+      const seen='pide-paga:pickup-receipt:'+receipt;
+      if(!pickupSessionValue(seen)){
+        setPickupSessionValue(seen,'1');
+        setPickupSessionValue(key,'0');
+      }
+    }
+    const hideDismissed=()=>{if(pickupSessionValue(key)==='1')pickupBanner.remove();};
+    hideDismissed();
+    window.addEventListener('pageshow',hideDismissed,options);
+    pickupBanner.querySelector<HTMLButtonElement>('[data-close-pickup-banner]')?.addEventListener('click',()=>{
+      setPickupSessionValue(key,'1');
+      pickupBanner.remove();
+      (document.getElementById('customer-products')??document.querySelector<HTMLElement>('main'))?.focus({preventScroll:true});
+    },options);
+  }
   const dialog=document.querySelector<HTMLDialogElement>('#customer-cart');
   const open=document.querySelector<HTMLAnchorElement>('[data-open-cart]');
   const close=document.querySelectorAll<HTMLAnchorElement>('[data-close-cart]');
