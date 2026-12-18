@@ -39,7 +39,8 @@ export async function platformTheme(db:Database):Promise<PlatformTheme>{
 export const serialisePalette=(p:PlatformTheme)=>JSON.stringify(modes.flatMap(mode=>keys.map(key=>[mode+'-'+key,p[mode][key]])));
 export function platformThemeCss(theme:PlatformTheme){
   const vars=(p:PlatformTheme['night'])=>keys.map(key=>'--platform-'+key+':'+p[key]).join(';')
-    +';--platform-honey:#D9903F;--platform-page-ink:'+ink(p.background)+';--platform-button-ink:'+ink(p.primary);
+    +';--platform-honey:#D9903F;--platform-page-ink:'+ink(p.background)+';--platform-button-ink:'+ink(p.primary)
+    +';--platform-background-paint:url("/apariencia-plataforma/fondo/'+p.background.slice(1)+'.svg")';
   return `html.platform-skin{color-scheme:only light;background-color:var(--platform-background);${vars(theme.day)}}@media(prefers-color-scheme:dark){html.platform-skin{color-scheme:only dark;${vars(theme.night)}}}html.platform-admin{color-scheme:only dark;${vars(theme.night)}}`;
 }
 export const platformThemeLink='<link rel="stylesheet" href="/apariencia-plataforma.css">';

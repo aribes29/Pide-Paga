@@ -163,6 +163,13 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
       'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-store, no-transform','X-Accel-Buffering':'no',
     });
   }
+  // Paint an opaque same-origin image so Auto Dark cannot recolor the document canvas.
+  const backgroundPaint=/^\/apariencia-plataforma\/fondo\/([0-9A-Fa-f]{6})\.svg$/.exec(path);
+  if(backgroundPaint&&req.method==='GET'){
+    return respond('<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800"><rect width="100%" height="100%" fill="#'+backgroundPaint[1]+'"/></svg>',200,{
+      'Content-Type':'image/svg+xml','Cache-Control':'public, max-age=86400',
+    });
+  }
   if(path==='/apariencia-plataforma.css'&&req.method==='GET'){
     return respond(platformThemeCss(await platformTheme(db))+platformPanelCss,200,{'Content-Type':'text/css; charset=utf-8'});
   }
