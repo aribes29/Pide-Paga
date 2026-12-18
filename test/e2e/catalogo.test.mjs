@@ -795,11 +795,11 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.equal(await cart.isVisible(),false);
     assert.equal(await page.locator('[data-order-receipt]').count(),0);
     assert.equal(new URL(page.url()).searchParams.has('pedido'),false);
-    await page.getByRole('link',{name:/Ver pedido.*0,00/}).click();
-    assert.equal(await cart.isVisible(),true);
-    const cartBack=cart.getByRole('link',{name:'Volver a la carta',exact:true});
-    await checkBackLink(cartBack,'/comprar/noctiva#customer-products');
-    await cartBack.click();
+    const emptyCart=page.getByRole('link',{name:/Ver pedido.*0,00/});
+    assert.equal(await emptyCart.getAttribute('aria-disabled'),'true');
+    assert.equal(await emptyCart.getAttribute('tabindex'),'-1');
+    await emptyCart.evaluate(el=>el.click());
+    assert.equal(await cart.isVisible(),false);
     await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();
     await page.waitForURL(localOrigin+'/');
 
@@ -962,7 +962,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     for(const migration of ['0014_brasa_barrio_demo','0015_brasa_barrio_owner'])
       raw.exec(await readFile(new URL('../../drizzle/'+migration+'.sql',import.meta.url),'utf8'));
     await preview.goto(localOrigin+'/comprar');
-    await preview.getByRole('link',{name:'Brasa & Barrio',exact:true}).click();
+    await preview.getByRole('link',{name:/(?:Entrar en|Ver tienda) Brasa & Barrio/}).click();
     await preview.getByRole('heading',{name:'Brasa & Barrio',exact:true}).waitFor();
     assert.equal(await preview.locator('.catalog-grid li').count(),5);
     await preview.locator('.catalog-grid img').evaluateAll(imgs=>Promise.all(imgs.map(img=>{img.loading='eager';return img.decode();})));
@@ -976,7 +976,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await preview.getByRole('link',{name:/Ver pedido.*9,80/}).click();
     await preview.getByRole('dialog').getByText('+ Queso extra',{exact:true}).waitFor();
     await board.goto(localOrigin+'/mis-tiendas');
-    await board.getByRole('link',{name:'Brasa & Barrio',exact:true}).click();
+    await board.getByRole('link',{name:/(?:Entrar en|Ver tienda) Brasa & Barrio/}).click();
     await board.getByRole('heading',{name:'Brasa & Barrio',exact:true}).waitFor();
     assert.equal(await board.locator('.catalog-grid li').count(),5);
     await board.getByRole('link',{name:'Pedidos',exact:true}).waitFor();
@@ -3018,7 +3018,8 @@ test('Apariencia de NOCTIVA: dos modos, cabecera reversible y tema aplicado sin 
     const cardSave=stock.locator('.card-stock-save');
     assert.ok(await cardSave.isDisabled());
     await cardSave.hover();
-    assert.equal(await cardSave.evaluate(bg),'rgb(57, 94, 81)');
+    assert.equal(await cardSave.evaluate(el=>getComputedStyle(el).borderTopStyle),'dashed');
+    assert.notEqual(await cardSave.evaluate(bg),'rgb(57, 94, 81)');
     await stock.locator('[name=stockUnits]').fill('7');
     assert.ok(await cardSave.isEnabled());
     await cardSave.hover();
@@ -3050,7 +3051,9 @@ test('Apariencia de NOCTIVA: dos modos, cabecera reversible y tema aplicado sin 
       ['/extras/_tema','.extras-actions button[type=submit]']
     ]){
       await other.goto(merchant+suffix);
-      assert.equal(await other.locator(selector).first().evaluate(bg),'rgb(57, 94, 81)',suffix+' '+selector);
+      const control=other.locator(selector).first();
+      if(await control.isDisabled())assert.equal(await control.evaluate(el=>getComputedStyle(el).borderTopStyle),'dashed',suffix+' '+selector);
+      else assert.equal(await control.evaluate(bg),'rgb(57, 94, 81)',suffix+' '+selector);
     }
     await other.goto(merchant+'?vista=ajustes');
     await other.locator('#theme').click();

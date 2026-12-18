@@ -59,7 +59,7 @@ html.platform-skin:not(.platform-admin) body:not(.customer-directory)>main,html.
 /* Paint the authored palette as a regular layer instead of relying on the browser canvas background in Auto Dark. */
 html.platform-skin body.customer-directory{isolation:isolate}
 html.platform-skin body.customer-directory::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;color-scheme:inherit;background-image:linear-gradient(var(--platform-background),var(--platform-background))}
-html.platform-skin body.customer-directory .client-shell{background:transparent;color:var(--platform-page-ink);padding-inline:clamp(12px,4vw,36px)}
+html.platform-skin body.customer-directory .client-shell{background:transparent;color:var(--platform-page-ink);padding-inline:clamp(12px,4vw,36px)!important}
 html.platform-skin body.customer-directory{background:var(--platform-background)!important}
 html.platform-skin body.customer-directory .client-shell h1{color:var(--platform-page-ink)}
 html.platform-skin .customer-stores{padding:10px;border-radius:16px}
