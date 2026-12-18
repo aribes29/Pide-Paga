@@ -40,6 +40,6 @@ export const serialisePalette=(p:PlatformTheme)=>JSON.stringify(modes.flatMap(mo
 export function platformThemeCss(theme:PlatformTheme){
   const vars=(p:PlatformTheme['night'])=>keys.map(key=>'--platform-'+key+':'+p[key]).join(';')
     +';--platform-page-ink:'+ink(p.background)+';--platform-button-ink:'+ink(p.primary);
-  return `html.platform-skin{color-scheme:only light;${vars(theme.day)}}@media(prefers-color-scheme:dark){html.platform-skin{color-scheme:only dark;${vars(theme.night)}}}html.platform-admin{color-scheme:only dark;${vars(theme.night)}}`;
+  return `html.platform-skin{color-scheme:only light;background-color:var(--platform-background);${vars(theme.day)}}@media(prefers-color-scheme:dark){html.platform-skin{color-scheme:only dark;${vars(theme.night)}}}html.platform-admin{color-scheme:only dark;${vars(theme.night)}}`;
 }
 export const platformThemeLink='<link rel="stylesheet" href="/apariencia-plataforma.css">';

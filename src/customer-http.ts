@@ -78,7 +78,7 @@ const customerStyleRevision=(()=>{
 })();
 const screen=(title:string,body:string,{store,hero=false,dock='',storeInfo='',directory=false}:ScreenOptions={})=>{
   const branded=store?.slug==='noctiva';
-  return `<!doctype html><html lang="es"${directory?' class="platform-skin"':''}><head><meta charset="utf-8"><meta name="color-scheme" content="${branded?'dark':directory?'light dark':'only light'}"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>${faviconLink}${noticeAssets}
+  return `<!doctype html><html lang="es"${directory?' class="platform-skin"':''}><head><meta charset="utf-8"><meta name="color-scheme" content="${branded?'dark':'only light'}"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>${faviconLink}${noticeAssets}
   <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="/carta-cliente.css?v=${customerStyleRevision}"><script type="module" src="/carta-cliente.js?v=${customerStyleRevision}"></script>${store?'<script type="module" src="/espacio-dinamico.js"></script>':''}${branded?appearanceLink+'<script type="module" src="/comprar/noctiva/portada.js"></script>':''}${directory?platformThemeLink:''}${store?.import_template?`<link rel="stylesheet" href="${storeUrl(store.slug)}/marca/tema.css">`:''}</head>
   <body class="customer-ui commerce-ui${directory?' customer-directory':''}${store?.import_template?' imported-shop':''}${branded?' customer-noctiva noctiva-ui':store?.slug===brasaSlug?' brasa-ui':''}"><a class="client-skip" href="#client-main">Saltar al contenido</a>
   ${commerceHeader('cliente','/comprar',branded,store?cover(store,hero,!!storeInfo):'')}
