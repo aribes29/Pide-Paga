@@ -1468,7 +1468,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
           await mobileRow.waitFor();
           if(slug==='noctiva') {
             assert.ok((await board.locator('.client-hero').boundingBox())?.height<=120,'NOCTIVA: cabecera móvil reducida');
-            assert.equal(await mobileRow.locator('.merchant-nav-short:visible').count(),8);
+            assert.equal(await mobileRow.locator('.merchant-nav-label:visible').count(),8);
             assert.equal(await mobileRow.locator('[aria-current=page]').getAttribute('aria-label'),'Productos');
             await checkUnifiedHeader(board,false,'TIENDA');
             if(headerCapture)await board.screenshot({path:join(headerCapture,'noctiva-tienda-movil.png')});
@@ -3447,7 +3447,7 @@ test('el directorio cliente sigue el esquema claro u oscuro sin recoloreado auto
         const canvas=document.createElement('canvas');canvas.width=bmp.width;canvas.height=bmp.height;
         const ctx=canvas.getContext('2d');ctx.drawImage(bmp,0,0);
         const pixel=(x,y)=>Array.from(ctx.getImageData(x,y,1,1).data);
-        return {page:pixel(5,350),tile:pixel(Math.floor(box.x+box.width-24),Math.floor(box.y+box.height/2)),title:getComputedStyle(document.querySelector('h1')).color};
+        return {page:pixel(5,350),tile:pixel(Math.floor(box.x+box.width-6),Math.floor(box.y+box.height/2)),title:getComputedStyle(document.querySelector('h1')).color};
       },{data:img.toString('base64'),box});
     };
     const checkPalette=(seen,expected)=>{
