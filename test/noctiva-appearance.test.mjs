@@ -68,8 +68,16 @@ test('la apariencia conserva los dos modos, los originales y el aislamiento de p
     assert.match(css,/--n-custom-card:#F0E7D5/);
     assert.match(css,/body\.commerce-ui\.noctiva-ui\.light\{[^}]*--n-custom-card:#FFFBF5/);
     assert.equal((await (await request('/noctiva-identidad.json')).json()).name,draft.name);
+    // Saved values must round-trip, even if they equal an older palette's colors.
+    draft.night.colors.tab='#E9DCF4';
+    draft.night.colors.confirm='#5DB054';
+    draft.day.colors.confirmHover='#1DC950';
     draft.night.image='none';
     assert.equal((await post(payload(draft,1))).status,200);
+    const restored=(await (await request('/noctiva-identidad.json')).json()).appearance;
+    assert.equal(restored.night.colors.tab,'#E9DCF4');
+    assert.equal(restored.night.colors.confirm,'#5DB054');
+    assert.equal(restored.day.colors.confirmHover,'#1DC950');
     const defaultImage=await request('/tiendas/noctiva/noche.webp',{headers:{Cookie}});
     assert.equal(defaultImage.headers.get('Content-Type'),'image/png');
     assert.equal(raw.prepare("SELECT night_photo FROM store_appearance WHERE store_slug='noctiva'").get().night_photo,null);

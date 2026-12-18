@@ -1,3 +1,6 @@
+import { customerListingCss } from './customer-listing-css.js';
+import { merchantListingCss } from './merchant-listing-css.js';
+
 export const platformPanelScript=`
 const less=matchMedia('(prefers-reduced-motion: reduce)');
 for(const details of document.querySelectorAll('.platform-section')){
@@ -21,18 +24,8 @@ for(const palette of document.querySelectorAll('[data-palette]')){
 document.querySelector('[data-platform-picker] select')?.addEventListener('change',event=>event.target.form.requestSubmit());
 `;
 export const platformPanelCss=`
-html.platform-skin body:has(.platform-entry,.directory):not(.commerce-ui){display:block;padding:clamp(12px,4vw,36px)}
+html.platform-skin body:has(.directory):not(.commerce-ui){display:block;padding:clamp(12px,4vw,36px)}
 html.platform-skin:not(.platform-admin) body>main:has(.directory),html.platform-skin:not(.platform-admin) body>main.platform-entry{width:min(100%,70rem);margin:auto;background:transparent;color:var(--platform-page-ink);padding:0;border:0}
-.platform-entry{display:grid;gap:clamp(16px,4vw,36px);align-items:center;min-height:calc(100vh - 72px)}
-.entry-intro h2{font:800 clamp(2.2rem,5vw,4rem)/1.1 system-ui;margin:.6em 0}
-.entry-intro em{color:var(--platform-honey);font-style:normal}
-.entry-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-.entry-card{background:var(--platform-surface);color:var(--platform-text);border-radius:18px;padding:clamp(16px,3vw,28px);display:flex;flex-direction:column;align-items:flex-start}
-.entry-card h2{margin:.5rem 0;font-size:1.55rem}.entry-card p{margin:0 0 1rem}
-.entry-icon{display:grid;place-items:center;background:var(--platform-honey);color:#2B1D3A;width:44px;height:44px;border-radius:12px;font-size:1.5rem}
-.entry-card .google-link{margin-top:auto;display:block;width:100%;text-align:center;text-decoration:none}
-@media(min-width:950px){.platform-entry{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr)}}
-@media(max-width:600px){.entry-choices{grid-template-columns:1fr}.platform-entry{min-height:0}}
 html.platform-skin :is(.directory-action,.create-store-link,.admin-shortcut .google-link){display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:9px 14px;border:0;border-radius:10px;background:var(--platform-primary);color:var(--platform-button-ink);font-weight:750;text-decoration:none;margin:0;text-align:center}
 html.platform-skin .create-store-glyph{height:28px;width:28px;background:transparent;color:inherit}
 html.platform-skin .create-store-link:hover .create-store-label{text-decoration:none}
@@ -116,4 +109,4 @@ html.platform-skin :focus-visible{outline:2px solid currentColor;outline-offset:
   .platform-section[open]::details-content{block-size:auto}
 }
 @media(prefers-reduced-motion:reduce){.platform-section summary i::after,.platform-section::details-content{transition:none}}
-`;
+`+merchantListingCss+customerListingCss;

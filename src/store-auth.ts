@@ -1,3 +1,5 @@
+import { merchantDirectoryOrders } from './merchant-listing.js';
+import { platformDeliveryRadius, parseDeliveryRadiusLimit } from './platform-delivery-policy.js';
 import { directoryRows,publicDirectory,directoryScript } from './store-directory.js';
 import { merchantExtras, merchantExtrasCss, merchantExtrasPath } from './store-extras.js';
 import { readTrashConfirmation } from './trash-confirm.js';
@@ -35,7 +37,7 @@ import { platformPanel, ownershipPanel, platformCentre } from './platform-panel.
 import { sbomDownload, sbomId, sbomSummary } from './platform-sbom.js';
 import { platformPanelCss, platformPanelScript } from './platform-assets.js';
 import { platformTheme, platformThemeCss, readPalette } from './platform-theme.js';
-import { acceptOwner, invitationsFor, platformReport, updatePlatform, saveOrderFee, storedOrderFee } from './platform-ops.js';
+import { acceptOwner, invitationsFor, platformReport, updatePlatform, saveOrderFee, storedOrderFee, saveDeliveryRadiusLimit } from './platform-ops.js';
 import { d1StoreCreators } from './adapters/d1-store-creators.js';
 import { parseOrderFee, formatOrderFee } from './application/platform-fee.js';
 import { newStore } from './application/create-store.js';
@@ -141,11 +143,6 @@ export const exchangeGoogle:Exchange=async(code, flow, cfg)=>{
 export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), exchange:Exchange=exchangeGoogle):Promise<Response|null>{
   const url=new URL(req.url),path=url.pathname,db=env.DB;
   if(path==='/listado-tiendas.js'&&req.method==='GET')return respond(directoryScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
-  if(path==='/'&&req.method==='GET'&&!url.searchParams.has('sesion')&&configuredOrigin(env.APP_ORIGIN)===url.origin){
-    const t=fromCookie(req,sessionCookie),c=fromCookie(req,customerCookie);
-    if(t&&await sessionAlive(db,await hash(t),'merchant',now))return redirect('/mis-tiendas');
-    if(c&&await sessionAlive(db,await hash(c),'customer',now))return redirect('/comprar');
-  }
   if(path==='/vigilancia-sesion.js'&&req.method==='GET')return respond(sessionWatchScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
   if(path==='/sesion/estado'||path==='/sesion/eventos'){
     if(req.method!=='GET')return respond(null,405,{Allow:'GET'});
@@ -241,15 +238,23 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
   // Covers stale links, open carts, QR destinations, images and merchant subroutes.
   const scopedSlug=/^\/(?:comprar|tiendas)\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:\/|$)/.exec(path)?.[1];
   if(scopedSlug&&await storeIsArchived(db,scopedSlug))return req.method==='GET'&&pointStorePath.test(path)&&url.searchParams.has('punto')?message('Este punto de entrega ya no está disponible. Pide un QR actualizado en la tienda.',404):respond(null,404);
+  if(path==='/auth/google/salir'||path==='/cliente/salir'){
+    if(req.method!=='POST')return respond(null,405,{Allow:'POST'});
+    const site=req.headers.get('Sec-Fetch-Site');
+    if(req.headers.get('Origin')!==origin||(site!==null&&site!=='same-origin'))return denied();
+    // Log out of Pide-Paga in this browser (both roles), leaving Google's own session alone.
+    const merchant=fromCookie(req,sessionCookie),customer=fromCookie(req,customerCookie),flow=fromCookie(req,flowCookie);
+    const statements=[];
+    if(merchant)statements.push(db.prepare('DELETE FROM merchant_account_sessions WHERE token_hash=?').bind(await hash(merchant)));
+    if(customer)statements.push(db.prepare('DELETE FROM customer_sessions WHERE token_hash=?').bind(await hash(customer)));
+    if(flow)statements.push(db.prepare('DELETE FROM store_login_flows WHERE flow_hash=?').bind(await hash(flow)));
+    if(statements.length)await db.batch(statements);
+    return redirect('/',[cook(sessionCookie,'',0),cook(customerCookie,'',0),clearFlow]);
+  }
   if(customerPath) {
     const t=fromCookie(req,customerCookie),tokenHash=t?await hash(t):undefined;
     const site=req.headers.get('Sec-Fetch-Site');
     if(req.method==='POST'&&(req.headers.get('Origin')!==origin||(site!==null&&site!=='same-origin')))return respond(null,403);
-    if(path==='/cliente/salir') {
-      if(req.method!=='POST')return respond(null,405,{Allow:'POST'});
-      if(tokenHash)await db.batch([db.prepare('DELETE FROM customer_sessions WHERE token_hash=?').bind(tokenHash)]);
-      return redirect('/',[cook(customerCookie,'',0)]);
-    }
     if(customerAvailabilityPath.test(path)||customerCartReconcilePath.test(path)){
       const method=customerCartReconcilePath.test(path)?'POST':'GET';
       if(req.method!==method)return respond(null,405,{Allow:method});
@@ -272,12 +277,6 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
       return redirect('/auth/google?'+query.toString(),t?[cook(customerCookie,'',0)]:[]);
     }
     return customerRoute(req,db,tokenHash,now,respond,env.GOOGLE_MAPS_GEOCODING_KEY);
-  }
-  if(path==='/auth/google/salir'){
-    if(req.method!=='POST'||req.headers.get('Origin')!==origin)return denied();
-    const t=fromCookie(req,sessionCookie);
-    if(t)await sessions.revoke(await hash(t));
-    return redirect('/',[cook(sessionCookie,'',0)]);
   }
   const teamAction=path===teamPath,teamStock=path===teamPath+'/inventario';
   const catalog=productPath.exec(path),orderPage=merchantOrderPath.exec(path),orderCheck=merchantOrderStatusPath.exec(path),points=deliveryPath.exec(path);
@@ -304,7 +303,7 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
       if(candidatePoint!==null&&!point)return message('Este punto de entrega ya no está disponible. Pide un QR actualizado en la tienda.',404);
       await db.batch([db.prepare('DELETE FROM store_login_flows WHERE expires<=?').bind(now),
         db.prepare('INSERT INTO store_login_flows(flow_hash,state,nonce,verifier,expires,access_mode,delivery_point_id) VALUES (?,?,?,?,?,?,?)').bind(await hash(token),state,nonce,verifier,now+10*minute,accessMode,point?.id??null)]);
-      const q = new URLSearchParams({client_id:cfg.id,redirect_uri:cfg.returnUri,response_type:'code',scope:'openid email',state,nonce,code_challenge:await hash(verifier),code_challenge_method:'S256'});
+      const q = new URLSearchParams({client_id:cfg.id,redirect_uri:cfg.returnUri,response_type:'code',scope:'openid email',prompt:'select_account',state,nonce,code_challenge:await hash(verifier),code_challenge_method:'S256'});
       return redirect('https://accounts.google.com/o/oauth2/v2/auth?'+q.toString(),[cook(flowCookie,token,600),...budgetCookie]);
     }
     const token=fromCookie(req,flowCookie),code=url.searchParams.get('code'),state=url.searchParams.get('state');
@@ -382,17 +381,19 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
       const team=await storeIsArchived(db,'noctiva')?null:await teamActor(db,tokenHash,now);
       const pending=await invitationsFor(db,tokenHash,now);
       const flash=url.searchParams.get('encargo')==='aceptado'?'Ya puedes gestionar la tienda.':'';
-      return respond(storeList(stores,canCreate,isAdmin,(team?invitationPanel(team.status==='pending'&&(team.inviteExpires??0)>now,!!team.incoming):'')+ownershipPanel(pending.results,flash),publicDirectory((await directoryRows(db)).filter(s=>isAdmin||stores.some(allowed=>allowed.slug===s.slug)),now)),200,html);
+      const directory=publicDirectory((await directoryRows(db)).filter(s=>isAdmin||stores.some(allowed=>allowed.slug===s.slug)),now);
+      const counts=await merchantDirectoryOrders(db,directory.filter(s=>isAdmin||stores.some(allowed=>allowed.slug===s.slug&&allowed.accessRole==='owner')).map(s=>s.slug),now);
+      return respond(storeList(canCreate,isAdmin,(team?invitationPanel(team.status==='pending'&&(team.inviteExpires??0)>now,!!team.incoming):'')+ownershipPanel(pending.results,flash),directory,counts),200,html);
     }
     if(adminPath&&!isAdmin)return respond(null,403);
-    const renderPanel=async(selected:string|null,section:number,notice='',status=200,feeDraft?:string,userEmail?:string)=>{
+    const renderPanel=async(selected:string|null,section:number,notice='',status=200,feeDraft?:string,userEmail?:string,radiusDraft?:string)=>{
       const pageText=url.searchParams.get('sbom-pagina')??'1';
       const inventoryPage=/^[1-9][0-9]{0,3}$/.test(pageText)?Number(pageText):1;
       const trashText=url.searchParams.get('papelera')??'1';
       const trashPage=/^[1-9][0-9]{0,3}$/.test(trashText)?Number(trashText):1;
-      const [overview,access,report,theme,fee,sbom,trash]=await Promise.all([creators.overview(),creators.accessList(),
-        platformReport(db,now),platformTheme(db),storedOrderFee(db),sbomSummary(db,inventoryPage),creators.trash(tokenHash,now,trashPage)]);
-      return respond(platformPanel(overview,access,report,theme,selected,section,notice,status>=400,feeDraft??formatOrderFee(fee),feeDraft!==undefined,sbom,trash,userEmail?await lookupPlatformUser(db,userEmail,now):undefined),status,html);
+      const [overview,access,report,theme,fee,sbom,trash,maxRadius]=await Promise.all([creators.overview(),creators.accessList(),
+        platformReport(db,now),platformTheme(db),storedOrderFee(db),sbomSummary(db,inventoryPage),creators.trash(tokenHash,now,trashPage),platformDeliveryRadius(db)]);
+      return respond(platformPanel(overview,access,report,theme,selected,section,notice,status>=400,feeDraft??formatOrderFee(fee),feeDraft!==undefined,sbom,trash,userEmail?await lookupPlatformUser(db,userEmail,now):undefined,maxRadius,radiusDraft),status,html);
     };
     if(adminPath&&req.method==='GET'){
       if(url.searchParams.has('sbom')){
@@ -419,6 +420,7 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
       const selected=url.searchParams.get('tienda');
       if(url.searchParams.get('tarifa')==='guardada')return renderPanel(selected,3,'Tarifa actualizada');
       const saved=url.searchParams.get('guardado');
+      if(saved==='radio')return renderPanel(selected,3,'Límite de reparto guardado.');
       if(url.searchParams.has('papelera'))return renderPanel(selected,3,
         saved==='archivada'?'Tienda enviada a la papelera.':saved==='recuperada'?'Tienda recuperada.':'');
       return renderPanel(selected,saved==='apariencia'?5:selected?3:1,
@@ -463,6 +465,14 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
         if(account.protected)return renderPanel(null,2,'La cuenta de administración de plataforma está protegida.',403,undefined,requested);
         if(!await revokePlatformUser(db,requested,tokenHash,now))return renderPanel(null,2,'No se ha cambiado el acceso de esta cuenta.',409,undefined,requested);
         return renderPanel(null,2,'Acceso revocado y sesiones cerradas.',200,undefined,requested);
+      }
+      if(action==='set-delivery-radius'){
+        const submitted=form.get('max_km')??'';
+        const km=form.size===2&&form.getAll('max_km').length===1?parseDeliveryRadiusLimit(submitted):null;
+        if(km===null)return renderPanel(null,3,'Introduce un radio válido, sin decimales.',422,undefined,undefined,submitted.slice(0,8));
+        if(!await saveDeliveryRadiusLimit(db,tokenHash,now,km))
+          return renderPanel(null,3,'No se guardó el límite. Comprueba que ninguna tienda tenga un radio mayor.',409,undefined,undefined,submitted);
+        return redirect(platformCentre+'?guardado=radio#limite-de-reparto');
       }
       if(action==='set-order-fee'){
         const submitted=form.get('fee')??'';
@@ -589,6 +599,7 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
     if(!operatingPath&&req.method!=='GET')return respond(null,405,{Allow:'GET'});
     const base='/tiendas/'+encodeURIComponent(selected.slug);
     const imported=settings&&selected.slug!=='noctiva'?await db.prepare('SELECT template,color,review_json FROM store_menu_imports WHERE slug=?').bind(selected.slug).first<{template:string;color:string;review_json:string}>():null;
+    let radiusLimit=settings?await platformDeliveryRadius(db):undefined;
     let parsed:ReturnType<typeof parseStoreSettings>|undefined;
     if(operatingPath){
       const site=req.headers.get('Sec-Fetch-Site');
@@ -596,10 +607,13 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
       if(req.headers.get('Content-Type')?.split(';')[0]?.toLowerCase()!=='application/x-www-form-urlencoded')return respond(null,415);
       const body=await readBody(req,selected.slug==='noctiva'?12_288:4096);
       if(typeof body==='number')return respond(null,body);
-      parsed=parseStoreSettings(new URLSearchParams(await body.text()),selected.slug==='noctiva',!!imported);
+      parsed=parseStoreSettings(new URLSearchParams(await body.text()),selected.slug==='noctiva',!!imported,radiusLimit);
       if(!parsed.error){
-        if(!await saveStoreSettings(db,{slug:selected.slug,tokenHash,now},parsed.data,parsed.contactProvided))return respond(null,403);
-        return redirect(base+'?vista=ajustes&guardado=1');
+        if(await saveStoreSettings(db,{slug:selected.slug,tokenHash,now},parsed.data,parsed.contactProvided))
+          return redirect(base+'?vista=ajustes&guardado=1');
+        radiusLimit=await platformDeliveryRadius(db);
+        if(parsed.data.radius_km<=radiusLimit)return respond(null,403);
+        parsed.error=`El límite de reparto ha cambiado. Elige un radio de hasta ${radiusLimit} km.`;
       }
     }
     const [products,orders,operating,pickup,appearance,team]=await Promise.all([
@@ -616,7 +630,7 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
     const noctivaSettings=appearance?{pointCount:pickup.length,tools,name:selected.name,now,appearance,team}:undefined;
     const body=operating?(noctivaSettings?'':`<section class="merchant-settings" aria-label="Ajustes de avisos"><h2>Avisos de pedidos</h2>${tools}</section>`)
       +storeSettingsForm(base,operating,!!mapsBrowserKey(env.GOOGLE_MAPS_BROWSER_KEY),feedback,noctivaSettings,
-        imported?{...imported,review:importReview(imported.review_json)}:undefined):tools+products;
+        imported?{...imported,review:importReview(imported.review_json)}:undefined,radiusLimit):tools+products;
     return respond(merchantPage(selected.name,selected.name,body,{
       dashboard:true,nav:{slug:selected.slug,active:settings?'settings':'products',canManage,count},
     }),parsed?.error?422:200,{'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin'});

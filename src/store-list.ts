@@ -1,23 +1,20 @@
-import { directoryCard, directoryFilters, type DirectoryCard } from './store-directory.js';
+import type { DirectoryCard } from './store-directory.js';
+import { merchantDirectoryView } from './merchant-listing.js';
 import { platformThemeLink } from './platform-theme.js';
 import { noticeAssets } from './platform-notices.js';
 import { brandWordmark, faviconLink } from './brand.js';
 import { backLink } from './back-link.js';
-import type { AuthorizedStore } from './application/open-merchant-session.js';
 
 const escape = (value:string):string => value.replace(/[&<>"']/g,ch=>({
   '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;',
 })[ch] ?? ch);
 const logout = '<form action="/auth/google/salir" method="post"><button type="submit">Cerrar sesión</button></form>';
-function page(title:string, contents:string, css='/demo.css',extra='', headingAction='',skin=false): string {
-  return `<!doctype html><html lang="es"${skin?' class="platform-skin"':''}><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · Pide-Paga</title>${faviconLink}${noticeAssets}<link rel="stylesheet" href="${css}">${skin?platformThemeLink:''}<script type="module" src="/espacio-dinamico.js"></script><script type="module" src="/listado-tiendas.js"></script><main data-workspace="/mis-tiendas" tabindex="-1"${extra?' class="has-shop-actions"':''}>${brandWordmark}<div class="store-list-heading"><h1>${escape(title)}</h1>${headingAction}</div>${contents}${extra?'':logout}</main>${extra}</html>`;
+function page(title:string, contents:string, css='/demo.css',extra='', headingAction='',skin=false,customHeading=false): string {
+  return `<!doctype html><html lang="es"${skin?' class="platform-skin"':''}><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · Pide-Paga</title>${faviconLink}${noticeAssets}<link rel="stylesheet" href="${css}">${skin?platformThemeLink:''}<script type="module" src="/espacio-dinamico.js"></script><script type="module" src="/listado-tiendas.js"></script><main data-workspace="/mis-tiendas" tabindex="-1"${extra?' class="has-shop-actions"':''}>${customHeading?contents:brandWordmark+'<div class="store-list-heading"><h1>'+escape(title)+'</h1>'+headingAction+'</div>'+contents+(extra?'':logout)}</main>${extra}</html>`;
 }
 
-export function storeList(stores:readonly AuthorizedStore[],canCreate=false,isAdmin=false,teamNotice='',directory:DirectoryCard[]=[]):string {
-  const admin=isAdmin?'<li><a class="google-link" href="/mis-tiendas/pide-paga">Pide-Paga · Administración</a></li>':'';
-  const items = directory.map(store=>directoryCard(store,false)).join('');
-  const action=canCreate?'<a class="create-store-link" href="/mis-tiendas/nueva"><span class="create-store-label">Crear tienda</span><span class="create-store-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></span></a>':'';
-  return page('Mis tiendas', teamNotice+(admin?`<ul class="store-list admin-shortcut">${admin}</ul>`:'')+`<section class="directory" data-directory>${isAdmin?directoryFilters(false):''}<p data-directory-notice role="status"></p><ul class="directory-list store-list">${items}</ul><nav data-directory-pages aria-label="Páginas de tiendas"></nav></section>`+(items?'':canCreate?'<p>Todavía no tienes tiendas. Puedes crear la primera.</p>':'<p>Tu cuenta ya no tiene acceso a ninguna tienda.</p>'), '/demo.css','',action,true);
+export function storeList(canCreate:boolean,isAdmin:boolean,teamNotice:string,directory:DirectoryCard[],counts:ReadonlyMap<string,number>):string {
+  return page('Mis tiendas',merchantDirectoryView(directory,counts,canCreate,isAdmin,teamNotice,logout),'/demo.css','','',true,true);
 }
 
 export function createStoreForm(name='', error=''): string {

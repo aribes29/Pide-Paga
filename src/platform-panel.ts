@@ -9,6 +9,8 @@ import type { OwnerInvite, platformReport } from './platform-ops.js';
 const esc=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]??c));
 export const platformCentre='/mis-tiendas/pide-paga';
 const date=new Intl.DateTimeFormat('es-ES',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Madrid'});
+import { DELIVERY_RADIUS_CEILING } from './platform-delivery-policy.js';
+
 const hidden=(key:string,value:string)=>`<input type="hidden" name="${key}" value="${esc(value)}">`;
 const part=(n:number,name:string,small:string,body:string,open:number)=>`<details name="platform-sections" class="platform-section" id="seccion-${n}"${n===open?' open':''}><summary><span class="platform-number">${n}</span><span><strong>${name}</strong><small>${small}</small></span><i aria-hidden="true"></i></summary><div class="platform-section-body">${body}</div></details>`;
 const table=(heads:string[],rows:string[][])=>`<div class="platform-table"><table><thead><tr>${heads.map(h=>'<th scope="col">'+h+'</th>').join('')}</tr></thead><tbody>${rows.map(row=>'<tr>'+row.map(value=>'<td>'+value+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`;
@@ -17,7 +19,7 @@ export function ownershipPanel(invitations:readonly OwnerInvite[],notice=''){
   return (notice?`<p data-notice-only role="status">${esc(notice)}</p>`:'')+invitations.map(i=>`<section class="ownership-invite"><h2>Encargo de ${esc(i.name)}</h2><p>Al aceptar, sustituirás al encargado anterior. La invitación vence el ${date.format(i.expires_at)}.</p><form method="post" action="/mis-tiendas" data-full-navigation>${hidden('action','accept-owner')}${hidden('store',i.slug)}<button>Aceptar el encargo</button></form></section>`).join('');
 }
 type Shop={slug:string;name:string;products:number;orders:number};
-export function platformPanel(stores:readonly Shop[],grants:readonly {slug:string;email:string}[],report:Awaited<ReturnType<typeof platformReport>>,theme:PlatformTheme,selected:string|null,open:number,notice='',error=false,fee='',feeError=false,sbom?:Awaited<ReturnType<typeof sbomSummary>>,trash?:{stores:ArchivedStore[];page:number;next:boolean},user?:PlatformUser){
+export function platformPanel(stores:readonly Shop[],grants:readonly {slug:string;email:string}[],report:Awaited<ReturnType<typeof platformReport>>,theme:PlatformTheme,selected:string|null,open:number,notice='',error=false,fee='',feeError=false,sbom?:Awaited<ReturnType<typeof sbomSummary>>,trash?:{stores:ArchivedStore[];page:number;next:boolean},user?:PlatformUser,maxRadius=DELIVERY_RADIUS_CEILING,radiusDraft?:string){
   const shops=stores.filter(s=>s.slug!=='pide-paga');
   const current=shops.find(s=>s.slug===selected)??shops[0];
   const pending=current&&report.pending.find(i=>i.slug===current.slug);
@@ -44,6 +46,11 @@ export function platformPanel(stores:readonly Shop[],grants:readonly {slug:strin
     <div class="platform-form-row"><input id="order-fee" name="fee" inputmode="decimal" maxlength="9" value="${esc(fee)}" required${feeError?' aria-invalid="true" aria-describedby="fee-error"':''}><button>Guardar tarifa</button></div>
     ${feeError?'<p id="fee-error">Introduce un importe válido en euros, con un máximo de dos decimales.</p>':''}
     <small>Solo se guarda como referencia. No se cobra ni modifica los precios o pedidos.</small></form>`;
+  const radiusForm=`<form class="platform-shop-actions" method="post" action="${platformCentre}" id="limite-de-reparto">
+    ${hidden('action','set-delivery-radius')}<label for="platform-radius">Radio máximo de reparto (km)</label>
+    <div class="platform-form-row"><input id="platform-radius" name="max_km" type="number" inputmode="numeric" min="1" max="${DELIVERY_RADIUS_CEILING}" step="1" required
+      value="${esc(radiusDraft??String(maxRadius))}" aria-describedby="platform-radius-help"><button>Guardar límite</button></div>
+    <small id="platform-radius-help">Límite general de 1 a ${DELIVERY_RADIUS_CEILING} km. No modifica radios guardados ni pedidos. Si alguna tienda ya supera el nuevo límite, ajusta antes su radio.</small></form>`;
   const health=report.health.length?table(['Pantalla o ruta','Solicitudes','Mediana','p95','Errores 5xx'],report.health.map(r=>[esc(r.route),String(r.hits),ms(r.p50),ms(r.p95),String(r.errors)])):'<p>Aún no hay mediciones. Empezarán a aparecer al usar la plataforma.</p>';
   const security=report.security.length?table(['Ruta','Respuesta','Veces'],report.security.map(r=>[esc(r.route),r.status===401?'401 · Sin sesión':r.status===403?'403 · Acceso denegado':'429 · Límite alcanzado',String(r.hits)])):'<p>No se han registrado respuestas 401, 403 ni 429 en este periodo.</p>';
   const who=user?`<div class="platform-shop-actions">
@@ -87,7 +94,7 @@ export function platformPanel(stores:readonly Shop[],grants:readonly {slug:strin
   ${notice==='Tarifa actualizada'?'<p role="status">Tarifa actualizada</p>':notice?`<p ${error?'role="alert"':'role="status"'} data-notice-only>${esc(notice)}</p>`:''}
   ${part(1,'Rendimiento','Tiempos de respuesta y errores técnicos','<p>Últimas 24 franjas horarias. La mediana y el p95 son límites aproximados del tiempo de servidor.</p>'+health,open)}
   ${part(2,'Seguridad','Accesos rechazados y límites','<p>Últimas 24 franjas horarias. Un rechazo aislado no demuestra un ataque. Se agrupan rutas y códigos HTTP sin guardar IP, consultas ni datos de pedidos.</p>'+security+users+inventories,open)}
-  ${part(3,'Tiendas','Acceso, encargado y borrado',shopList+tools+'<p>Pide-Paga · Administración está protegida y no se puede borrar ni reasignar desde aquí.</p>'+storeTrash+feeForm,open)}
+  ${part(3,'Tiendas','Acceso, encargado y borrado',shopList+tools+'<p>Pide-Paga · Administración está protegida y no se puede borrar ni reasignar desde aquí.</p>'+radiusForm+storeTrash+feeForm,open)}
   ${part(4,'Auditoría','Quién cambió qué y cuándo',audit,open)}
   ${part(5,'Apariencia de la plataforma','Paletas para el inicio, listados y administración',appearance,open)}
   <footer><a href="/mis-tiendas">← Volver a Mis tiendas</a><form method="post" action="/auth/google/salir"><button>Cerrar sesión</button></form></footer>

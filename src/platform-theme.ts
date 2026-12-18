@@ -16,6 +16,14 @@ function lightness(color:string){
 }
 function contrast(a:string,b:string){const x=lightness(a),y=lightness(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
 const ink=(c:string)=>contrast('#FFFFFF',c)>=4.5?'#FFFFFF':'#000000';
+function primaryOnDark(c:string){
+  const rgb=c.slice(1).match(/../g)!.map(x=>parseInt(x,16));
+  for(let amount=1;amount>0;amount-=.04){
+    const shade='#'+rgb.map(ch=>Math.round(ch*amount).toString(16).padStart(2,'0')).join('');
+    if(contrast('#FFFFFF',shade)>=4.5)return shade;
+  }
+  return '#000000';
+}
 export function readPalette(input:URLSearchParams):PlatformTheme|null{
   const result=structuredClone(defaults);
   for(const mode of modes){
@@ -39,7 +47,7 @@ export async function platformTheme(db:Database):Promise<PlatformTheme>{
 export const serialisePalette=(p:PlatformTheme)=>JSON.stringify(modes.flatMap(mode=>keys.map(key=>[mode+'-'+key,p[mode][key]])));
 export function platformThemeCss(theme:PlatformTheme){
   const vars=(p:PlatformTheme['night'])=>keys.map(key=>'--platform-'+key+':'+p[key]).join(';')
-    +';--platform-honey:#D9903F;--platform-page-ink:'+ink(p.background)+';--platform-button-ink:'+ink(p.primary)
+    +';--platform-primary-white-ink:'+primaryOnDark(p.primary)+';--platform-honey:#D9903F;--platform-page-ink:'+ink(p.background)+';--platform-button-ink:'+ink(p.primary)
     +';--platform-background-paint:url("/apariencia-plataforma/fondo/'+p.background.slice(1)+'.svg")';
   return `html.platform-skin{color-scheme:only light;background-color:var(--platform-background);${vars(theme.day)}}@media(prefers-color-scheme:dark){html.platform-skin{color-scheme:only dark;${vars(theme.night)}}}html.platform-admin{color-scheme:only dark;${vars(theme.night)}}`;
 }

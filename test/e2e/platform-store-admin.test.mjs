@@ -41,6 +41,14 @@ test('Administración en navegador: confirmar papelera y recuperar tienda', {tim
     assert.equal(await page.locator('.platform-section[open]').getAttribute('id'),'seccion-3');
     await page.getByRole('heading',{name:'Papelera de tiendas'}).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    const radius=page.getByLabel('Radio máximo de reparto (km)');
+    assert.equal(await radius.inputValue(),'500');
+    await radius.fill('75');
+    await page.getByRole('button',{name:'Guardar límite',exact:true}).click();
+    await page.waitForURL(/guardado=radio/);
+    assert.equal(await radius.inputValue(),'75');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.equal(raw.prepare('SELECT max_km FROM platform_delivery_policy').get().max_km,75);
     await page.locator('#seccion-5 summary').focus();
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('.platform-section[open]').getAttribute('id'),'seccion-5');

@@ -15,15 +15,27 @@ test('directorio: permisos, categorías, reparto distante, privacidad de ubicaci
     raw.exec("INSERT INTO stores(slug,name) VALUES ('electronica','Electrónica lejana'),('oculta','Oculta')");
     raw.exec("UPDATE stores SET platform_trashed_at=1 WHERE slug='oculta'");
     raw.exec("INSERT INTO store_operating_settings(store_slug,address,latitude,longitude,home_delivery,radius_km,directory_category,directory_locality) VALUES ('noctiva','Centro privado',41.1489,1.1117,1,1,'Fermentos','Reus 43201'),('electronica','Otro centro privado',40.0,-3.0,1,500,'Electrónica','Madrid')");
+    const order=raw.prepare("INSERT INTO customer_orders(id,store_slug,customer_subject,created_at,total_cents,merchant_trashed_at) VALUES (?,?,?,?,450,?)");
+    // The test clock is 1 January 1970, after Madrid midnight at 23:00 UTC.
+    order.run("owned","noctiva","fixture",900_000,null);
+    order.run("before-midnight","noctiva","fixture",-3_600_001,null);
+    order.run("trashed","noctiva","fixture",900_000,950_000);
+    order.run("other-store","electronica","fixture",900_000,null);
     const merchant=await login(request,'owner-directory',owner),admin=await login(request,'admin-directory','admin@example.com'),client=await login(request,'cliente-directory','cliente@example.com',true);
     const get=async(path,cookie)=>request(path,{headers:{Cookie:cookie}});
-    // Fixture sessions are dated in the fixture clock; use the route directly for session redirects.
-    assert.equal((await get('/',merchant)).headers.get('Location'),'/mis-tiendas');
-    assert.equal((await get('/',client)).headers.get('Location'),'/comprar');
+    // The authenticated modes must not take over the platform homepage.
+    assert.equal(await get('/',merchant),null);
+    assert.equal(await get('/',client),null);
     const mine=await (await get('/mis-tiendas',merchant)).text();
-    assert.match(mine,/data-directory-store="noctiva"/);assert.doesNotMatch(mine,/data-directory-store="electronica"|data-directory-query/);
+    assert.match(mine,/data-directory-store="noctiva"/);assert.doesNotMatch(mine,/data-directory-store="electronica"/);
+    assert.match(mine,/data-directory-query/);assert.match(mine,/>1 pedido<\/span>/);assert.match(mine,/<b>1<\/b><small>Pedidos hoy/);
     const all=await (await get('/mis-tiendas',admin)).text();
-    assert.match(all,/data-directory-store="electronica"/);assert.match(all,/data-directory-query/);assert.doesNotMatch(all,/data-directory-store="oculta"/);
+    assert.match(all,/data-directory-store="electronica"/);assert.match(all,/data-directory-query/);assert.doesNotMatch(all,/data-directory-store="oculta"/);assert.match(all,/<b>2<\/b><small>Pedidos hoy/);
+    order.run('CLIENT-001','noctiva','cliente-directory',950_000,null);
+    order.run('PRIVATE-001','noctiva','otro-usuario',950_000,null);
+    const history=await (await get('/comprar?vista=pedidos',client)).text();
+    assert.match(history,/Mis pedidos/);assert.match(history,/CLIENT-0/);assert.doesNotMatch(history,/PRIVATE-|otro-usuario|cliente-directory/);
+    assert.match((await get('/comprar?vista=pedidos','')).headers.get('Location'),/^\/auth\/google\?modo=cliente$/);
     const list=await (await get('/comprar',client)).text();
     assert.match(list,/Electrónica/);assert.doesNotMatch(list,/Centro privado|41\.1489|1\.1117/);
     const post=()=>request('/comprar',{method:'POST',headers:{Cookie:client,Origin:origin},body:new URLSearchParams({lat:'41.1489',lng:'1.1117'})});

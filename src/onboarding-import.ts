@@ -1,3 +1,4 @@
+import { DELIVERY_RADIUS_CEILING } from './platform-delivery-policy.js';
 
 import type {Database,SqlValue} from './d1.js';
 import {newStore} from './application/create-store.js';
@@ -107,8 +108,8 @@ async function publish(raw:unknown,db:Database,scope:{subject:string;token:strin
       ON CONFLICT DO NOTHING`).bind(draftId,attempt,store.slug,template,color,tagline,crop(brand.x),crop(brand.y),logo,lt,cover,ct,review,
       scope.token,scope.now,scope.now,store.slug),
     gated('INSERT INTO store_creations(slug,name,google_subject) SELECT ?,?,?',store.slug,store.name,scope.subject),
-    gated('INSERT INTO store_operating_settings(store_slug,address,hours_json,contact_phone,contact_email,contact_whatsapp) SELECT ?,?,?,?,?,?',
-      store.slug,address,parsedHours(reviewedHours),phone,email,whatsapp),
+    gated(`INSERT INTO store_operating_settings(store_slug,address,hours_json,contact_phone,contact_email,contact_whatsapp,radius_km) SELECT ?,?,?,?,?,?,MIN(3,COALESCE((SELECT max_km FROM platform_delivery_policy WHERE id=1),?))`,
+      store.slug,address,parsedHours(reviewedHours),phone,email,whatsapp,DELIVERY_RADIUS_CEILING),
     ...entries.flatMap((p,i)=>[
       gated(`INSERT INTO store_products(id,store_slug,name,description,ingredients,price_cents,created_at,catalog_category,import_price_text,photo,photo_type,stock_units,sale_units,catalog_visible)
         SELECT ?,?,?,?,?,?,?,?,?,?,?,0,0,0`,p.id,store.slug,p.name,p.description,p.ingredients,p.price,scope.now-i,p.category||null,p.originalPrice||null,...p.photo),

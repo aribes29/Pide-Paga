@@ -11,6 +11,7 @@ async function start(request){
   assert.equal(google.hostname,'accounts.google.com');
   assert.equal(google.searchParams.get('redirect_uri'), origin+'/auth/google/callback');
   assert.equal(google.searchParams.get('scope'),'openid email');
+  assert.equal(google.searchParams.get('prompt'),'select_account');
   assert.equal(google.searchParams.get('code_challenge_method'),'S256');
   const headers={Cookie:cookie(res,'__Host-noctiva-login-flow')};
   const callback='/auth/google/callback?code=example&state='+google.searchParams.get('state');
@@ -33,7 +34,7 @@ test('solo la cuenta invitada entra y se guarda su identificador de Google',asyn
   assert.equal(raw.prepare("SELECT google_subject FROM store_memberships WHERE store_slug='noctiva'").get().google_subject,'demo-sub');
   assert.equal((await request(own.callback,{headers:own.headers},1_000_000,async()=>({subject:'demo-sub',email:owner}))).status,400);
   r=await request('/mis-tiendas',{headers:signed});
-  assert.match(await r.text(),/href="\/tiendas\/noctiva" aria-label="Entrar en NOCTIVA">Entrar<\/a>/);
+  assert.match(await r.text(),/href="\/tiendas\/noctiva" aria-label="Entrar en NOCTIVA">Entrar\s+<svg/);
   r=await request('/tiendas/noctiva',{headers:signed});
   assert.equal(r.status,200);assert.match(await r.text(),/noche\.webp/);
   r=await request('/tiendas/noctiva/dia.webp',{headers:signed});
@@ -44,6 +45,32 @@ test('solo la cuenta invitada entra y se guarda su identificador de Google',asyn
   r=await request('/auth/google/salir',{method:'POST',headers:{...signed,Origin:origin}});
   assert.equal(r.status,303);assert.match(r.headers.getSetCookie()[0],/Max-Age=0/);
   assert.equal((await request('/tiendas/noctiva/dia.webp',{headers:signed})).status,401);
+});
+test('cerrar desde tienda o cliente termina ambos modos en ese navegador',async()=>{
+  for(const path of ['/auth/google/salir','/cliente/salir']){
+    const {request,raw}=setup();
+    try{
+      const merchantFlow=await start(request);
+      const merchant=await request(merchantFlow.callback,{headers:merchantFlow.headers},1_000_000,async()=>({subject:'merchant',email:owner}));
+      const clientStart=await request('/auth/google?modo=cliente&recordar=1');
+      const clientUrl=new URL(clientStart.headers.get('Location'));
+      assert.equal(clientUrl.searchParams.get('prompt'),'select_account');
+      const client=await request('/auth/google/callback?code=example&state='+clientUrl.searchParams.get('state'),
+        {headers:{Cookie:cookie(clientStart,'__Host-noctiva-login-flow')}},1_000_000,async()=>({subject:'client',email:'client@example.com'}));
+      const pending=await start(request);
+      const headers={Cookie:[cookie(merchant,'__Host-noctiva-merchant'),cookie(client,'__Host-pide-paga-customer'),pending.headers.Cookie].join('; ')};
+      assert.equal((await request('/sesion/estado?modo=tienda',{headers})).status,204);
+      assert.equal((await request('/sesion/estado?modo=cliente',{headers})).status,204);
+      const result=await request(path,{method:'POST',headers:{...headers,Origin:origin}});
+      assert.equal(result.headers.get('Location'),'/');
+      assert.equal(result.headers.getSetCookie().filter(c=>c.includes('Max-Age=0')).length,3);
+      assert.equal((await request('/sesion/estado?modo=tienda',{headers})).status,401);
+      assert.equal((await request('/sesion/estado?modo=cliente',{headers})).status,401);
+      assert.equal((await request('/mis-tiendas',{headers})).headers.get('Location'),'/auth/google');
+      assert.equal((await request('/comprar',{headers})).headers.get('Location'),'/auth/google?modo=cliente');
+      assert.equal(raw.prepare('SELECT COUNT(*) AS n FROM store_login_flows').get().n,0);
+    }finally{raw.close();}
+  }
 });
 test('un state incorrecto o una sesión vencida no dan acceso',async()=>{
   const {request}=setup();
@@ -433,7 +460,7 @@ test('solo el administrador crea una tienda y aterriza en su portada sin product
   const post=(path,headers,body,from=origin)=>request(path,{method:'POST',
     headers:{...headers,Origin:from,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(body)});
   const list=await (await request('/mis-tiendas',{headers:admin})).text();
-  assert.match(list,/<a class="create-store-link" href="\/mis-tiendas\/nueva"><span class="create-store-label">Crear tienda<\/span>/);
+  assert.match(list,/<a class="ml-create create-store-link" href="\/mis-tiendas\/nueva">[\s\S]*?<span>Crear tienda<\/span>/);
   assert.match(list,/Pide-Paga · Administración/);
   const form=await (await request('/mis-tiendas/nueva',{headers:admin})).text();
   assert.match(form,/Nombre de la tienda/);

@@ -1,3 +1,4 @@
+import { DELIVERY_RADIUS_CEILING } from './platform-delivery-policy.js';
 import { categoryOptions, categoryOf, validCategory } from './store-directory.js';
 import type { Database } from './d1.js';
 import {emptyContact,parseContact,renderContact,renderTeam} from './noctiva-team-view.js';
@@ -29,15 +30,15 @@ type Draft=Partial<Record<typeof moneyNames[number]|'lead_hours',string>>;
 type DraftFields={draft?:Draft;paymentDraft?:PaymentDraft;exceptionDraft?:Exception[];contactErrors?:Partial<Record<ContactName,string>>;contactProvided?:boolean};
 type Feedback=({error:string}&DraftFields)|{saved:true};
 const leads=[0,1,2,4,8,12,24,48,72];
-export function parseStoreSettings(form:URLSearchParams,noctiva=false,sharedContact=false):{data:Settings;error?:string}&DraftFields{
+export function parseStoreSettings(form:URLSearchParams,noctiva=false,sharedContact=false,radiusLimit=DELIVERY_RADIUS_CEILING):{data:Settings;error?:string}&DraftFields{
   const badDuplicates=['address','latitude','longitude','home_delivery','radius_km'].some(k=>form.getAll(k).length>1);
   const decimal=(s:string,limit:number)=>/^-?\d{1,3}(?:[.,]\d{1,8})?$/.test(s)?(Math.abs(Number(s.replace(',','.')))<=limit?Number(s.replace(',','.')):null):null;
   const address=(form.get('address')??'').trim();
   const inputLat=(form.get('latitude')??'').trim(),inputLng=(form.get('longitude')??'').trim();
   const latitude=decimal(inputLat,90),longitude=decimal(inputLng,180);
   const check=form.get('home_delivery');
-  const radiusText=form.get('radius_km')??'3';
-  const radius=Number(radiusText),validRadius=/^\d{1,3}$/.test(radiusText)&&radius>=1&&radius<=500;
+  const radiusText=form.get('radius_km')??String(Math.min(3,radiusLimit));
+  const radius=Number(radiusText),validRadius=/^\d{1,3}$/.test(radiusText)&&radius>=1&&radius<=radiusLimit;
   const pickup=form.get('pickup_enabled');
   const category=form.get('directory_category'),locality=form.get('directory_locality');
   const draft:Draft={};
@@ -53,7 +54,7 @@ export function parseStoreSettings(form:URLSearchParams,noctiva=false,sharedCont
   const exceptions=noctiva?parseExceptions(form):{raw:null};
   const contact=noctiva||sharedContact?parseContact(form):{values:emptyContact,errors:{},provided:false};
   const draftFields={draft,paymentDraft:payment.error?payment.draft:undefined,exceptionDraft:exceptions.error?exceptions.draft:undefined,contactErrors:contact.errors,contactProvided:contact.provided};
-  const data:Settings={address:address.slice(0,240),latitude,longitude,home_delivery:check==='1'?1:0,radius_km:validRadius?radius:3,
+  const data:Settings={address:address.slice(0,240),latitude,longitude,home_delivery:check==='1'?1:0,radius_km:validRadius?radius:Math.min(3,radiusLimit),
     hours:parsedHours.ok?parsedHours.hours:readHoursDraft(form),
     pickup_enabled:noctiva&&pickup==='0'?0:1,shipping_cents:shipping??0,free_shipping_cents:free||null,
     minimum_order_cents:minimum??0,lead_hours:leads.includes(lead)?lead:0,payment_json:payment.raw,exceptions_json:exceptions.raw,directory_category:category,directory_locality:locality?.trim()??null,...contact.values};
@@ -69,7 +70,7 @@ export function parseStoreSettings(form:URLSearchParams,noctiva=false,sharedCont
   if(address.length>240)return {data,draft,error:'La dirección admite hasta 240 caracteres.'};
   if((inputLat||inputLng)&&(latitude===null||longitude===null))return {data,draft,error:'Introduce una latitud y una longitud válidas.'};
   if(data.home_delivery&&(!address||latitude===null||longitude===null))return {data,draft,error:'Para activar el reparto, indica la dirección y sitúa la tienda en el mapa o introduce sus coordenadas.'};
-  if(!validRadius)return {data,draft,error:'El radio debe estar entre 1 y 500 km.'};
+  if(!validRadius)return {data,draft,error:`El radio debe estar entre 1 y ${radiusLimit} km.`};
   if(!parsedHours.ok)return {data,...draftFields,error:parsedHours.error};
   if(Object.keys(contact.errors).length)return {data,...draftFields,error:'Corrige los datos de contacto.'};
   if(payment.error)return {data,...draftFields,error:payment.error};
@@ -92,7 +93,7 @@ export async function saveStoreSettings(db:Database,scope:Scope,s:Settings,conta
       SELECT 1 FROM merchant_account_sessions a JOIN store_memberships m ON m.google_subject=a.google_subject
       WHERE m.store_slug=? AND m.access_role='owner' AND a.token_hash=? AND a.idle>? AND a.absolute>?
       AND (m.store_slug<>'noctiva' OR NOT EXISTS(SELECT 1 FROM noctiva_revoked_merchant_sessions r WHERE r.token_hash=a.token_hash))
-    ) ON CONFLICT(store_slug) DO UPDATE SET address=excluded.address,latitude=excluded.latitude,longitude=excluded.longitude,
+    ) AND ?<=COALESCE((SELECT max_km FROM platform_delivery_policy WHERE id=1),?) ON CONFLICT(store_slug) DO UPDATE SET address=excluded.address,latitude=excluded.latitude,longitude=excluded.longitude,
     home_delivery=excluded.home_delivery,radius_km=excluded.radius_km,hours_json=excluded.hours_json,pickup_enabled=excluded.pickup_enabled,
     shipping_cents=excluded.shipping_cents,free_shipping_cents=excluded.free_shipping_cents,
     minimum_order_cents=excluded.minimum_order_cents,lead_hours=excluded.lead_hours,
@@ -101,14 +102,15 @@ export async function saveStoreSettings(db:Database,scope:Scope,s:Settings,conta
     contact_phone=COALESCE(?,store_operating_settings.contact_phone),contact_email=COALESCE(?,store_operating_settings.contact_email),
     contact_whatsapp=COALESCE(?,store_operating_settings.contact_whatsapp),
     directory_category=COALESCE(excluded.directory_category,store_operating_settings.directory_category),directory_locality=COALESCE(excluded.directory_locality,store_operating_settings.directory_locality) RETURNING store_slug`)
-    .bind(slug,s.address,s.latitude,s.longitude,s.home_delivery,s.radius_km,JSON.stringify(s.hours),s.pickup_enabled,s.shipping_cents,s.free_shipping_cents,s.minimum_order_cents,s.lead_hours,s.payment_json,s.exceptions_json,s.contact_phone,s.contact_email,s.contact_whatsapp,s.directory_category??null,s.directory_locality??null,slug,tokenHash,now,now,s.exceptions_json,
+    .bind(slug,s.address,s.latitude,s.longitude,s.home_delivery,s.radius_km,JSON.stringify(s.hours),s.pickup_enabled,s.shipping_cents,s.free_shipping_cents,s.minimum_order_cents,s.lead_hours,s.payment_json,s.exceptions_json,s.contact_phone,s.contact_email,s.contact_whatsapp,s.directory_category??null,s.directory_locality??null,slug,tokenHash,now,now,s.radius_km,DELIVERY_RADIUS_CEILING,s.exceptions_json,
        contactProvided?s.contact_phone:null,contactProvided?s.contact_email:null,contactProvided?s.contact_whatsapp:null)
     .first<{store_slug:string}>() !== null;
 }
 
 export const mapsBrowserKey=(key:string|undefined)=>/^[a-zA-Z0-9_-]{20,128}$/.test(key?.trim()??'')?key!.trim():null;
-export function storeSettingsForm(base:string,data:Settings,mapEnabled:boolean,feedback?:Feedback,aside?:{pointCount:number;tools:string;name:string;now:number;appearance:{appearance:Appearance;revision:number};team?:TeamView},shared?:{template:string;color:string;review:string}):string {
-  const {address,latitude,longitude,home_delivery:enabled,radius_km:radius,hours}=data;
+export function storeSettingsForm(base:string,data:Settings,mapEnabled:boolean,feedback?:Feedback,aside?:{pointCount:number;tools:string;name:string;now:number;appearance:{appearance:Appearance;revision:number};team?:TeamView},shared?:{template:string;color:string;review:string},radiusLimit=DELIVERY_RADIUS_CEILING):string {
+  const {address,latitude,longitude,home_delivery:enabled,hours}=data;
+  const radius=Math.min(data.radius_km,radiusLimit);
   const mapQuery=latitude!==null&&longitude!==null?latitude+','+longitude:address.trim();
   const googleHref='https://www.google.com/maps/search/?'+new URLSearchParams({api:'1',query:mapQuery||'Reus'});
   const notice=feedback?'error' in feedback
@@ -117,10 +119,10 @@ export function storeSettingsForm(base:string,data:Settings,mapEnabled:boolean,f
   const directoryFields=`<div class="store-directory-fields"><label>Categoría pública <select name="directory_category">${categoryOptions(categoryOf(base.split('/').pop()??'',data.directory_category??null,shared?.template))}</select></label><label>Ciudad o CP público <input name="directory_locality" maxlength="100" value="${escape(data.directory_locality??(aside?'Reus':''))}" placeholder="Ciudad y código postal"></label></div>`;
   const addressField=`<label class="store-address">Dirección <input type="text" name="address" maxlength="240" autocomplete="street-address" value="${escape(address)}" placeholder="Calle, número, código postal y localidad"></label>`;
   const radiusField=`<div class="store-radius${aside?' store-radius-editable':''}"><label for="store-radius">Radio de reparto</label>
-        ${aside?`<span class="store-radius-value"><input type="number" data-radius-number min="1" max="500" step="1" required inputmode="numeric" aria-label="Kilómetros de reparto" aria-describedby="store-radius-error" value="${radius}"><span aria-hidden="true">km</span></span>`:''}
+        ${aside?`<span class="store-radius-value"><input type="number" data-radius-number min="1" max="${radiusLimit}" step="1" required inputmode="numeric" aria-label="Kilómetros de reparto" aria-describedby="store-radius-error" value="${radius}"><span aria-hidden="true">km</span></span>`:''}
         <output for="store-radius"${aside?' class="sr-only"':''}>${radius} km</output>
-        <input id="store-radius" name="radius_km" type="range" min="1" max="500" step="1" value="${radius}">
-        ${aside?'<small id="store-radius-error" class="settings-error" data-radius-error hidden>Introduce entre 1 y 500 km, sin decimales.</small>':''}
+        <input id="store-radius" name="radius_km" type="range" min="1" max="${radiusLimit}" step="1" value="${radius}">
+        ${aside?`<small id="store-radius-error" class="settings-error" data-radius-error hidden>Introduce entre 1 y ${radiusLimit} km, sin decimales.</small>`:''}
       </div>`;
   const mapField=`<div class="store-map-tools">
       ${mapEnabled?'<button type="button" data-load-store-map'+(aside?' hidden':'')+'>Cargar Google Maps</button><small>Toca el mapa para situar la tienda.</small>':'<small>El mapa interactivo aún no está configurado. Puedes indicar las coordenadas manualmente.</small>'}
@@ -176,7 +178,7 @@ export function storeSettingsForm(base:string,data:Settings,mapEnabled:boolean,f
             ${card('▤','Recogida en tienda física','NOCTIVA es online. No ofrecemos venta ni recogida en tienda.','<input type="checkbox" aria-label="Recogida en tienda física" disabled>','No disponible','data-method-disabled')}
           </div>
           <p data-delivery-method-error class="settings-error" role="alert" hidden>Deja activado al menos un método de entrega.</p>
-          ${directoryFields}<div class="settings-location"><div>${addressField.replace('Dirección <input','<strong>Dirección de la tienda</strong><small>Centro logístico y de reparto</small> <input aria-label="Dirección"')}
+          <div class="settings-location"><div>${addressField.replace('Dirección <input','<strong>Dirección de la tienda</strong><small>Centro logístico y de reparto</small> <input aria-label="Dirección"')}
             <small>La dirección se usa como centro del reparto aunque no haya recogida en tienda. No se muestra al cliente.</small>${coordinateFields}${radiusField}
           </div><div class="settings-map">${mapField}<button type="button" class="settings-find" data-map-find hidden>Buscar dirección</button></div></div>
           <div class="settings-costs">${field('shipping_cents','Gastos de envío','Por pedido a domicilio',data.shipping_cents)}
@@ -184,6 +186,7 @@ export function storeSettingsForm(base:string,data:Settings,mapEnabled:boolean,f
             ${field('minimum_order_cents','Pedido mínimo','Importe mínimo por pedido',data.minimum_order_cents)}
             <label class="settings-cost"><strong>Antelación mínima</strong><small>Antes de la entrega</small><select name="lead_hours">${leads.map(hour=>`<option value="${hour}"${hour===data.lead_hours?' selected':''}>${hour===0?'Sin mínimo':hour+' h'}</option>`).join('')}</select></label>
           </div>
+          <details class="settings-directory-extra"><summary>Datos para el listado de tiendas</summary>${directoryFields}</details>
         `,!failed?.paymentDraft&&!failed?.exceptionDraft&&!Object.keys(failed?.contactErrors??{}).length,'<span class="settings-method-count" data-method-count>'+methodCount+(methodCount===1?' método activo':' métodos activos')+'</span>')}
         ${section(2,'Contacto y gestión de personal','Cómo pueden contactarte y quién puede gestionar tu tienda.',
           renderContact(data,failed?.contactErrors)+(aside.team?renderTeam(aside.team,aside.now):''),
@@ -298,8 +301,9 @@ export const settingsCss=`
 .settings-main,.settings-aside{display:grid;gap:10px;min-width:0}
 .settings-aside{position:sticky;top:12px}
 .settings-fold,.settings-preview{background:var(--settings-paper);color:var(--settings-ink);border:1px solid var(--settings-line);border-radius:16px;min-width:0}
-.settings-fold summary{display:flex;align-items:center;gap:10px;padding:12px;min-height:48px;cursor:pointer;list-style:none}
-.settings-fold summary::-webkit-details-marker{display:none}
+.settings-directory-extra{margin-top:8px}.settings-directory-extra>summary{min-height:44px;font-size:.85rem;padding:6px;list-style:revert;display:list-item;align-content:center}
+.settings-fold>summary{display:flex;align-items:center;gap:10px;padding:12px;min-height:48px;cursor:pointer;list-style:none}
+.settings-fold>summary::-webkit-details-marker{display:none}
 .settings-fold summary:focus-visible,.noctiva-settings :is(button,input,select,a):focus-visible{outline:2px solid #8658a1;outline-offset:3px}
 .settings-fold summary strong,.settings-preview h3{display:block;font:700 1.17rem/1.2 Georgia,serif}
 .settings-fold summary small,.settings-preview small,.settings-note,.settings-cost small,.settings-location small{display:block;font-size:.81rem;line-height:1.35;color:#5a455d}

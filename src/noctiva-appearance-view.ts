@@ -31,8 +31,6 @@ export function renderAppearance(saved:Appearance,revision:number) {
       <button type="button" aria-pressed="true" data-appearance-mode="night"><span aria-hidden="true">☾</span> Modo oscuro</button>
       <button type="button" aria-pressed="false" data-appearance-mode="day"><span aria-hidden="true">☀</span> Modo claro</button>
     </div>
-    <div class="appearance-identity"><h3>Identidad visible</h3><label>Nombre de la tienda <input data-appearance-identity="name" maxlength="64" value="${esc(saved.name)}"></label>
-      <label>Lema <input data-appearance-identity="tagline" maxlength="100" value="${esc(saved.tagline)}"></label></div>
     <h3>Imagen de cabecera</h3>
     <figure class="appearance-header-sample"><img alt="" data-appearance-image src="/tiendas/noctiva/noche.webp">
       <figcaption data-appearance-image-state>Imagen actual</figcaption><strong data-appearance-cover-name>${esc(saved.name)}</strong></figure>
@@ -43,7 +41,7 @@ export function renderAppearance(saved:Appearance,revision:number) {
     <div class="appearance-focal"><label>Encuadre horizontal <input type="range" min="0" max="100" step="1" aria-describedby="appearance-focal-info" data-theme-value="x" value="${saved.night.x}"></label>
       <label>Encuadre vertical <input type="range" min="0" max="100" step="1" data-theme-value="y" value="${saved.night.y}"></label></div>
     <small id="appearance-focal-info">El encuadre horizontal se aprecia donde sobra imagen a los lados, como en la vista estrecha del resumen.</small>
-    <details class="appearance-advanced"><summary>Paleta y estados avanzados</summary>
+    <h3>Colores</h3>
     <p>La vista previa se aplica a la tienda al guardar.</p>
     <div class="appearance-palette">
       <div class="appearance-colors">
@@ -51,13 +49,15 @@ export function renderAppearance(saved:Appearance,revision:number) {
         ${renderPalette(saved)}
       </div>
     </div>
-    </details><p class="settings-error" data-theme-warning role="status" data-inline-only hidden></p>
+    <p class="settings-error" data-theme-warning role="status" data-inline-only hidden></p>
     <label class="appearance-confirm-contrast" data-theme-confirm-label hidden><input type="checkbox" data-theme-confirm> Confirmo que quiero conservar este contraste.</label>
     <div class="appearance-shapes">
       <label>Forma de botones <select data-theme-value="buttons">${shapeOptions}</select></label>
       <label>Forma de tarjetas <select data-theme-value="cards">${shapeOptions}</select></label>
       <label>Color de la ficha <input type="color" data-palette-picker="card" value="${saved.night.colors.card}"></label>
     </div>
+    <div class="appearance-identity"><h3>Identidad visible</h3><label>Nombre de la tienda <input data-appearance-identity="name" maxlength="64" value="${esc(saved.name)}"></label>
+      <label>Lema <input data-appearance-identity="tagline" maxlength="100" value="${esc(saved.tagline)}"></label></div>
     <button type="button" data-appearance-discard>Descartar cambios de apariencia</button>
     <p class="settings-error" data-appearance-error role="alert" data-inline-only hidden></p>
   </section>`;

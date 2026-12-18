@@ -17,18 +17,7 @@ type Scope={tokenHash:string;now:number};
 export async function storedAppearance(db:Database):Promise<Saved>{
   const row=await db.prepare("SELECT theme_json,revision FROM store_appearance WHERE store_slug='noctiva'").bind().first<RecordRow>();
   if(!row)return {appearance:defaultAppearance(),revision:0};
-  try{
-    const appearance=normalizeAppearance(JSON.parse(row.theme_json))??defaultAppearance();
-    const defaults=defaultAppearance();
-    for(const mode of themeModes){
-      const c=appearance[mode].colors,d=defaults[mode].colors;
-      if(c.tab==='#E9DCF4')c.tab=d.tab;
-      if(c.tabSelectedHover==='#DCC7ED')c.tabSelectedHover=d.tabSelectedHover;
-      if(c.confirm==='#5DB054')c.confirm=d.confirm;
-      if(['#1DC950','#38264D','#F7EFF8'].includes(c.confirmHover))c.confirmHover=d.confirmHover;
-    }
-    return {appearance,revision:row.revision};
-  }
+  try{return {appearance:normalizeAppearance(JSON.parse(row.theme_json))??defaultAppearance(),revision:row.revision};}
   catch{return {appearance:defaultAppearance(),revision:row.revision};}
 }
 const json=(value:object,status=200)=>new Response(JSON.stringify(value),{status,headers:{

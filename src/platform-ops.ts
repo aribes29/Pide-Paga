@@ -41,6 +41,20 @@ export async function saveOrderFee(db:Database,hash:string,now:number,fee:number
     db.prepare(`INSERT INTO platform_audit(happened_at,actor,action,target,result)
       SELECT ?,admin.actor,'Tarifa de referencia actualizada','Plataforma','Aplicado' FROM (${adminActor}) admin WHERE changes()>0`).bind(now,...identity)]);
 }
+// Check existing radii inside the same write as the administrator's update.
+export async function saveDeliveryRadiusLimit(db:Database,hash:string,now:number,km:number):Promise<boolean>{
+  const identity=[hash,now,now] as const;
+  const batch=await db.batch([db.prepare(`INSERT INTO platform_delivery_policy(id,max_km)
+    SELECT 1,? WHERE EXISTS(${adminActor})
+    AND NOT EXISTS(SELECT 1 FROM store_operating_settings WHERE radius_km>?)
+    ON CONFLICT(id) DO UPDATE SET max_km=excluded.max_km RETURNING max_km`).bind(km,...identity,km),
+    db.prepare(`INSERT INTO platform_audit(happened_at,actor,action,target,result)
+      SELECT ?,admin.actor,'Límite de reparto actualizado','Plataforma',? FROM (${adminActor}) admin WHERE changes()>0`)
+      .bind(now,km+' km',...identity)]);
+  const changed=Array.isArray(batch)?batch[0]:undefined;
+  const rows=Array.isArray(changed)?changed:changed?.results;
+  return Array.isArray(rows)&&rows.length===1;
+}
 export async function platformReport(db:Database,now:number){
   const firstHour=Math.floor(now/hourMs)-23;
   const [performance,security,audit,owners,pending]=await Promise.all([

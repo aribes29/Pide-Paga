@@ -1,4 +1,5 @@
-import { directoryRows,publicDirectory,directoryCard,directoryFilters,directoryDistances,type DirectoryCard } from './store-directory.js';
+import { directoryRows,publicDirectory,directoryDistances,type DirectoryCard } from './store-directory.js';
+import { customerDirectory, customerDirectoryDock, customerDirectoryHeader, customerDirectoryOrders } from './customer-listing.js';
 import {contactDisplay,publicContact} from './noctiva-team-view.js';
 import { noctivaVariety } from './noctiva-variety.js';
 import { productBadge, badgeMarkup } from './product-badge.js';
@@ -63,7 +64,7 @@ export const customerCartReconcilePath=/^\/comprar\/([a-z0-9]+(?:-[a-z0-9]+)*)\/
 export const customerAvailabilityPath=/^\/comprar\/([a-z0-9]+(?:-[a-z0-9]+)*)\/disponibilidad$/;
 
 const logout='<form class="compact-form" action="/cliente/salir" method="post"><button type="submit">Cerrar sesión</button></form>';
-type ScreenOptions={store?:CustomerStore; hero?:boolean; dock?:string; storeInfo?:string; directory?:boolean};
+type ScreenOptions={store?:CustomerStore; hero?:boolean; dock?:string; storeInfo?:string; directory?:boolean; directoryPage?:'orders'};
 const cover=(store:CustomerStore,main:boolean,storeInfo:boolean)=>store.slug==='noctiva'
   ?commerceCover(store.name,'TIENDA · REUS',main,'/comprar/noctiva','Yocool · Fermentos lácteos artesanos',undefined,storeInfo)
   :store.slug===brasaSlug?commerceCover(store.name,'RESTAURANTE DE PRUEBA',main,undefined,main?'Elige, personaliza y pide sin salir de la carta.':undefined,'brasa')
@@ -77,16 +78,17 @@ const customerStyleRevision=(()=>{
   for(let i=0;i<stylesheet.length;i++)hash=Math.imul(hash^stylesheet.charCodeAt(i),16777619);
   return (hash>>>0).toString(16);
 })();
-const screen=(title:string,body:string,{store,hero=false,dock='',storeInfo='',directory=false}:ScreenOptions={})=>{
+const screen=(title:string,body:string,{store,hero=false,dock='',storeInfo='',directory=false,directoryPage}:ScreenOptions={})=>{
   const branded=store?.slug==='noctiva';
-  return `<!doctype html><html lang="es"${directory?' class="platform-skin"':''}><head><meta charset="utf-8"><meta name="color-scheme" content="${branded?'dark':'only light'}"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>${faviconLink}${noticeAssets}
+  return `<!doctype html><html lang="es"${directory?' class="platform-skin"':''}><head><meta charset="utf-8"><meta name="color-scheme" content="${directory?'light dark':branded?'dark':'only light'}"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>${faviconLink}${noticeAssets}
   <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="/carta-cliente.css?v=${customerStyleRevision}"><script type="module" src="/carta-cliente.js?v=${customerStyleRevision}"></script>${store?'<script type="module" src="/espacio-dinamico.js"></script>':''}${branded?appearanceLink+'<script type="module" src="/comprar/noctiva/portada.js"></script>':''}${directory?platformThemeLink:''}${store?.import_template?`<link rel="stylesheet" href="${storeUrl(store.slug)}/marca/tema.css">`:''}</head>
   <body class="customer-ui commerce-ui${directory?' customer-directory':''}${store?.import_template?' imported-shop':''}${branded?' customer-noctiva noctiva-ui':store?.slug===brasaSlug?' brasa-ui':''}"><a class="client-skip" href="#client-main">Saltar al contenido</a>
-  ${commerceHeader('cliente','/comprar',branded,store?cover(store,hero,!!storeInfo):'')}
-  <main class="client-shell" id="client-main" ${store?`data-workspace="${storeUrl(store.slug)}"`:''} tabindex="-1">${!store?`<h1>${escape(title)}</h1>`:''}${body}${storeInfo}</main>${dock}</body></html>`;
+  ${directory?customerDirectoryHeader(logout):commerceHeader('cliente','/comprar',branded,store?cover(store,hero,!!storeInfo):'')}
+  <main class="client-shell" id="client-main" ${store?`data-workspace="${storeUrl(store.slug)}"`:''} tabindex="-1">${directory?(directoryPage?`<div class="cd-head"><h1>${escape(title)}</h1></div>`:''):!store?`<h1>${escape(title)}</h1>`:''}${body}${storeInfo}</main>${directory?customerDirectoryDock(logout,directoryPage==='orders'):dock}</body></html>`;
 };
 function listStores(stores:DirectoryCard[]) {
-  return screen('Buscar tiendas',`<section class="directory" data-directory>${directoryFilters(true)}<p data-directory-notice role="status"></p><ul class="directory-list customer-stores">${stores.map(s=>directoryCard(s,true)).join('')}</ul></section><div class="client-utility">${logout}</div><script type="module" src="/listado-tiendas.js"></script>`,{directory:true});
+  const title='Tiendas cerca de ti';
+  return screen(title,customerDirectory(stores,title)+'<script type="module" src="/listado-tiendas.js"></script>',{directory:true});
 }
 const categoryUrl=(base:string,category:string|null,page=1)=>{
   const q=new URLSearchParams();
@@ -257,7 +259,7 @@ function noctivaDetail(store:CustomerStore,item:CustomerDetail,extras:readonly E
   const back=withPoint(base+'#customer-products',point);
   const gallery=extras.map(e=>`<label class="client-extra-tile" title="${escape(e.name)}"><input type="checkbox" name="extra" value="${escape(e.id)}" data-extra="${e.price_cents}" data-extra-label="${escape(e.label)}"${selected.includes(e.id)?' checked':''}>
     <span class="client-extra-tile-content">${e.has_photo?extraPhoto(base+'/extras/'+encodeURIComponent(e.id)+'/foto',e.name,e.photo_revision):extraPlaceholder}
-    <span class="noctiva-extra-check" aria-hidden="true">✓</span><span>${escape(e.label)}</span><small>${e.price_cents===0?'Sin coste':'+ '+money(e.price_cents)+' / unidad'}</small></span></label>`).join('');
+    <span class="noctiva-extra-check" aria-hidden="true">✓</span><span>${escape(e.label)}</span><small>${e.price_cents===0?'Sin coste':'+'+money(e.price_cents)}</small></span></label>`).join('');
   return screen(item.name,pointBanner(point)+`<article class="client-detail noctiva-product" data-live-product="${item.id}" data-live-units="${limit}" data-live-name="${title}">
     <div class="noctiva-product-main">
       <div class="noctiva-product-overview">
@@ -319,7 +321,15 @@ export async function customerRoute(req:Request,db:Database,session:string,now:n
     return reply(JSON.stringify(availability),200,{'Content-Type':'application/json; charset=utf-8'});
   }
   if(path==='/comprar'){
-    if(req.method==='GET')return reply(listStores(publicDirectory(await directoryRows(db),now)),200,html);
+    if(req.method==='GET'){
+      if(url.searchParams.get('vista')==='pedidos'){
+        const actor=await accountForSession(db,session,'customer',now);
+        if(!actor)return reply(null,401);
+        const history=await customerDirectoryOrders(db,actor.google_subject);
+        return reply(screen('Mis pedidos',history,{directory:true,directoryPage:'orders'}),200,html);
+      }
+      return reply(listStores(publicDirectory(await directoryRows(db),now)),200,html);
+    }
     if(req.method!=='POST')return reply(null,405,{Allow:'GET, POST'});
     if(req.headers.get('Origin')!==url.origin)return reply(null,403);
     if(req.headers.get('Content-Type')?.split(';')[0]!=='application/x-www-form-urlencoded')return reply(null,415);

@@ -18,13 +18,13 @@ export type Palette=Record<ThemeColor,string>;
 export type ThemeProfile={colors:Palette;buttons:Shape;cards:Shape;buttonShapeEdited?:boolean;cardShapeEdited?:boolean;image:'builtin'|'custom'|'none';x:number;y:number};
 export type Appearance={name:string;tagline:string;night:ThemeProfile;day:ThemeProfile};
 const sharedPalette:Omit<Palette,'bg'|'card'|'summaryBg'|'tabHover'|'confirmHover'|'trash'>={
-  navBg:'#2F2042',confirm:'#5F8F5A',confirmPressed:'#3E633A',tabSelectedHover:'#527C4E',trashHover:'#F2C6C9',trashPressed:'#EAA9AF',accent:'#D9903F',tab:'#5F8F5A',text:'#2B1D3A',muted:'#584861',
+  navBg:'#2F2042',confirm:'#5F8F5A',confirmPressed:'#3E633A',tabSelectedHover:'#DCC7ED',trashHover:'#F2C6C9',trashPressed:'#EAA9AF',accent:'#D9903F',tab:'#E9DCF4',text:'#2B1D3A',muted:'#584861',
   border:'#D8BFA5',focus:'#5F8F5A',error:'#991B1B',success:'#166534',
 };
 export const defaultAppearance=():Appearance=>({
   name:'NOCTIVA',tagline:'Yocool · Fermentos lácteos artesanos',
-  night:{colors:{...sharedPalette,bg:'#1B1226',card:'#F4E3CD',summaryBg:'#F4E3CD',tabHover:'#38264D',confirmHover:'#527C4E',trash:'#E9CBB8'},buttons:'rounded',cards:'rounded',image:'builtin',x:72,y:52},
-  day:{colors:{...sharedPalette,bg:'#FFFDF9',card:'#FFFBF5',summaryBg:'#FFFBF5',tabHover:'#F4E3CD',confirmHover:'#527C4E',trash:'#F3E0D7'},buttons:'rounded',cards:'rounded',image:'builtin',x:72,y:38},
+  night:{colors:{...sharedPalette,bg:'#1B1226',card:'#F4E3CD',summaryBg:'#F4E3CD',tabHover:'#38264D',confirmHover:'#38264D',trash:'#E9CBB8'},buttons:'rounded',cards:'rounded',image:'builtin',x:72,y:52},
+  day:{colors:{...sharedPalette,bg:'#FFFDF9',card:'#FFFBF5',summaryBg:'#FFFBF5',tabHover:'#F7EFF8',confirmHover:'#F7EFF8',trash:'#F3E0D7'},buttons:'rounded',cards:'rounded',image:'builtin',x:72,y:38},
 });
 export const isHex=(s:unknown):s is string=>typeof s==='string'&&/^#[a-fA-F0-9]{6}$/.test(s);
 const luminance=(value:string)=>{
