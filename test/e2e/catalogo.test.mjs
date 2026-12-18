@@ -229,7 +229,11 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     });
     await page.getByRole('link',{name:'Volver a Mis tiendas'}).click();
     await page.getByRole('link',{name:'Pide-Paga · Administración',exact:true}).click();
-    await page.getByRole('heading',{name:'Café de prueba',exact:true}).waitFor();
+    await page.locator('#seccion-3 summary').click();
+    const platformStore=page.getByRole('combobox',{name:'Tienda',exact:true});
+    await platformStore.selectOption({label:'Café de prueba'});
+    await page.getByRole('button',{name:'Ver tienda seleccionada'}).click();
+    await page.getByRole('link',{name:'Entrar en Café de prueba',exact:true}).waitFor();
     await page.getByRole('link',{name:'Volver a Mis tiendas'}).click();
     await page.getByRole('link',{name:'NOCTIVA',exact:true}).click();
     const newProduct=page.getByRole('link',{name:'Nuevo producto',exact:true});
@@ -1751,7 +1755,9 @@ test('centra los distintivos de NOCTIVA y conserva sus colores entre carta, fich
       if(url.origin!==origin)return route.abort();
       if(url.pathname==='/tiendas/noctiva')return route.fulfill({contentType:'text/html; charset=utf-8',body:merchantHtml});
       if(url.pathname==='/comprar/noctiva')return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
-      const asset=url.pathname.startsWith('/comprar/noctiva/productos/')
+      const asset=url.pathname==='/sesion/estado'
+        ?await request(url.pathname+url.search,{headers:{Cookie:url.searchParams.get('modo')==='tienda'?merchantCookie:cookie}})
+        :url.pathname.startsWith('/comprar/noctiva/productos/')
         ?await request(url.pathname,{headers:{Cookie:cookie}}):url.pathname.startsWith('/tiendas/noctiva/')
         ?await request(url.pathname,{headers:{Cookie:merchantCookie}}):await worker.fetch(new Request(url),env);
       return route.fulfill({status:asset.status,headers:Object.fromEntries(asset.headers),body:Buffer.from(await asset.arrayBuffer())});
@@ -3421,7 +3427,9 @@ test('el directorio cliente sigue el esquema claro u oscuro sin recoloreado auto
       const url=new URL(route.request().url());
       if(url.origin!==origin)return route.abort();
       if(url.pathname==='/comprar')return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
-      const response=await worker.fetch(new Request(url),env);
+      const response=url.pathname==='/sesion/estado'
+        ?await request(url.pathname+url.search,{headers:{Cookie:cookie}})
+        :await worker.fetch(new Request(url),env);
       return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
     });
     const cdp=await page.context().newCDPSession(page);
