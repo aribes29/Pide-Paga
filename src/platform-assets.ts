@@ -23,6 +23,9 @@ document.querySelector('[data-platform-picker] select')?.addEventListener('chang
 export const platformPanelCss=`
 html.platform-skin body{background:var(--platform-background);color:var(--platform-page-ink)}
 html.platform-skin:not(.platform-admin) body:not(.customer-directory)>main,html.platform-skin .customer-stores{background:var(--platform-surface);color:var(--platform-text);border-color:transparent}
+/* Paint the authored palette as a regular layer instead of relying on the browser canvas background in Auto Dark. */
+html.platform-skin body.customer-directory{isolation:isolate}
+html.platform-skin body.customer-directory::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;color-scheme:inherit;background-image:linear-gradient(var(--platform-background),var(--platform-background))}
 html.platform-skin body.customer-directory .client-shell{background:transparent;color:var(--platform-page-ink)}
 html.platform-skin body.customer-directory .client-shell h1{color:var(--platform-page-ink)}
 html.platform-skin .customer-stores{padding:10px;border-radius:16px}
