@@ -1,0 +1,11 @@
+# Administración de Pide-Paga
+
+Desde **Mis tiendas → Pide-Paga · Administración**. El servidor comprueba la sesión y el rol de administrador de plataforma. Las consultas y las mutaciones son de mismo origen; la apariencia pública expone solo colores validados. Nunca se comparten datos privados de una tienda por CSS.
+
+1. **Rendimiento:** peticiones, mediana, p95 y errores 5xx por ruta generalizada en 24 franjas horarias. Los percentiles son límites por tramos, no tiempos exactos. El contador mide el tiempo en el servidor; no incluye carga del navegador. La escritura de contadores se programa fuera de la respuesta en Workers; falla sin bloquear el sitio.
+2. **Seguridad:** volumen de respuestas 401, 403 y 429 por ruta normalizada. Un rechazo no es prueba de ataque. No se guardan IP, URL completa, consultas, credenciales ni datos de pedidos. Este panel no sustituye los logs del proveedor ni CodeQL/Dependabot.
+3. **Tiendas:** selector único, acceso a consulta, preparación o retirada de la invitación del encargado y borrado con confirmación exacta. La invitación no envía un correo: el destinatario inicia sesión con la cuenta de Google verificada y acepta desde Mis tiendas, hasta 7 días después. La aceptación sustituye el encargo anterior en la misma operación; retirar una invitación nunca deja una tienda sin encargado. El antiguo encargado pierde el acceso que le daba su cargo; cualquier acceso adicional debe gestionarse expresamente. No se puede reasignar ni borrar Pide-Paga desde aquí.
+4. **Auditoría:** cambios delicados del panel con actor, fecha, destino y resultado. Los eventos de una tienda eliminada siguen visibles. No almacena los datos borrados.
+5. **Apariencia:** dos paletas con contraste mínimo de 4,5:1 para texto y acento sobre ficha; el color de texto del botón se elige por contraste. Solo el inicio, el listado cliente/tienda y el panel consumen la paleta. El panel siempre muestra la paleta de noche. Las tiendas mantienen su tema.
+
+Migración aditiva `0040_platform_console.sql`. Los contadores se depuran con la actividad normal (7 días), las invitaciones caducan a los 7 días y la auditoría se muestra y conserva hasta 90 días con limpieza periódica durante la actividad. No se exportan logs en bruto ni se despliega ningún cambio por activar el panel.

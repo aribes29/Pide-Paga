@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Asistente de alta de comercios de Pide-Paga">
+  <title>Crear tienda · Pide-Paga</title>
+  <link rel="stylesheet" href="/mis-tiendas/nueva/importar/estilos.css">
+  <script type="module" src="/mis-tiendas/nueva/importar/app.js"></script>
+</head>
+<body>
+  <header class="barra"><div><a href="/mis-tiendas">Pide-Paga<span>.</span></a><span>Alta de comercios</span></div></header>
+  <main>
+    <div id="mensaje" role="status" aria-live="polite"></div>
+    <section id="subida">
+      <div class="entrada">
+        <h1>Tu carta, en tu<br>nueva tienda.</h1>
+        <p>Sube una foto, un PDF o un TXT con tus productos. Podrás corregir el resultado antes de crear la tienda. Los productos empiezan con inventario cero.</p>
+        <button id="ejemplo" class="link" type="button" hidden>Probar con una heladería</button>
+      </div>
+      <form id="carga" class="panel">
+        <h2>¿Qué quieres importar?</h2>
+        <label id="zona-archivos" class="subir">Carta, catálogo o lista de precios
+          <small>Suelta hasta 5 archivos · 10 MB en total</small>
+          <input name="cartas" type="file" accept=".pdf,.txt,image/jpeg,image/png,image/webp" multiple>
+        </label>
+        <div id="archivos" class="ayuda" aria-live="polite"></div>
+        <label>Pegar texto <textarea name="texto" rows="5" maxlength="20000" placeholder="Tarrina pequeña — 3,50 € — Leche y nata"></textarea></label>
+        <div class="acciones"><button type="submit">Preparar borrador</button><button type="button" id="manual" class="secundario">Introducir productos a mano</button><a href="/mis-tiendas/nueva">Crear tienda sin importar</a></div>
+        <p class="ayuda" id="modo"></p>
+        <div id="reanudar" hidden><button type="button" id="volver-borrador" class="link">Continuar borrador guardado</button></div>
+      </form>
+    </section>
+    <section id="edicion" hidden>
+      <header class="titulo"><div><h1>Revisa tu tienda</h1><p id="conteo"></p></div><button id="guardar" class="secundario">Guardar borrador</button></header>
+      <nav class="tabs" aria-label="Pasos del alta">
+        <button type="button" class="secundario" data-paso="tienda">Tu tienda</button>
+        <button type="button" class="secundario" data-paso="productos">Productos</button>
+        <button type="button" class="secundario" data-paso="aspecto">Aspecto y vista previa</button>
+      </nav>
+      <details id="dudas" hidden><summary>Incidencias de la importación</summary><ul></ul></details>
+      <div id="paso"></div>
+      <footer class="acciones"><button id="volver" class="link">Volver a la carga</button><button id="siguiente">Continuar</button></footer>
+    </section>
+  </main>
+</body>
+</html>

@@ -3402,3 +3402,60 @@ test('Editar extra de NOCTIVA: ficha y controles compactos de escritorio',{timeo
     assert.deepEqual(Buffer.from(saved.photo),photo);
   }finally{await browser?.close();raw.close();}
 });
+test('el directorio cliente sigue el esquema claro u oscuro sin recoloreado automático',async()=>{
+  const {request,raw,env}=setup();
+  let browser;
+  try{
+    const first=await request('/auth/google?modo=cliente');
+    const flow=first.headers.getSetCookie()[0].split(';')[0];
+    const state=new URL(first.headers.get('Location')).searchParams.get('state');
+    const login=await request('/auth/google/callback?code=fixture&state='+state,{headers:{Cookie:flow}},1_000_000,
+      async()=>({subject:'directory-theme-customer',email:'directory@example.com'}));
+    const cookie=login.headers.getSetCookie().at(-1).split(';')[0];
+    const show=await request('/comprar',{headers:{Cookie:cookie}});
+    assert.equal(show.status,200);
+    const html=await show.text();
+    browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined});
+    const page=await browser.newPage({viewport:{width:720,height:620},colorScheme:'light'});
+    await page.route('**/*',async route=>{
+      const url=new URL(route.request().url());
+      if(url.origin!==origin)return route.abort();
+      if(url.pathname==='/comprar')return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
+      const response=await worker.fetch(new Request(url),env);
+      return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
+    });
+    const cdp=await page.context().newCDPSession(page);
+    const colors=async()=>{
+      await page.goto(origin+'/comprar');
+      const link=page.getByRole('link',{name:'NOCTIVA',exact:true});
+      const box=await link.boundingBox();
+      assert.ok(box);
+      const img=await page.screenshot();
+      return page.evaluate(async({data,box})=>{
+        const blob=new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type:'image/png'});
+        const bmp=await createImageBitmap(blob);
+        const canvas=document.createElement('canvas');canvas.width=bmp.width;canvas.height=bmp.height;
+        const ctx=canvas.getContext('2d');ctx.drawImage(bmp,0,0);
+        const pixel=(x,y)=>Array.from(ctx.getImageData(x,y,1,1).data);
+        return {page:pixel(5,350),tile:pixel(Math.floor(box.x+box.width-24),Math.floor(box.y+box.height/2)),title:getComputedStyle(document.querySelector('h1')).color};
+      },{data:img.toString('base64'),box});
+    };
+    const checkPalette=(seen,expected)=>{
+      // Brave can perturb canvas readback by a small number of RGB levels.
+      assert.equal(seen.title,expected.title);
+      for(const field of ['page','tile']){
+        assert.equal(seen[field][3],255);
+        assert.ok(seen[field].slice(0,3).every((n,i)=>Math.abs(n-expected[field][i])<=2),JSON.stringify({field,seen,expected}));
+      }
+    };
+    const light={page:[245,235,221],tile:[95,143,90],title:'rgb(0, 0, 0)'};
+    const dark={page:[27,18,38],tile:[95,143,90],title:'rgb(255, 255, 255)'};
+    checkPalette(await colors(),light);
+    await page.emulateMedia({colorScheme:'dark'});
+    checkPalette(await colors(),dark);
+    await cdp.send('Emulation.setAutoDarkModeOverride',{enabled:true});
+    checkPalette(await colors(),dark);
+    await page.emulateMedia({colorScheme:'light'});
+    checkPalette(await colors(),light);
+  }finally{await browser?.close();raw.close();}
+});

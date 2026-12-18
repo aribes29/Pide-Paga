@@ -34,6 +34,7 @@ export const d1Orders=(db:Database)=>({
       SELECT ?,?,s.google_subject,?,candidate.total+?,s.token_hash,p.id,p.kind,p.code,p.name,p.address,?,?,?,?,?,?
       FROM candidate CROSS JOIN customer_sessions s LEFT JOIN selected_point p ON 1=1
       WHERE s.token_hash=? AND s.idle>? AND s.absolute>? AND size>0 AND invalid=0 AND candidate.total=?
+        AND EXISTS(SELECT 1 FROM stores WHERE slug=? AND platform_trashed_at IS NULL)
         AND (? <> 'noctiva' OR (SELECT payment_json FROM store_operating_settings WHERE store_slug=?) IS ?)
         AND (? IS NULL OR p.id IS NOT NULL)
         AND (? IS NULL OR (p.id IS NULL AND EXISTS (SELECT 1 FROM store_operating_settings WHERE store_slug=? AND home_delivery=1
@@ -43,7 +44,7 @@ export const d1Orders=(db:Database)=>({
           NOT EXISTS (SELECT 1 FROM delivery_points WHERE store_slug=? AND kind='pickup' AND active=1)
           AND NOT EXISTS (SELECT 1 FROM store_operating_settings WHERE store_slug=? AND home_delivery=1)))
     ON CONFLICT(id) DO NOTHING RETURNING id`).bind(session,slug,slug,pointId,id,slug,now,quote?.fee??0,homeAddress,payment?JSON.stringify(payment.option):null,quote?.fee??0,quote?.readyAt??null,
-      quote?quote.coverage==='in_range'?'confirmed':quote.coverage:null,quote?.rules.lead_hours??0,session,now,now,total,slug,slug,payment?.config??null,pointId,
+      quote?quote.coverage==='in_range'?'confirmed':quote.coverage:null,quote?.rules.lead_hours??0,session,now,now,total,slug,slug,slug,payment?.config??null,pointId,
       homeAddress,slug,quote?.rules.shipping_cents??0,quote?.rules.free_shipping_cents??null,quote?.rules.minimum_order_cents??0,
       quote?.rules.lead_hours??0,quote?.rules.radius_km??3,quote?.rules.latitude??null,quote?.rules.longitude??null,homeAddress,slug,slug).first<{id:string}>();
     return this.receipt(session,slug,id,now);

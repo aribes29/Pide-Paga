@@ -23,7 +23,7 @@ const d='44444444-4444-4444-8444-444444444444';
 test('cliente Google ve todas las tiendas sin permisos de gestión ni productos no vendibles',async()=>{
   const {request,raw}=setup();
   try {
-    raw.exec(`INSERT INTO stores VALUES ('otra','Otra tienda');`);
+    raw.exec(`INSERT INTO stores(slug,name) VALUES ('otra','Otra tienda');`);
     const product=raw.prepare(`INSERT INTO store_products(id,store_slug,name,description,quantity_milli,unit,price_cents,created_at,stock_units,sale_units,deleted_at,photo,photo_type)
       VALUES (?,? ,?,'Descripción visible',250000,'g',350,1,8,?,?,?,'image/png')`);
     product.run(a,'noctiva','Fermentado',5,null,photo);
@@ -98,7 +98,7 @@ test('el carrito ajusta cantidades de forma atómica y deshace el borrado sin du
 test('el carrito aísla sesiones y tiendas, suma enteros sin reservar stock antes de realizar el pedido',async()=>{
   const {request,raw}=setup();
   try {
-    raw.exec(`INSERT INTO stores VALUES ('otra','Otra tienda');
+    raw.exec(`INSERT INTO stores(slug,name) VALUES ('otra','Otra tienda');
       INSERT INTO store_products(id,store_slug,name,description,price_cents,created_at,stock_units,sale_units) VALUES
       ('${a}','noctiva','Fermentado','Descripción',350,1,8,5),
       ('${b}','noctiva','Yocur','Descripción',120,1,8,8),
@@ -134,7 +134,7 @@ test('el carrito aísla sesiones y tiendas, suma enteros sin reservar stock ante
 test('realizar pedido guarda líneas y descuenta stock una sola vez; solo la tienda lo puede gestionar',async()=>{
   const {request,raw}=setup();
   try {
-    raw.exec(`INSERT INTO stores VALUES ('otra','Otra tienda');
+    raw.exec(`INSERT INTO stores(slug,name) VALUES ('otra','Otra tienda');
       INSERT INTO store_memberships VALUES ('noctiva','staff','staff'),('otra','other-owner','owner');
       INSERT INTO store_products(id,store_slug,name,description,price_cents,created_at,stock_units,sale_units) VALUES
       ('${a}','noctiva','Fermentado original','Descripción',350,1,7,5);`);
@@ -275,7 +275,7 @@ test('si se agota un producto, el segundo carrito no compra ninguna línea y rec
 test('la nueva carta muestra los productos ilustrados y archiva los anteriores solo en NOCTIVA',async()=>{
   const {request,raw}=setup();
   try{
-    raw.exec(`INSERT INTO stores VALUES ('otra','Otra tienda');
+    raw.exec(`INSERT INTO stores(slug,name) VALUES ('otra','Otra tienda');
       INSERT INTO store_products(id,store_slug,name,description,price_cents,created_at,stock_units,sale_units)
       VALUES ('${a}','noctiva','Producto anterior','Descripción',350,1,8,5),
       ('${b}','otra','Producto ajeno','Descripción',400,1,8,4);`);
@@ -396,7 +396,7 @@ test('extras de tienda con foto: válidos en productos futuros, aislados por tie
   try {
     raw.exec(seed);raw.exec(seed);
     assert.equal(raw.prepare('SELECT count(*) n FROM store_extras').get().n,4);
-    raw.exec(`INSERT INTO stores VALUES ('otra','Otra tienda');
+    raw.exec(`INSERT INTO stores(slug,name) VALUES ('otra','Otra tienda');
       INSERT INTO store_products(id,store_slug,name,description,price_cents,created_at,stock_units,sale_units) VALUES
       ('${a}','noctiva','Original','Descripción',450,1,8,5),
       ('${b}','noctiva','Shirota','Descripción',450,1,8,5),
@@ -490,7 +490,7 @@ test('los primeros planos del piloto reemplazan solo las fotos originales de NOC
     const before=picture('_calabaza');
     raw.prepare("UPDATE store_extras SET photo=?,photo_type='image/png',price_cents=20 WHERE store_slug='noctiva' AND id='_lino'").run(photo);
     const custom=picture('_lino');
-    raw.exec(`INSERT INTO stores VALUES ('otra','Otra tienda');
+    raw.exec(`INSERT INTO stores(slug,name) VALUES ('otra','Otra tienda');
       INSERT INTO store_extras(store_slug,id,name,label,price_cents,active,photo,photo_type) SELECT 'otra',id,name,label,price_cents,active,photo,photo_type FROM store_extras WHERE store_slug='noctiva' AND id='_calabaza'`);
     migrate('0026_noctiva_trial_extra_photo_closeups');
     migrate('0026_noctiva_trial_extra_photo_closeups');

@@ -1,5 +1,6 @@
 import { prepareExtraPhoto } from './photo-resize.js';
 import './noctiva-appearance-browser.js';
+import { slowDown } from './rate-language.js';
 import { cleanWorkspaceHistory } from './workspace-history.js';
 
 const main = document.querySelector<HTMLElement>('main[data-workspace]');
@@ -95,6 +96,13 @@ async function changeView(url: URL, options: {
       method: posting ? 'POST' : 'GET', body: options.data, credentials: 'same-origin',
       mode: 'same-origin', referrerPolicy: 'same-origin', cache: 'no-store',
     });
+    if(posting&&(response.status===429||response.status===503)&&response.headers.has('Retry-After')){
+      const wait=Number(response.headers.get('Retry-After'));
+      const label=response.status===429&&Number.isSafeInteger(wait)&&wait>0&&wait<3600?slowDown(wait):'Vuelve a intentarlo en unos segundos.';
+      showError(form??main,label);
+      (form??main).querySelector<HTMLElement>(':scope > [data-workspace-error]')?.setAttribute('data-notice-only','');
+      return false;
+    }
     const final = new URL(response.url);
     if (posting && scope==='/mis-tiendas' && url.pathname==='/mis-tiendas/nueva' && response.ok &&
       response.redirected && final.origin===location.origin && /^\/tiendas\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(final.pathname)) {
@@ -174,7 +182,7 @@ if (main && scope && typeof fetch === 'function' && typeof DOMParser === 'functi
     const form = event.target;
     if (event.defaultPrevented || !(form instanceof HTMLFormElement) || form.method !== 'post' ||
       (form.enctype !== 'application/x-www-form-urlencoded' && !form.hasAttribute('data-extra-form')) || form.hasAttribute('data-point-async') ||
-      form.hasAttribute('data-quick-add') || form.hasAttribute('data-noctiva-detail')) return;
+      form.hasAttribute('data-full-navigation') || form.hasAttribute('data-quick-add') || form.hasAttribute('data-noctiva-detail')) return;
     const submitter = event.submitter;
     const action = submitter?.getAttribute('formaction') ?? form.action;
     const url = new URL(action,location.href);

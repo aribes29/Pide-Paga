@@ -132,7 +132,7 @@ test('el propietario da de alta un producto y recupera su foto privada', async()
 
 test('valida el alta y mantiene los productos separados por tienda y permisos',async()=>{
   const {request,raw}=setup();
-  raw.exec(`INSERT INTO stores VALUES ('otra','Otra tienda');
+  raw.exec(`INSERT INTO stores(slug,name) VALUES ('otra','Otra tienda');
   INSERT INTO store_memberships VALUES ('otra','other-owner','owner'), ('noctiva','staff','staff');`);
   const signed=await login(request,'test-owner',owner);
   const staff=await login(request,'staff','staff@gmail.com');
@@ -285,7 +285,7 @@ test('el detalle modifica ficha y existencias en una sola operación, sin repone
 
 test('la papelera y las operaciones de gestión requieren permiso de propietario y mismo origen',async()=>{
   const {request,raw}=setup();
-  raw.exec(`INSERT INTO stores VALUES ('otra','Otra tienda');
+  raw.exec(`INSERT INTO stores(slug,name) VALUES ('otra','Otra tienda');
   INSERT INTO store_memberships VALUES ('otra','other-owner','owner'), ('noctiva','staff','staff');`);
   const signed=await login(request,'test-owner',owner);
   const staff=await login(request,'staff','staff@gmail.com');
@@ -327,7 +327,7 @@ test('la papelera y las operaciones de gestión requieren permiso de propietario
 
 test('el stock suma y resta unidades, no baja de cero y se conserva al restaurar',async()=>{
   const {request,raw}=setup();
-  raw.exec(`INSERT INTO stores VALUES ('otra','Otra tienda');
+  raw.exec(`INSERT INTO stores(slug,name) VALUES ('otra','Otra tienda');
   INSERT INTO store_memberships VALUES ('otra','other-owner','owner'), ('noctiva','staff','staff');`);
   const signed=await login(request,'test-owner',owner);
   const staff=await login(request,'staff','staff@gmail.com');
@@ -447,7 +447,7 @@ test('solo el administrador crea una tienda y aterriza en su portada sin product
   assert.equal((await post('/mis-tiendas/nueva',admin,{name:'Pide-Paga'})).status,422);
   assert.equal(raw.prepare("SELECT count(*) n FROM stores WHERE slug='pide-paga'").get().n,0);
   const dash=await (await request('/mis-tiendas/pide-paga',{headers:admin})).text();
-  assert.match(dash,/Administración privada/);assert.match(dash,/Productos: 0 · Pedidos: 0/);
+  assert.match(dash,/Administración privada/);assert.match(dash,/0 productos · 0 pedidos/);
   assert.equal((await post('/mis-tiendas/pide-paga',admin,{action:'grant',store:'cafe-del-sol',email:'staff@example.test'})).status,303);
   const staff=await login('member','staff@example.test');
   const staffList=await (await request('/mis-tiendas',{headers:staff})).text();

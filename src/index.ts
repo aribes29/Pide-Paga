@@ -1,9 +1,11 @@
 import { brandIcon } from './brand.js';
 import { observeRequest } from './request-log.js';
+import { keepReleaseSbom } from './platform-sbom.js';
+import { collectPlatformRequest } from './platform-ops.js';
 import type { Database } from './d1.js';
 import { page, style } from './page.js';
 import { script } from './browser-asset.js';
-import { merchantRoute } from './store-auth.js';
+import { collectUserRequest, merchantRoute } from './store-auth.js';
 import type { StoreEnv } from './store-auth.js';
 type Role = 'client' | 'store';
 type Row = { role: Role; remembered: number; idle: number; absolute: number };
@@ -43,7 +45,7 @@ export async function route(req: Request, db: Database, now=Date.now()):Promise<
     return new Response(method==='HEAD'?null:brandIcon,{headers:h});
   }
   if(method==='GET'){
-    if(path==='/')return send(page,'text/html');
+    if(path==='/')return send(url.searchParams.get('sesion')==='finalizada'?page.replace('<main>','<main><p role="status">Tu sesión ya no está activa.</p>'):page,'text/html');
     if(path==='/demo.css')return send(style,'text/css');
     if(path==='/demo.js')return send(script,'text/javascript');
   }
@@ -88,8 +90,11 @@ export async function route(req: Request, db: Database, now=Date.now()):Promise<
   }
   return row?json({csrfToken:csrf,session:view(row)},200,[setSession(value,row,now)]):json({csrfToken:csrf,session:null},401);
 }
-export default {fetch(req: Request, env: StoreEnv): Promise<Response> {
-  return observeRequest(req, async () => (await merchantRoute(req,env)) ?? await route(req,env.DB), () => error(500));
+export default {fetch(req: Request, env: StoreEnv, ctx?:{waitUntil(p:Promise<unknown>):void}): Promise<Response> {
+  return observeRequest(req, async () => (await merchantRoute(req,env)) ?? await route(req,env.DB), () => error(500),undefined,event=>{
+    const recording=collectPlatformRequest(env.DB,event);
+    if(ctx){ctx.waitUntil(recording);ctx.waitUntil(keepReleaseSbom(env.DB));ctx.waitUntil(collectUserRequest(env.DB,req,event));}
+  });
 }};
 
 export { merchantRoute };

@@ -28,7 +28,7 @@ type Draft=Partial<Record<typeof moneyNames[number]|'lead_hours',string>>;
 type DraftFields={draft?:Draft;paymentDraft?:PaymentDraft;exceptionDraft?:Exception[];contactErrors?:Partial<Record<ContactName,string>>;contactProvided?:boolean};
 type Feedback=({error:string}&DraftFields)|{saved:true};
 const leads=[0,1,2,4,8,12,24,48,72];
-export function parseStoreSettings(form:URLSearchParams,noctiva=false):{data:Settings;error?:string}&DraftFields{
+export function parseStoreSettings(form:URLSearchParams,noctiva=false,sharedContact=false):{data:Settings;error?:string}&DraftFields{
   const badDuplicates=['address','latitude','longitude','home_delivery','radius_km'].some(k=>form.getAll(k).length>1);
   const decimal=(s:string,limit:number)=>/^-?\d{1,3}(?:[.,]\d{1,8})?$/.test(s)?(Math.abs(Number(s.replace(',','.')))<=limit?Number(s.replace(',','.')):null):null;
   const address=(form.get('address')??'').trim();
@@ -49,7 +49,7 @@ export function parseStoreSettings(form:URLSearchParams,noctiva=false):{data:Set
   const parsedHours=parseStoreHours(form);
   const payment=noctiva?parsePayments(form):{raw:null};
   const exceptions=noctiva?parseExceptions(form):{raw:null};
-  const contact=noctiva?parseContact(form):{values:emptyContact,errors:{},provided:false};
+  const contact=noctiva||sharedContact?parseContact(form):{values:emptyContact,errors:{},provided:false};
   const draftFields={draft,paymentDraft:payment.error?payment.draft:undefined,exceptionDraft:exceptions.error?exceptions.draft:undefined,contactErrors:contact.errors,contactProvided:contact.provided};
   const data:Settings={address:address.slice(0,240),latitude,longitude,home_delivery:check==='1'?1:0,radius_km:validRadius?radius:3,
     hours:parsedHours.ok?parsedHours.hours:readHoursDraft(form),
@@ -103,7 +103,7 @@ export async function saveStoreSettings(db:Database,scope:Scope,s:Settings,conta
 }
 
 export const mapsBrowserKey=(key:string|undefined)=>/^[a-zA-Z0-9_-]{20,128}$/.test(key?.trim()??'')?key!.trim():null;
-export function storeSettingsForm(base:string,data:Settings,mapEnabled:boolean,feedback?:Feedback,aside?:{pointCount:number;tools:string;name:string;now:number;appearance:{appearance:Appearance;revision:number};team?:TeamView}):string {
+export function storeSettingsForm(base:string,data:Settings,mapEnabled:boolean,feedback?:Feedback,aside?:{pointCount:number;tools:string;name:string;now:number;appearance:{appearance:Appearance;revision:number};team?:TeamView},shared?:{template:string;color:string;review:string}):string {
   const {address,latitude,longitude,home_delivery:enabled,radius_km:radius,hours}=data;
   const mapQuery=latitude!==null&&longitude!==null?latitude+','+longitude:address.trim();
   const googleHref='https://www.google.com/maps/search/?'+new URLSearchParams({api:'1',query:mapQuery||'Reus'});
@@ -203,6 +203,17 @@ export function storeSettingsForm(base:string,data:Settings,mapEnabled:boolean,f
           <button class="store-settings-save" type="submit">Guardar ajustes</button><small data-settings-dirty hidden>Cambios sin guardar</small>
         </aside>
       </form></section>`;
+  }
+  if(shared){
+    const block=(n:number,title:string,contents:string)=>`<details class="settings-fold" name="shared-shop-settings"${n===1?' open':''}><summary><strong>${n}. ${title}</strong></summary><div class="settings-fold-inner">${contents}</div></details>`;
+    return `<section class="merchant-settings store-operating" aria-label="Ajustes de la tienda">
+      <form method="post" action="${escape(base+'/ajustes')}" data-store-settings>${notice}
+      ${block(1,'Cómo entregas',addressField+`<label class="store-delivery-switch"><input type="checkbox" name="home_delivery" value="1"${enabled?' checked':''}> Reparto a domicilio</label>`+coordinateFields+radiusField+mapField)}
+      ${block(2,'Contacto y equipo',renderContact(data,feedback&&'error' in feedback?feedback.contactErrors:undefined))}
+      ${block(3,'Métodos de pago','<p>Las preferencias importadas no activan métodos de pago ni cobros.</p>')}
+      ${block(4,'Horario semanal',renderStoreHours(hours,true))}
+      ${block(5,'Apariencia de la tienda',`<p>Plantilla: ${escape(shared.template==='noctiva'?'NOCTIVA':shared.template==='brasa'?'Brasa & Barrio':'General')} · ${escape(shared.color)}</p><a href="${escape(base.replace('/tiendas/','/comprar/'))}">Ver como cliente</a>`)}
+      ${shared.review}<button type="submit" class="store-settings-save">Guardar ajustes</button></form></section>`;
   }
   return `<section class="merchant-settings store-operating" aria-labelledby="operating-heading">
   <h2 id="operating-heading">Ubicación, reparto y horario</h2>

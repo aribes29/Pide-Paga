@@ -59,11 +59,13 @@ export const d1DeliveryPoints=(db:Database)=>({
       .bind(scope.slug,id,...auth(scope)).first<{id:string}>();
   },
   publicPoint(slug:string,id:string) {
-    return db.prepare(`SELECT ${fields} FROM delivery_points WHERE store_slug=? AND id=? AND active=1`)
+    return db.prepare(`SELECT ${fields} FROM delivery_points WHERE store_slug=? AND id=? AND active=1
+      AND EXISTS(SELECT 1 FROM stores WHERE slug=delivery_points.store_slug AND platform_trashed_at IS NULL)`)
       .bind(slug,id).first<DeliveryPoint>();
   },
   publicById(id:string) {
-    return db.prepare(`SELECT ${fields} FROM delivery_points WHERE id=? AND active=1`)
+    return db.prepare(`SELECT ${fields} FROM delivery_points WHERE id=? AND active=1
+      AND EXISTS(SELECT 1 FROM stores WHERE slug=delivery_points.store_slug AND platform_trashed_at IS NULL)`)
       .bind(id).first<DeliveryPoint>();
   },
   async pickupPoints(slug:string) {

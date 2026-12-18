@@ -6,15 +6,17 @@ mkdir -p dist/server dist/.openai
 ./node_modules/.bin/esbuild src/customer-browser.ts --bundle --format=esm --platform=browser --target=es2022 --outfile=dist/server/customer-browser.js
 ./node_modules/.bin/esbuild src/product-browser.ts --bundle --format=esm --platform=browser --target=es2022 --outfile=dist/server/product-browser.js
 ./node_modules/.bin/esbuild src/workspace-browser.ts --bundle --format=esm --platform=browser --target=es2022 --outfile=dist/server/workspace-browser.js
+./node_modules/.bin/esbuild src/onboarding/app.mjs --bundle --format=esm --platform=browser --target=es2022 --outfile=dist/server/onboarding-app.js
 node --input-type=module - <<'NODE'
 import {readFileSync as read,writeFileSync as write,unlinkSync as remove} from 'node:fs';
 const script=name=>read('dist/server/'+name+'.js','utf8');
 const item=(name,value)=>'export const '+name+' = '+JSON.stringify(value)+';\n';
-write('src/browser-asset.ts',item('script',script('browser'))+item('productScript',script('product-browser'))+item('orderScript',script('orders-browser'))+item('customerScript',script('customer-browser'))+item('deliveryScript',script('delivery-browser'))+item('workspaceScript',script('workspace-browser'))+item('noticesScript',script('notices-browser'))+item('storeSettingsScript',script('store-settings-browser'))+item('storeMapScript',script('store-map-browser')));
+write('src/browser-asset.ts',item('onboardingHtml',read('src/onboarding/index.html','utf8'))+item('onboardingCss',read('src/onboarding/estilos.css','utf8'))+item('onboardingScript',script('onboarding-app'))+item('script',script('browser'))+item('productScript',script('product-browser'))+item('orderScript',script('orders-browser'))+item('customerScript',script('customer-browser'))+item('deliveryScript',script('delivery-browser'))+item('workspaceScript',script('workspace-browser'))+item('noticesScript',script('notices-browser'))+item('storeSettingsScript',script('store-settings-browser'))+item('storeMapScript',script('store-map-browser')));
 write('src/showcase-assets.ts',item('showcaseScript',script('showcase-browser'))+item('dayImage',read('assets/noctiva-day.webp').toString('base64'))+item('nightImage',read('assets/noctiva-night.webp').toString('base64')));
 write('src/noctiva-font-assets.ts',item('interRegular',read('assets/fonts/inter-400.woff').toString('base64'))+item('interBold',read('assets/fonts/inter-700.woff').toString('base64')));
 for(const n of ['browser','showcase-browser','product-browser','orders-browser','customer-browser','delivery-browser','workspace-browser','notices-browser','store-settings-browser','store-map-browser','browser-asset','page'])try{remove('dist/server/'+n+'.js')}catch(e){if(e.code!=='ENOENT')throw e;}
 NODE
+node scripts/generate-sbom.mjs
 ./node_modules/.bin/tsc --noEmit --allowImportingTsExtensions --strict --target ES2022 --module ES2022 --moduleResolution Bundler --lib ES2022,DOM src/index.ts
 ./node_modules/.bin/esbuild src/index.ts --bundle --format=esm --platform=browser --target=es2022 --outfile=dist/server/index.js
 cp .openai/hosting.json dist/.openai/

@@ -1,9 +1,10 @@
+import { platformThemeLink } from './platform-theme.js';
 import { noticeAssets } from './platform-notices.js';
 import { brandWordmark, faviconLink } from './brand.js';
 
 export const page = `<!doctype html>
-<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pide-Paga · Plataforma de pedidos</title>${faviconLink}${noticeAssets}<link rel="stylesheet" href="/demo.css"><script type="module" src="/demo.js"></script>
+<html lang="es" class="platform-skin"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pide-Paga · Plataforma de pedidos</title>${faviconLink}${noticeAssets}<link rel="stylesheet" href="/demo.css">${platformThemeLink}<script type="module" src="/demo.js"></script>
 <main><p class="eyebrow">PLATAFORMA DE PEDIDOS</p><h1 class="brand">${brandWordmark}</h1>
 <p>Elige si quieres probar el acceso como cliente o entrar en las tiendas que gestionas.</p>
 <label for="role">Tipo de acceso</label><select id="role"><option value="client">Cliente</option><option value="store">Tienda</option></select>
