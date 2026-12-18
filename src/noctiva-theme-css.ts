@@ -28,14 +28,14 @@ body.commerce-ui.noctiva-ui .merchant-nav{
   background:var(--n-custom-navBg)!important;color:var(--n-custom-navBg-text)!important;
   border-color:color-mix(in srgb,var(--n-custom-navBg) 76%,var(--n-custom-navBg-text))!important
 }
-body.commerce-ui.noctiva-ui .merchant-nav .merchant-nav-link:not([aria-current]){color:var(--n-custom-navBg-text)!important}
+body.commerce-ui.noctiva-ui .merchant-nav .merchant-nav-link:not([aria-current],:hover,:focus-visible){color:var(--n-custom-navBg-text)!important}
 body.commerce-ui.noctiva-ui :is(.shop-actions,.client-dock) :is(.shop-return,button,.back-link){color:var(--n-custom-bg-text)!important}
 body.commerce-ui.noctiva-ui :is(.shop-actions,.client-dock) :is(.shop-return,button,.back-link){background:var(--n-custom-shell)!important;border-color:var(--n-custom-shell-line)!important;box-shadow:none;text-decoration:none}
 body.commerce-ui.noctiva-ui .merchant-nav .merchant-nav-link[aria-current=page]{
   background:var(--n-custom-tab)!important;color:var(--n-custom-tab-text)!important;border-color:transparent!important;box-shadow:none!important
 }
 @media(any-hover:hover){
-  body.commerce-ui.noctiva-ui .merchant-nav .merchant-nav-link:not([aria-current]):hover{
+  body.commerce-ui.noctiva-ui .merchant-nav .merchant-nav-link:not([aria-current]):is(:hover,:focus-visible){
     background:var(--n-custom-tabHover)!important;color:var(--n-custom-tabHover-text)!important
   }
   body.commerce-ui.noctiva-ui .merchant-nav .merchant-nav-link[aria-current=page]:hover{
@@ -187,4 +187,41 @@ body.commerce-ui.noctiva-ui .settings-preview-cover[data-appearance-cover]:has(:
   color:var(--n-custom-bg-text);text-shadow:0 1px 5px var(--n-custom-bg),0 0 8px var(--n-custom-bg)
 }
 body.commerce-ui.noctiva-ui .appearance-header-sample{border-radius:var(--n-custom-card-radius)}
+body.commerce-ui.noctiva-ui ${confirmControls}:is(:disabled,[aria-disabled=true]){
+  background:var(--n-custom-field)!important;color:var(--n-custom-muted)!important;border:1px dashed var(--n-custom-border)!important;box-shadow:none!important;opacity:.65;cursor:not-allowed
+}
+body.commerce-ui.noctiva-ui .merchant-nav .merchant-nav-link:not([aria-current]):focus-visible{
+  background:var(--n-custom-tabHover)!important;color:var(--n-custom-tabHover-text)!important
+}
+body.commerce-ui.noctiva-ui .noctiva-settings .settings-fold[open] summary .settings-number{background:var(--n-custom-confirm)!important;color:var(--n-custom-confirm-text)!important}
+body.commerce-ui.noctiva-ui .noctiva-settings .appearance-mode-controls button[aria-pressed=true]{background:var(--n-custom-confirm)!important;color:var(--n-custom-confirm-text)!important;border-color:var(--n-custom-confirm)!important;box-shadow:none}
+body.commerce-ui.noctiva-ui :is(.settings-fold,.appearance-editor) summary{overflow-wrap:anywhere}
+body.commerce-ui.noctiva-ui .merchant-nav{display:grid!important;grid-template-columns:repeat(8,minmax(0,1fr));overflow:visible!important}
+body.commerce-ui.noctiva-ui .merchant-nav .merchant-nav-link{min-width:0!important;white-space:normal!important;margin:0!important;text-align:center;flex-direction:column;padding:5px 2px!important}
+body.commerce-ui.noctiva-ui .merchant-nav .merchant-nav-label{display:block!important;line-height:1.15;font-size:.75rem;overflow-wrap:anywhere}
+body.commerce-ui.noctiva-ui .merchant-nav .merchant-nav-short,.merchant-scroll-hint{display:none!important}
+@media(max-width:760px){body.commerce-ui.noctiva-ui .merchant-nav{grid-template-columns:repeat(4,minmax(0,1fr))}}
+body.commerce-ui.noctiva-ui main.has-shop-actions,body.commerce-ui.noctiva-ui .client-shell:has(~.client-dock){padding-bottom:calc(112px + env(safe-area-inset-bottom))!important}
+body.commerce-ui.noctiva-ui .platform-toast{inset:auto max(12px,env(safe-area-inset-right)) calc(100px + env(safe-area-inset-bottom) + var(--platform-toast-offset,0px)) auto}
+body.commerce-ui.noctiva-ui .noctiva-settings .settings-aside{position:static}
+body.commerce-ui.noctiva-ui .point-delete-label{display:inline!important}
+body.commerce-ui.noctiva-ui .trash-purge{width:auto!important;min-width:44px;min-height:44px;gap:4px;padding-inline:8px!important;display:inline-flex!important;align-items:center;justify-content:center;white-space:nowrap}
+body.commerce-ui.noctiva-ui .extra-row-actions{display:flex;align-items:stretch;flex-wrap:wrap;justify-content:flex-end}
+body.commerce-ui.noctiva-ui .extra-row-actions :is(.extra-edit-link,.trash-purge){min-height:44px;align-self:stretch}
+body.commerce-ui.noctiva-ui .product-edit-trash{width:auto!important;height:auto!important;min-height:48px;min-width:44px;display:inline-flex!important;gap:4px;padding:5px!important;flex-basis:auto!important}
+body.commerce-ui.noctiva-ui .product-edit-trash span{display:inline}
+body.commerce-ui.noctiva-ui .product-edit-actions:has(.product-edit-trash){grid-template-columns:minmax(0,1fr) max-content max-content;flex-wrap:wrap;min-width:0}
+body.commerce-ui.noctiva-ui .product-edit-actions>button[type=submit]{max-width:100%;white-space:normal!important}
+body.commerce-ui.noctiva-ui .order-fulfilment{white-space:normal!important;overflow-wrap:anywhere}
+body.commerce-ui.noctiva-ui .appearance-editor .appearance-color-group{margin-block:5px}
+
+body.commerce-ui.noctiva-ui :is(.back-link,.extras-actions a,.catalog-grid a,.appearance-examples-heading h4){text-decoration:none!important}
+body.commerce-ui.noctiva-ui input[type=file]{min-width:0;max-width:100%;overflow:hidden}
+body.commerce-ui.noctiva-ui .settings-method[data-method-disabled]{opacity:.66;cursor:not-allowed!important;border-style:dashed!important}
+body.commerce-ui.noctiva-ui .settings-fold summary{display:grid;grid-template-columns:29px minmax(0,1fr) 29px;align-items:start}
+body.commerce-ui.noctiva-ui .settings-fold summary .settings-method-count{grid-column:2;grid-row:2;margin:0;text-align:left;max-width:none!important;white-space:normal;overflow:visible;text-overflow:clip}
+body.commerce-ui.noctiva-ui .settings-fold summary .settings-chevron{grid-column:3;grid-row:1}
+body.commerce-ui.noctiva-ui .appearance-editor .appearance-advanced summary{display:block;padding:10px 0;font-weight:700;color:var(--n-custom-text)}
+body.commerce-ui.noctiva-ui .appearance-editor .appearance-advanced{border-top:1px solid var(--n-custom-border)}
+body.commerce-ui.noctiva-ui .settings-preview small{overflow-wrap:anywhere;white-space:normal}
 `;

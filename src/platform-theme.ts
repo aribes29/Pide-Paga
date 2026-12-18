@@ -1,7 +1,7 @@
 import type { Database } from './d1.js';
 
 const defaults={
-  night:{background:'#1B1226',surface:'#FFF6E9',text:'#2B1D3A',primary:'#5F8F5A',accent:'#663E21'},
+  night:{background:'#1B1226',surface:'#F4E3CD',text:'#2B1D3A',primary:'#5F8F5A',accent:'#663E21'},
   day:{background:'#F5EBDD',surface:'#FFFDF7',text:'#2B1D3A',primary:'#5F8F5A',accent:'#663E21'},
 };
 export const paletteLabels={background:'Fondo',surface:'Ficha',text:'Texto de ficha',primary:'Botón principal',accent:'Acento'} as const;
@@ -39,7 +39,7 @@ export async function platformTheme(db:Database):Promise<PlatformTheme>{
 export const serialisePalette=(p:PlatformTheme)=>JSON.stringify(modes.flatMap(mode=>keys.map(key=>[mode+'-'+key,p[mode][key]])));
 export function platformThemeCss(theme:PlatformTheme){
   const vars=(p:PlatformTheme['night'])=>keys.map(key=>'--platform-'+key+':'+p[key]).join(';')
-    +';--platform-page-ink:'+ink(p.background)+';--platform-button-ink:'+ink(p.primary);
+    +';--platform-honey:#D9903F;--platform-page-ink:'+ink(p.background)+';--platform-button-ink:'+ink(p.primary);
   return `html.platform-skin{color-scheme:only light;background-color:var(--platform-background);${vars(theme.day)}}@media(prefers-color-scheme:dark){html.platform-skin{color-scheme:only dark;${vars(theme.night)}}}html.platform-admin{color-scheme:only dark;${vars(theme.night)}}`;
 }
 export const platformThemeLink='<link rel="stylesheet" href="/apariencia-plataforma.css">';

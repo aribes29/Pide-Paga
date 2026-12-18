@@ -78,7 +78,7 @@ export function renderPayments(raw:string|null,draft?:PaymentDraft){
         return `<label class="settings-method payment-method"${disabled?' data-method-disabled':active?' data-active':''}>
         <input type="checkbox" name="payment_method" value="${m.id}" aria-label="${m.name}"${disabled?' disabled':checked?' checked':''}>
         <span class="payment-method-icon">${paymentIcon(m.id)}</span><strong>${m.name}</strong><small>${m.description}</small>
-        <span class="payment-state" data-payment-state>${disabled?'Sin pasarela':active?'Activo':checked?'Configurar':'No activo'}</span>
+        <span class="payment-state" data-payment-state>${disabled?'No disponible · sin pasarela':active?'Activo':checked?'Configurar':'No activo'}</span>
       </label>`;}).join('')}</div>
       ${group('bizum',`<label class="payment-setting-field">Número de Bizum<small>Número de móvil al que pueden enviar el pago.</small><input type="tel" name="payment_phone" maxlength="24" value="${esc(draft?.phone??bizum?.recipient??'')}" aria-describedby="payment-phone-error"><small id="payment-phone-error" class="settings-error" hidden>Indica un móvil español válido.</small></label>
         ${textarea('payment_bizum_note',draft?.bizumNote??bizum?.instructions??'')}`)}

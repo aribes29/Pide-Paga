@@ -1,0 +1,9 @@
+# Revisión visual de entrada y directorios
+
+- La entrada separa cliente y tienda, conserva Google OAuth y la opción Recordarme del cliente; sesión vigente entra directamente. Si coexisten las dos sesiones se prioriza la de tienda.
+- El directorio de clientes conserva el requisito de sesión existente. El radio de búsqueda inicial es 500 m, con 1, 2, 5 y 10 km. Los envíos que cubren la ubicación se muestran aunque la tienda quede fuera del radio de búsqueda. Las tiendas sin coordenadas se identifican como distancia desconocida; no se inventan coordenadas.
+- La búsqueda de ciudad/CP coincide con la localidad pública configurada por el encargado. Se añadieron categoría y localidad a Ajustes; quedan sin clasificar como Otros los comercios existentes sin categoría conocida. Solo se muestra una imagen si existe cabecera real. La ubicación se calcula en servidor, con POST, sin devolver coordenadas internas y con cuota de cinco solicitudes por cuenta y minuto inicial de ráfaga (recuperación de una solicitud por minuto).
+- Los administradores pueden buscar todas las tiendas activas y entrar según sus permisos existentes; otras cuentas solo reciben las tiendas autorizadas. Ocho filas por página.
+- Migración 0045: conserva las columnas y valores de ajustes existentes y amplía el radio de reparto hasta 500 km. No modifica tablas de pedidos, stock, productos ni precios. Se debe aplicar en el entorno develop antes de probar la versión.
+- El tema usa los controles existentes de Apariencia; sustituye visualmente tonos heredados concretos de lavanda y verde saturado, sin reescribir los valores persistidos. Los demás valores personalizados permanecen. La edición avanzada conserva todos los controles, en un desplegable, y la identidad visible aparece primero.
+- Los cambios de navegación, avisos, controles deshabilitados y horas en formato HH:MM no alteran las operaciones de compra o inventario. Revisar la suite completa de navegador antes de promover.

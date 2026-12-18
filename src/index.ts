@@ -45,7 +45,7 @@ export async function route(req: Request, db: Database, now=Date.now()):Promise<
     return new Response(method==='HEAD'?null:brandIcon,{headers:h});
   }
   if(method==='GET'){
-    if(path==='/')return send(url.searchParams.get('sesion')==='finalizada'?page.replace('<main>','<main><p role="status">Tu sesión ya no está activa.</p>'):page,'text/html');
+    if(path==='/')return send(url.searchParams.get('sesion')==='finalizada'?page.replace('<main class="platform-entry">','<main class="platform-entry"><p role="status">Tu sesión ya no está activa.</p>'):page,'text/html');
     if(path==='/demo.css')return send(style,'text/css');
     if(path==='/demo.js')return send(script,'text/javascript');
   }

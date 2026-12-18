@@ -33,7 +33,7 @@ test('solo la cuenta invitada entra y se guarda su identificador de Google',asyn
   assert.equal(raw.prepare("SELECT google_subject FROM store_memberships WHERE store_slug='noctiva'").get().google_subject,'demo-sub');
   assert.equal((await request(own.callback,{headers:own.headers},1_000_000,async()=>({subject:'demo-sub',email:owner}))).status,400);
   r=await request('/mis-tiendas',{headers:signed});
-  assert.match(await r.text(),/href="\/tiendas\/noctiva">NOCTIVA<\/a>/);
+  assert.match(await r.text(),/href="\/tiendas\/noctiva" aria-label="Entrar en NOCTIVA">Entrar<\/a>/);
   r=await request('/tiendas/noctiva',{headers:signed});
   assert.equal(r.status,200);assert.match(await r.text(),/noche\.webp/);
   r=await request('/tiendas/noctiva/dia.webp',{headers:signed});

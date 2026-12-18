@@ -1,3 +1,4 @@
+import { directoryRows,publicDirectory,directoryCard,directoryFilters,directoryDistances,type DirectoryCard } from './store-directory.js';
 import {contactDisplay,publicContact} from './noctiva-team-view.js';
 import { noctivaVariety } from './noctiva-variety.js';
 import { productBadge, badgeMarkup } from './product-badge.js';
@@ -84,8 +85,8 @@ const screen=(title:string,body:string,{store,hero=false,dock='',storeInfo='',di
   ${commerceHeader('cliente','/comprar',branded,store?cover(store,hero,!!storeInfo):'')}
   <main class="client-shell" id="client-main" ${store?`data-workspace="${storeUrl(store.slug)}"`:''} tabindex="-1">${!store?`<h1>${escape(title)}</h1>`:''}${body}${storeInfo}</main>${dock}</body></html>`;
 };
-function listStores(stores:CustomerStore[]) {
-  return screen('Tiendas',stores.length?`<ul class="customer-stores">${stores.map(s=>`<li><a class="action-link" href="${storeUrl(s.slug)}">${escape(s.name)}</a></li>`).join('')}</ul><div class="client-utility">${logout}</div>`:'<p>Aún no hay tiendas disponibles.</p><div class="client-utility">'+logout+'</div>',{directory:true});
+function listStores(stores:DirectoryCard[]) {
+  return screen('Buscar tiendas',`<section class="directory" data-directory>${directoryFilters(true)}<p data-directory-notice role="status"></p><ul class="directory-list customer-stores">${stores.map(s=>directoryCard(s,true)).join('')}</ul></section><div class="client-utility">${logout}</div><script type="module" src="/listado-tiendas.js"></script>`,{directory:true});
 }
 const categoryUrl=(base:string,category:string|null,page=1)=>{
   const q=new URLSearchParams();
@@ -132,7 +133,7 @@ const checkoutUrl=(base:string,category:string|null,page:number,removed=false)=>
 const dockTotal=(cart:Cart)=>cart.some(row=>!row.available)?'Por revisar':money(cartTotal(cart));
 const cartDock=(href:string,cart:Cart)=>`<footer class="client-dock" aria-label="Navegación y pedido"><div class="client-dock-inner">
   ${backLink('/comprar','Volver a tiendas')}
-  <a class="client-order-link" data-open-cart aria-haspopup="dialog" href="${escape(href)}"><span>Ver pedido</span><strong data-cart-count>${countLabel(cart)}</strong><strong data-cart-total>${dockTotal(cart)}</strong> ${cartIcon}</a>
+  <a class="client-order-link" data-open-cart aria-haspopup="dialog"${cart.length?'':' aria-disabled="true" tabindex="-1"'} href="${escape(href)}"><span>Ver pedido</span><strong data-cart-count>${countLabel(cart)}</strong><strong data-cart-total>${dockTotal(cart)}</strong> ${cartIcon}</a>
   ${logout}
   </div></footer>`;
 const orderNotice=(receipt:Order)=>`<p class="notice success" role="status" data-order-receipt data-notice-only data-notice-query="pedido">${receipt.payment_snapshot?'Pedido':'Pedido de prueba'} ${orderRef(receipt.id)} recibido. No se ha realizado ningún cobro.${receipt.home_delivery_address?` <strong>A domicilio</strong> · ${escape(receipt.home_delivery_address)}. ${receipt.delivery_status==='out_of_range'?'Pendiente de aceptación por la tienda: la dirección está fuera del radio de reparto.':receipt.delivery_status==='unverified'?'Pendiente de aceptación por la tienda: no se pudo verificar la distancia.':receipt.delivery_status==='accepted'?'Reparto aceptado por la tienda.':receipt.delivery_status?'Entrega sujeta a horario de la tienda.':'Entrega sujeta a confirmación de la tienda.'}${receipt.delivery_ready_at?' Posible entrega a partir de '+deliveryDate.format(receipt.delivery_ready_at)+' (hora no garantizada). Envío: '+money(receipt.shipping_cents)+'.':''}`:receipt.delivery_point_kind&&receipt.delivery_point_code?` <strong>${escape(labelPoint({kind:receipt.delivery_point_kind,code:receipt.delivery_point_code,name:receipt.delivery_point_name}))}</strong>${receipt.delivery_point_address?' · '+escape(receipt.delivery_point_address):''}.`:''}</p>`;
@@ -230,7 +231,7 @@ function detail(store:CustomerStore,item:CustomerDetail,extras:readonly Extra[],
     ${local.length?`<div class="client-config-extras"><h2 class="client-config-label client-extras-label" id="client-extras-title">Extras</h2>
     <div role="group" aria-labelledby="client-extras-title" class="client-extra-grid" tabindex="0">${local.map(e=>`<label class="client-extra-tile" title="${escape(e.name)}">${check(e)}
       <span class="client-extra-tile-content">${e.has_photo?extraPhoto(base+'/extras/'+encodeURIComponent(e.id)+'/foto',e.name,e.photo_revision):extraPlaceholder}
-      <span>${escape(e.label)}</span><small>${e.price_cents===0?'Sin coste':'+'+money(e.price_cents)}</small></span></label>`).join('')}</div>
+      <span>${escape(e.label)}</span><small>${e.price_cents===0?'Sin coste':'+ '+money(e.price_cents)+' / unidad'}</small></span></label>`).join('')}</div>
     ${extras.length>8?'<small class="client-extras-limit">Elige hasta 8 extras por unidad.</small>':''}</div>`:''}
     <div class="client-config-purchase"><button type="submit" class="client-add-item" aria-label="Añadir al carrito">Añadir ${cartIcon}</button><div class="client-subtotal"><strong>Subtotal</strong><output data-subtotal aria-live="polite">${money(total)}</output></div></div></div>
     ${error&&item.sale_units>0?`<p id="cart-error" class="notice error" role="alert">${escape(error)}</p>`:''}</form></div>
@@ -256,7 +257,7 @@ function noctivaDetail(store:CustomerStore,item:CustomerDetail,extras:readonly E
   const back=withPoint(base+'#customer-products',point);
   const gallery=extras.map(e=>`<label class="client-extra-tile" title="${escape(e.name)}"><input type="checkbox" name="extra" value="${escape(e.id)}" data-extra="${e.price_cents}" data-extra-label="${escape(e.label)}"${selected.includes(e.id)?' checked':''}>
     <span class="client-extra-tile-content">${e.has_photo?extraPhoto(base+'/extras/'+encodeURIComponent(e.id)+'/foto',e.name,e.photo_revision):extraPlaceholder}
-    <span class="noctiva-extra-check" aria-hidden="true">✓</span><span>${escape(e.label)}</span><small>${e.price_cents===0?'Sin coste':'+'+money(e.price_cents)}</small></span></label>`).join('');
+    <span class="noctiva-extra-check" aria-hidden="true">✓</span><span>${escape(e.label)}</span><small>${e.price_cents===0?'Sin coste':'+ '+money(e.price_cents)+' / unidad'}</small></span></label>`).join('');
   return screen(item.name,pointBanner(point)+`<article class="client-detail noctiva-product" data-live-product="${item.id}" data-live-units="${limit}" data-live-name="${title}">
     <div class="noctiva-product-main">
       <div class="noctiva-product-overview">
@@ -317,7 +318,20 @@ export async function customerRoute(req:Request,db:Database,session:string,now:n
     if('unchanged' in availability)return reply(null,304);
     return reply(JSON.stringify(availability),200,{'Content-Type':'application/json; charset=utf-8'});
   }
-  if(path==='/comprar')return req.method==='GET'?reply(listStores(await repo.stores()),200,html):reply(null,405,{Allow:'GET'});
+  if(path==='/comprar'){
+    if(req.method==='GET')return reply(listStores(publicDirectory(await directoryRows(db),now)),200,html);
+    if(req.method!=='POST')return reply(null,405,{Allow:'GET, POST'});
+    if(req.headers.get('Origin')!==url.origin)return reply(null,403);
+    if(req.headers.get('Content-Type')?.split(';')[0]!=='application/x-www-form-urlencoded')return reply(null,415);
+    const body=await readBody(req,256);if(typeof body==='number')return reply(null,body);
+    const form=new URLSearchParams(await body.text()),lat=Number(form.get('lat')),lng=Number(form.get('lng'));
+    if(!form.get('lat')?.trim()||!form.get('lng')?.trim()||form.getAll('lat').length!==1||form.getAll('lng').length!==1||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)return reply(null,400);
+    const actor=await accountForSession(db,session,'customer',now);
+    if(!actor)return reply(null,401);
+    const budget=await consumeBudget(db,'directory-location',{kind:'account',id:actor.google_subject},now);
+    if(!budget.allowed)return reply(null,budget.status,retryHeaders(budget));
+    return reply(JSON.stringify(directoryDistances(await directoryRows(db),{lat,lng})),200,{'Content-Type':'application/json; charset=utf-8'});
+  }
   if(/^\/comprar\/noctiva\/(portada\.(css|js)|(dia|noche)\.webp)$/.test(path)) {
     if(req.method!=='GET')return reply(null,405,{Allow:'GET'});
     if(path.endsWith('.css'))return reply(customerCss+customerCartCss+customerAvailabilityCss,200,{'Content-Type':'text/css; charset=utf-8'});

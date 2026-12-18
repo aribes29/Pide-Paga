@@ -9,7 +9,7 @@
     "test:e2e:onboarding": "node --test --test-force-exit test/e2e/onboarding-import.test.mjs test/e2e/onboarding-ocr.test.mjs",
     "check:sql": "node scripts/check-sql.mjs",
     "test": "node --test test/*.test.mjs test/*.test.ts",
-    "test:e2e": "node --test --test-force-exit --test-reporter=tap test/e2e/catalogo.test.mjs"
+    "test:e2e": "node --test --test-force-exit --test-reporter=tap test/e2e/catalogo.test.mjs test/e2e/store-directory.test.mjs"
   },
   "devDependencies": {
     "jsqr": "1.4.0",

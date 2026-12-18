@@ -1,3 +1,4 @@
+import { directoryRows,publicDirectory,directoryScript } from './store-directory.js';
 import { merchantExtras, merchantExtrasCss, merchantExtrasPath } from './store-extras.js';
 import { readTrashConfirmation } from './trash-confirm.js';
 import { noticeAssets, noticeCss } from './platform-notices.js';
@@ -139,6 +140,12 @@ export const exchangeGoogle:Exchange=async(code, flow, cfg)=>{
 
 export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), exchange:Exchange=exchangeGoogle):Promise<Response|null>{
   const url=new URL(req.url),path=url.pathname,db=env.DB;
+  if(path==='/listado-tiendas.js'&&req.method==='GET')return respond(directoryScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
+  if(path==='/'&&req.method==='GET'&&!url.searchParams.has('sesion')&&configuredOrigin(env.APP_ORIGIN)===url.origin){
+    const t=fromCookie(req,sessionCookie),c=fromCookie(req,customerCookie);
+    if(t&&await sessionAlive(db,await hash(t),'merchant',now))return redirect('/mis-tiendas');
+    if(c&&await sessionAlive(db,await hash(c),'customer',now))return redirect('/comprar');
+  }
   if(path==='/vigilancia-sesion.js'&&req.method==='GET')return respond(sessionWatchScript,200,{'Content-Type':'text/javascript; charset=utf-8'});
   if(path==='/sesion/estado'||path==='/sesion/eventos'){
     if(req.method!=='GET')return respond(null,405,{Allow:'GET'});
@@ -226,7 +233,7 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
   if(url.origin!==origin)return message('Este acceso solo está disponible en el sitio privado de NOCTIVA.',421);
   // Covers stale links, open carts, QR destinations, images and merchant subroutes.
   const scopedSlug=/^\/(?:comprar|tiendas)\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:\/|$)/.exec(path)?.[1];
-  if(scopedSlug&&await storeIsArchived(db,scopedSlug))return respond(null,404);
+  if(scopedSlug&&await storeIsArchived(db,scopedSlug))return req.method==='GET'&&pointStorePath.test(path)&&url.searchParams.has('punto')?message('Este punto de entrega ya no está disponible. Pide un QR actualizado en la tienda.',404):respond(null,404);
   if(customerPath) {
     const t=fromCookie(req,customerCookie),tokenHash=t?await hash(t):undefined;
     const site=req.headers.get('Sec-Fetch-Site');
@@ -368,7 +375,7 @@ export async function merchantRoute(req:Request,env:StoreEnv, now=Date.now(), ex
       const team=await storeIsArchived(db,'noctiva')?null:await teamActor(db,tokenHash,now);
       const pending=await invitationsFor(db,tokenHash,now);
       const flash=url.searchParams.get('encargo')==='aceptado'?'Ya puedes gestionar la tienda.':'';
-      return respond(storeList(stores,canCreate,isAdmin,(team?invitationPanel(team.status==='pending'&&(team.inviteExpires??0)>now,!!team.incoming):'')+ownershipPanel(pending.results,flash)),200,html);
+      return respond(storeList(stores,canCreate,isAdmin,(team?invitationPanel(team.status==='pending'&&(team.inviteExpires??0)>now,!!team.incoming):'')+ownershipPanel(pending.results,flash),publicDirectory((await directoryRows(db)).filter(s=>isAdmin||stores.some(allowed=>allowed.slug===s.slug)),now)),200,html);
     }
     if(adminPath&&!isAdmin)return respond(null,403);
     const renderPanel=async(selected:string|null,section:number,notice='',status=200,feeDraft?:string,userEmail?:string)=>{

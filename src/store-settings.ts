@@ -1,3 +1,4 @@
+import { categoryOptions, categoryOf, validCategory } from './store-directory.js';
 import type { Database } from './d1.js';
 import {emptyContact,parseContact,renderContact,renderTeam} from './noctiva-team-view.js';
 import type {ContactName} from './noctiva-team-view.js';
@@ -12,13 +13,13 @@ import { describeHours, parseExceptions, readExceptions, renderExceptions } from
 import type { Exception } from './store-hours-exceptions.js';
 
 type Scope = {slug:string;tokenHash:string;now:number};
-export type Settings = {address:string;latitude:number|null;longitude:number|null;home_delivery:0|1;radius_km:number;hours:StoreHours;pickup_enabled:0|1;shipping_cents:number;free_shipping_cents:number|null;minimum_order_cents:number;lead_hours:number;payment_json:string|null;exceptions_json:string|null}&Record<ContactName,string>;
+export type Settings = {address:string;latitude:number|null;longitude:number|null;home_delivery:0|1;radius_km:number;hours:StoreHours;pickup_enabled:0|1;shipping_cents:number;free_shipping_cents:number|null;minimum_order_cents:number;lead_hours:number;payment_json:string|null;exceptions_json:string|null;directory_category?:string|null;directory_locality?:string|null}&Record<ContactName,string>;
 type Row = Omit<Settings,'hours'> & {hours_json:string};
 const blank=():Settings=>({address:'',latitude:null,longitude:null,home_delivery:0,radius_km:3,hours:defaultStoreHours(),pickup_enabled:1,shipping_cents:0,free_shipping_cents:null,minimum_order_cents:0,lead_hours:0,payment_json:null,exceptions_json:null,...emptyContact});
 const escape=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]??c);
 
 export async function loadStoreSettings(db:Database,slug:string):Promise<Settings> {
-  const row=await db.prepare('SELECT address,latitude,longitude,home_delivery,radius_km,hours_json,pickup_enabled,shipping_cents,free_shipping_cents,minimum_order_cents,lead_hours,payment_json,exceptions_json,contact_phone,contact_email,contact_whatsapp FROM store_operating_settings WHERE store_slug=?').bind(slug).first<Row>();
+  const row=await db.prepare('SELECT address,latitude,longitude,home_delivery,radius_km,hours_json,pickup_enabled,shipping_cents,free_shipping_cents,minimum_order_cents,lead_hours,payment_json,exceptions_json,contact_phone,contact_email,contact_whatsapp,directory_category,directory_locality FROM store_operating_settings WHERE store_slug=?').bind(slug).first<Row>();
   if(!row)return blank();
   const {hours_json,...columns}=row;
   return {...columns,hours:{...defaultStoreHours(),...JSON.parse(hours_json) as Partial<StoreHours>}};
@@ -36,8 +37,9 @@ export function parseStoreSettings(form:URLSearchParams,noctiva=false,sharedCont
   const latitude=decimal(inputLat,90),longitude=decimal(inputLng,180);
   const check=form.get('home_delivery');
   const radiusText=form.get('radius_km')??'3';
-  const radius=Number(radiusText),validRadius=/^\d{1,2}$/.test(radiusText)&&radius>=1&&radius<=30;
+  const radius=Number(radiusText),validRadius=/^\d{1,3}$/.test(radiusText)&&radius>=1&&radius<=500;
   const pickup=form.get('pickup_enabled');
+  const category=form.get('directory_category'),locality=form.get('directory_locality');
   const draft:Draft={};
   if(noctiva)for(const field of [...moneyNames,'lead_hours'] as const){
     const value=form.get(field);if(value!==null)draft[field]=value.slice(0,32);
@@ -54,7 +56,7 @@ export function parseStoreSettings(form:URLSearchParams,noctiva=false,sharedCont
   const data:Settings={address:address.slice(0,240),latitude,longitude,home_delivery:check==='1'?1:0,radius_km:validRadius?radius:3,
     hours:parsedHours.ok?parsedHours.hours:readHoursDraft(form),
     pickup_enabled:noctiva&&pickup==='0'?0:1,shipping_cents:shipping??0,free_shipping_cents:free||null,
-    minimum_order_cents:minimum??0,lead_hours:leads.includes(lead)?lead:0,payment_json:payment.raw,exceptions_json:exceptions.raw,...contact.values};
+    minimum_order_cents:minimum??0,lead_hours:leads.includes(lead)?lead:0,payment_json:payment.raw,exceptions_json:exceptions.raw,directory_category:category,directory_locality:locality?.trim()??null,...contact.values};
   if(noctiva){
     if(form.getAll('pickup_enabled').length>1||pickup!==null&&pickup!=='0'&&pickup!=='1'||
        [...moneyNames,'lead_hours'].some(field=>form.getAll(field).length>1))return {data,draft,error:'No se pudieron leer los métodos y costes de entrega.'};
@@ -62,11 +64,12 @@ export function parseStoreSettings(form:URLSearchParams,noctiva=false,sharedCont
     if([shipping,free,minimum].some(value=>value===null))return {data,draft,error:'Introduce importes en euros sin negativos y con un máximo de dos decimales.'};
     if(!leads.includes(lead))return {data,draft,error:'Selecciona una antelación válida.'};
   }
+  if(form.getAll('directory_category').length>1||form.getAll('directory_locality').length>1||(category!==null&&!validCategory(category))||(locality!==null&&locality.length>100))return {data,draft,error:'Revisa la categoría y localidad pública.'};
   if(badDuplicates||check!==null&&check!=='1')return {data,draft,error:'No se pudieron leer los ajustes.'};
   if(address.length>240)return {data,draft,error:'La dirección admite hasta 240 caracteres.'};
   if((inputLat||inputLng)&&(latitude===null||longitude===null))return {data,draft,error:'Introduce una latitud y una longitud válidas.'};
   if(data.home_delivery&&(!address||latitude===null||longitude===null))return {data,draft,error:'Para activar el reparto, indica la dirección y sitúa la tienda en el mapa o introduce sus coordenadas.'};
-  if(!validRadius)return {data,draft,error:'El radio debe estar entre 1 y 30 km.'};
+  if(!validRadius)return {data,draft,error:'El radio debe estar entre 1 y 500 km.'};
   if(!parsedHours.ok)return {data,...draftFields,error:parsedHours.error};
   if(Object.keys(contact.errors).length)return {data,...draftFields,error:'Corrige los datos de contacto.'};
   if(payment.error)return {data,...draftFields,error:payment.error};
@@ -84,8 +87,8 @@ function readHoursDraft(form:URLSearchParams):StoreHours {
 }
 export async function saveStoreSettings(db:Database,scope:Scope,s:Settings,contactProvided=false):Promise<boolean>{
   const {slug,tokenHash,now}=scope;
-  return await db.prepare(`INSERT INTO store_operating_settings(store_slug,address,latitude,longitude,home_delivery,radius_km,hours_json,pickup_enabled,shipping_cents,free_shipping_cents,minimum_order_cents,lead_hours,payment_json,exceptions_json,contact_phone,contact_email,contact_whatsapp)
-    SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(?,'[]'),?,?,? WHERE EXISTS (
+  return await db.prepare(`INSERT INTO store_operating_settings(store_slug,address,latitude,longitude,home_delivery,radius_km,hours_json,pickup_enabled,shipping_cents,free_shipping_cents,minimum_order_cents,lead_hours,payment_json,exceptions_json,contact_phone,contact_email,contact_whatsapp,directory_category,directory_locality)
+    SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(?,'[]'),?,?,?,?,? WHERE EXISTS (
       SELECT 1 FROM merchant_account_sessions a JOIN store_memberships m ON m.google_subject=a.google_subject
       WHERE m.store_slug=? AND m.access_role='owner' AND a.token_hash=? AND a.idle>? AND a.absolute>?
       AND (m.store_slug<>'noctiva' OR NOT EXISTS(SELECT 1 FROM noctiva_revoked_merchant_sessions r WHERE r.token_hash=a.token_hash))
@@ -96,8 +99,9 @@ export async function saveStoreSettings(db:Database,scope:Scope,s:Settings,conta
     payment_json=COALESCE(excluded.payment_json,store_operating_settings.payment_json),
     exceptions_json=COALESCE(?,store_operating_settings.exceptions_json),
     contact_phone=COALESCE(?,store_operating_settings.contact_phone),contact_email=COALESCE(?,store_operating_settings.contact_email),
-    contact_whatsapp=COALESCE(?,store_operating_settings.contact_whatsapp) RETURNING store_slug`)
-    .bind(slug,s.address,s.latitude,s.longitude,s.home_delivery,s.radius_km,JSON.stringify(s.hours),s.pickup_enabled,s.shipping_cents,s.free_shipping_cents,s.minimum_order_cents,s.lead_hours,s.payment_json,s.exceptions_json,s.contact_phone,s.contact_email,s.contact_whatsapp,slug,tokenHash,now,now,s.exceptions_json,
+    contact_whatsapp=COALESCE(?,store_operating_settings.contact_whatsapp),
+    directory_category=COALESCE(excluded.directory_category,store_operating_settings.directory_category),directory_locality=COALESCE(excluded.directory_locality,store_operating_settings.directory_locality) RETURNING store_slug`)
+    .bind(slug,s.address,s.latitude,s.longitude,s.home_delivery,s.radius_km,JSON.stringify(s.hours),s.pickup_enabled,s.shipping_cents,s.free_shipping_cents,s.minimum_order_cents,s.lead_hours,s.payment_json,s.exceptions_json,s.contact_phone,s.contact_email,s.contact_whatsapp,s.directory_category??null,s.directory_locality??null,slug,tokenHash,now,now,s.exceptions_json,
        contactProvided?s.contact_phone:null,contactProvided?s.contact_email:null,contactProvided?s.contact_whatsapp:null)
     .first<{store_slug:string}>() !== null;
 }
@@ -110,12 +114,13 @@ export function storeSettingsForm(base:string,data:Settings,mapEnabled:boolean,f
   const notice=feedback?'error' in feedback
     ?`<p class="notice error" role="alert" tabindex="-1">${escape(feedback.error)}</p>`
     :'<p class="notice success" role="status" data-notice-query="guardado">Ajustes guardados.</p>':'';
+  const directoryFields=`<div class="store-directory-fields"><label>Categoría pública <select name="directory_category">${categoryOptions(categoryOf(base.split('/').pop()??'',data.directory_category??null,shared?.template))}</select></label><label>Ciudad o CP público <input name="directory_locality" maxlength="100" value="${escape(data.directory_locality??(aside?'Reus':''))}" placeholder="Ciudad y código postal"></label></div>`;
   const addressField=`<label class="store-address">Dirección <input type="text" name="address" maxlength="240" autocomplete="street-address" value="${escape(address)}" placeholder="Calle, número, código postal y localidad"></label>`;
   const radiusField=`<div class="store-radius${aside?' store-radius-editable':''}"><label for="store-radius">Radio de reparto</label>
-        ${aside?`<span class="store-radius-value"><input type="number" data-radius-number min="1" max="30" step="1" required inputmode="numeric" aria-label="Kilómetros de reparto" aria-describedby="store-radius-error" value="${radius}"><span aria-hidden="true">km</span></span>`:''}
+        ${aside?`<span class="store-radius-value"><input type="number" data-radius-number min="1" max="500" step="1" required inputmode="numeric" aria-label="Kilómetros de reparto" aria-describedby="store-radius-error" value="${radius}"><span aria-hidden="true">km</span></span>`:''}
         <output for="store-radius"${aside?' class="sr-only"':''}>${radius} km</output>
-        <input id="store-radius" name="radius_km" type="range" min="1" max="30" step="1" value="${radius}">
-        ${aside?'<small id="store-radius-error" class="settings-error" data-radius-error hidden>Introduce entre 1 y 30 km, sin decimales.</small>':''}
+        <input id="store-radius" name="radius_km" type="range" min="1" max="500" step="1" value="${radius}">
+        ${aside?'<small id="store-radius-error" class="settings-error" data-radius-error hidden>Introduce entre 1 y 500 km, sin decimales.</small>':''}
       </div>`;
   const mapField=`<div class="store-map-tools">
       ${mapEnabled?'<button type="button" data-load-store-map'+(aside?' hidden':'')+'>Cargar Google Maps</button><small>Toca el mapa para situar la tienda.</small>':'<small>El mapa interactivo aún no está configurado. Puedes indicar las coordenadas manualmente.</small>'}
@@ -125,7 +130,7 @@ export function storeSettingsForm(base:string,data:Settings,mapEnabled:boolean,f
       <figure class="store-map-schematic" data-map-schematic>
         <svg viewBox="0 0 300 180" role="img" aria-label="Esquema de cobertura sin mapa de calles">
           <path d="M0 30H300M0 60H300M0 90H300M0 120H300M0 150H300M30 0V180M60 0V180M90 0V180M120 0V180M150 0V180M180 0V180M210 0V180M240 0V180M270 0V180" class="store-map-grid"/>
-          <circle class="store-map-radius" cx="150" cy="90" r="${Math.max(3,radius*2.6)}"/><circle class="store-map-point" cx="150" cy="90" r="5"/>
+          <circle class="store-map-radius" cx="150" cy="90" r="${Math.min(83,Math.max(3,radius*2.6))}"/><circle class="store-map-point" cx="150" cy="90" r="5"/>
         </svg><figcaption>Esquema del radio · vista orientativa sin calles</figcaption>
       </figure>
     </div>
@@ -171,7 +176,7 @@ export function storeSettingsForm(base:string,data:Settings,mapEnabled:boolean,f
             ${card('▤','Recogida en tienda física','NOCTIVA es online. No ofrecemos venta ni recogida en tienda.','<input type="checkbox" aria-label="Recogida en tienda física" disabled>','No disponible','data-method-disabled')}
           </div>
           <p data-delivery-method-error class="settings-error" role="alert" hidden>Deja activado al menos un método de entrega.</p>
-          <div class="settings-location"><div>${addressField.replace('Dirección <input','<strong>Dirección de la tienda</strong><small>Centro logístico y de reparto</small> <input aria-label="Dirección"')}
+          ${directoryFields}<div class="settings-location"><div>${addressField.replace('Dirección <input','<strong>Dirección de la tienda</strong><small>Centro logístico y de reparto</small> <input aria-label="Dirección"')}
             <small>La dirección se usa como centro del reparto aunque no haya recogida en tienda. No se muestra al cliente.</small>${coordinateFields}${radiusField}
           </div><div class="settings-map">${mapField}<button type="button" class="settings-find" data-map-find hidden>Buscar dirección</button></div></div>
           <div class="settings-costs">${field('shipping_cents','Gastos de envío','Por pedido a domicilio',data.shipping_cents)}
@@ -208,7 +213,7 @@ export function storeSettingsForm(base:string,data:Settings,mapEnabled:boolean,f
     const block=(n:number,title:string,contents:string)=>`<details class="settings-fold" name="shared-shop-settings"${n===1?' open':''}><summary><strong>${n}. ${title}</strong></summary><div class="settings-fold-inner">${contents}</div></details>`;
     return `<section class="merchant-settings store-operating" aria-label="Ajustes de la tienda">
       <form method="post" action="${escape(base+'/ajustes')}" data-store-settings>${notice}
-      ${block(1,'Cómo entregas',addressField+`<label class="store-delivery-switch"><input type="checkbox" name="home_delivery" value="1"${enabled?' checked':''}> Reparto a domicilio</label>`+coordinateFields+radiusField+mapField)}
+      ${block(1,'Cómo entregas',directoryFields+addressField+`<label class="store-delivery-switch"><input type="checkbox" name="home_delivery" value="1"${enabled?' checked':''}> Reparto a domicilio</label>`+coordinateFields+radiusField+mapField)}
       ${block(2,'Contacto y equipo',renderContact(data,feedback&&'error' in feedback?feedback.contactErrors:undefined))}
       ${block(3,'Métodos de pago','<p>Las preferencias importadas no activan métodos de pago ni cobros.</p>')}
       ${block(4,'Horario semanal',renderStoreHours(hours,true))}
@@ -218,7 +223,7 @@ export function storeSettingsForm(base:string,data:Settings,mapEnabled:boolean,f
   return `<section class="merchant-settings store-operating" aria-labelledby="operating-heading">
   <h2 id="operating-heading">Ubicación, reparto y horario</h2>
   <form method="post" action="${escape(base+'/ajustes')}" data-store-settings>${notice}
-    ${addressField}
+    ${directoryFields}${addressField}
     <div class="store-location-options">
       <label class="store-delivery-switch"><input type="checkbox" name="home_delivery" value="1"${enabled?' checked':''}> Reparto a domicilio</label>
       ${radiusField}

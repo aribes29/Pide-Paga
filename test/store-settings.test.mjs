@@ -31,7 +31,7 @@ test('el titular guarda y lee ubicación, radio y horario de su tienda; no se me
     assert.match(await old.text(),/Reparto a domicilio.*Horario semanal/s);
     assert.equal((await post(postPath,sample({latitude:''}))).status,422);
     assert.equal((await post(postPath,sample({address:''}))).status,422);
-    assert.equal((await post(postPath,sample({radius_km:'31'}))).status,422);
+    assert.equal((await post(postPath,sample({radius_km:'501'}))).status,422);
     assert.equal((await post(postPath,sample({hours_mon_second_start:'13:00'}))).status,422);
     assert.equal((await post(postPath,sample(),'https://fuera.invalid')).status,403);
     assert.equal((await post('/tiendas/otra/ajustes',sample())).status,404);

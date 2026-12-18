@@ -5,6 +5,7 @@ export const ratePolicies={
   'google-login':{burst:8,interval:37_500},
   'checkout':{burst:8,interval:7_500},
   'delivery-geocode':{burst:5,interval:24_000},
+  'directory-location':{burst:5,interval:60_000},
   'menu-import':{burst:4,interval:75_000},
   'menu-publish':{burst:5,interval:60_000},
 } as const;

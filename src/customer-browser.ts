@@ -400,7 +400,7 @@ function mountCustomerControls() {
     return true;
   }
   if(dialog&&open){
-    open.addEventListener('click',e=>{if(showCart())e.preventDefault();},options);
+    open.addEventListener('click',e=>{if(open.getAttribute('aria-disabled')==='true'||showCart())e.preventDefault();},options);
     close.forEach(link=>link.addEventListener('click',e=>{if(dialog.matches(':modal')){e.preventDefault();dialog.close();}},options));
     dialog.addEventListener('close',()=>open.focus(),options);
     if(dialog.dataset.autoOpen!==undefined&&showCart()){
@@ -424,6 +424,7 @@ function mountCustomerControls() {
     updateHomeAddress();
     for(const node of document.querySelectorAll('[data-cart-count]'))node.textContent=data.count;
     for(const node of document.querySelectorAll('[data-cart-total]'))node.textContent=data.total;
+    if(open){const empty=Number.parseInt(data.count,10)===0; if(empty){open.setAttribute('aria-disabled','true');open.tabIndex=-1;}else{open.removeAttribute('aria-disabled');open.removeAttribute('tabindex');}}
     cartRevision++;
     return true;
   }

@@ -63,7 +63,7 @@ export function productsPage(name:string, base:string, feedback?:FormError, item
         <div class="product-edit-actions">
           <button form="product-form" type="submit">${item?'Modificar producto':'Guardar producto'}</button>
           <a href="${back}">Cancelar</a>
-          ${item?`<button type="button" data-product-trash class="danger-button product-edit-trash" aria-label="Borrar producto" title="Borrar producto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/></svg></button>`:''}
+          ${item?`<button type="button" data-product-trash class="danger-button product-edit-trash" aria-label="Borrar producto" title="Borrar producto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/></svg><span>Borrar</span></button>`:''}
         </div>
       </div>`;
   return productScreen(title,name,base,`${note}
