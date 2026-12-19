@@ -11,6 +11,7 @@ async function start(request){
   assert.equal(google.hostname,'accounts.google.com');
   assert.equal(google.searchParams.get('redirect_uri'), origin+'/auth/google/callback');
   assert.equal(google.searchParams.get('scope'),'openid email');
+  assert.equal(google.searchParams.get('prompt'),'select_account');
   assert.equal(google.searchParams.get('code_challenge_method'),'S256');
   const headers={Cookie:cookie(res,'__Host-noctiva-login-flow')};
   const callback='/auth/google/callback?code=example&state='+google.searchParams.get('state');
@@ -33,7 +34,7 @@ test('solo la cuenta invitada entra y se guarda su identificador de Google',asyn
   assert.equal(raw.prepare("SELECT google_subject FROM store_memberships WHERE store_slug='noctiva'").get().google_subject,'demo-sub');
   assert.equal((await request(own.callback,{headers:own.headers},1_000_000,async()=>({subject:'demo-sub',email:owner}))).status,400);
   r=await request('/mis-tiendas',{headers:signed});
-  assert.match(await r.text(),/href="\/tiendas\/noctiva">NOCTIVA<\/a>/);
+  assert.match(await r.text(),/href="\/tiendas\/noctiva" aria-label="Entrar en NOCTIVA">Entrar\s+<svg/);
   r=await request('/tiendas/noctiva',{headers:signed});
   assert.equal(r.status,200);assert.match(await r.text(),/noche\.webp/);
   r=await request('/tiendas/noctiva/dia.webp',{headers:signed});
@@ -44,6 +45,32 @@ test('solo la cuenta invitada entra y se guarda su identificador de Google',asyn
   r=await request('/auth/google/salir',{method:'POST',headers:{...signed,Origin:origin}});
   assert.equal(r.status,303);assert.match(r.headers.getSetCookie()[0],/Max-Age=0/);
   assert.equal((await request('/tiendas/noctiva/dia.webp',{headers:signed})).status,401);
+});
+test('cerrar desde tienda o cliente termina ambos modos en ese navegador',async()=>{
+  for(const path of ['/auth/google/salir','/cliente/salir']){
+    const {request,raw}=setup();
+    try{
+      const merchantFlow=await start(request);
+      const merchant=await request(merchantFlow.callback,{headers:merchantFlow.headers},1_000_000,async()=>({subject:'merchant',email:owner}));
+      const clientStart=await request('/auth/google?modo=cliente&recordar=1');
+      const clientUrl=new URL(clientStart.headers.get('Location'));
+      assert.equal(clientUrl.searchParams.get('prompt'),'select_account');
+      const client=await request('/auth/google/callback?code=example&state='+clientUrl.searchParams.get('state'),
+        {headers:{Cookie:cookie(clientStart,'__Host-noctiva-login-flow')}},1_000_000,async()=>({subject:'client',email:'client@example.com'}));
+      const pending=await start(request);
+      const headers={Cookie:[cookie(merchant,'__Host-noctiva-merchant'),cookie(client,'__Host-pide-paga-customer'),pending.headers.Cookie].join('; ')};
+      assert.equal((await request('/sesion/estado?modo=tienda',{headers})).status,204);
+      assert.equal((await request('/sesion/estado?modo=cliente',{headers})).status,204);
+      const result=await request(path,{method:'POST',headers:{...headers,Origin:origin}});
+      assert.equal(result.headers.get('Location'),'/');
+      assert.equal(result.headers.getSetCookie().filter(c=>c.includes('Max-Age=0')).length,3);
+      assert.equal((await request('/sesion/estado?modo=tienda',{headers})).status,401);
+      assert.equal((await request('/sesion/estado?modo=cliente',{headers})).status,401);
+      assert.equal((await request('/mis-tiendas',{headers})).headers.get('Location'),'/auth/google');
+      assert.equal((await request('/comprar',{headers})).headers.get('Location'),'/auth/google?modo=cliente');
+      assert.equal(raw.prepare('SELECT COUNT(*) AS n FROM store_login_flows').get().n,0);
+    }finally{raw.close();}
+  }
 });
 test('un state incorrecto o una sesión vencida no dan acceso',async()=>{
   const {request}=setup();
@@ -132,7 +159,7 @@ test('el propietario da de alta un producto y recupera su foto privada', async()
 
 test('valida el alta y mantiene los productos separados por tienda y permisos',async()=>{
   const {request,raw}=setup();
-  raw.exec(`INSERT INTO stores VALUES ('otra','Otra tienda');
+  raw.exec(`INSERT INTO stores(slug,name) VALUES ('otra','Otra tienda');
   INSERT INTO store_memberships VALUES ('otra','other-owner','owner'), ('noctiva','staff','staff');`);
   const signed=await login(request,'test-owner',owner);
   const staff=await login(request,'staff','staff@gmail.com');
@@ -176,7 +203,7 @@ test('guardar con solo los tres campos obligatorios muestra el producto sin foto
   const saved=raw.prepare('SELECT id,ingredients,quantity_milli,unit,photo,photo_type FROM store_products').get();
   for(const key of ['ingredients','quantity_milli','unit','photo','photo_type']) assert.equal(saved[key],null);
   const catalog=await request(r.headers.get('Location'),{headers:signed});
-  assert.match(await catalog.text(),/Sin foto<\/span><span class="catalog-caption"><strong>Solo lo esencial<\/strong>.*24,95/s);
+  assert.match(await catalog.text(),/Sin foto<\/span><span class="catalog-caption">.*?<strong>Solo lo esencial<\/strong>.*24,95/s);
   const path='/tiendas/noctiva/productos/'+saved.id;
   const details=await request(path,{headers:signed});
   assert.doesNotMatch(await details.text(),/<dt>Ingredientes|<dt>Cantidad/);
@@ -285,7 +312,7 @@ test('el detalle modifica ficha y existencias en una sola operación, sin repone
 
 test('la papelera y las operaciones de gestión requieren permiso de propietario y mismo origen',async()=>{
   const {request,raw}=setup();
-  raw.exec(`INSERT INTO stores VALUES ('otra','Otra tienda');
+  raw.exec(`INSERT INTO stores(slug,name) VALUES ('otra','Otra tienda');
   INSERT INTO store_memberships VALUES ('otra','other-owner','owner'), ('noctiva','staff','staff');`);
   const signed=await login(request,'test-owner',owner);
   const staff=await login(request,'staff','staff@gmail.com');
@@ -327,7 +354,7 @@ test('la papelera y las operaciones de gestión requieren permiso de propietario
 
 test('el stock suma y resta unidades, no baja de cero y se conserva al restaurar',async()=>{
   const {request,raw}=setup();
-  raw.exec(`INSERT INTO stores VALUES ('otra','Otra tienda');
+  raw.exec(`INSERT INTO stores(slug,name) VALUES ('otra','Otra tienda');
   INSERT INTO store_memberships VALUES ('otra','other-owner','owner'), ('noctiva','staff','staff');`);
   const signed=await login(request,'test-owner',owner);
   const staff=await login(request,'staff','staff@gmail.com');
@@ -433,7 +460,7 @@ test('solo el administrador crea una tienda y aterriza en su portada sin product
   const post=(path,headers,body,from=origin)=>request(path,{method:'POST',
     headers:{...headers,Origin:from,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(body)});
   const list=await (await request('/mis-tiendas',{headers:admin})).text();
-  assert.match(list,/<a class="create-store-link" href="\/mis-tiendas\/nueva"><span class="create-store-label">Crear tienda<\/span>/);
+  assert.match(list,/<a class="ml-create create-store-link" href="\/mis-tiendas\/nueva">[\s\S]*?<span>Crear tienda<\/span>/);
   assert.match(list,/Pide-Paga · Administración/);
   const form=await (await request('/mis-tiendas/nueva',{headers:admin})).text();
   assert.match(form,/Nombre de la tienda/);
@@ -447,7 +474,7 @@ test('solo el administrador crea una tienda y aterriza en su portada sin product
   assert.equal((await post('/mis-tiendas/nueva',admin,{name:'Pide-Paga'})).status,422);
   assert.equal(raw.prepare("SELECT count(*) n FROM stores WHERE slug='pide-paga'").get().n,0);
   const dash=await (await request('/mis-tiendas/pide-paga',{headers:admin})).text();
-  assert.match(dash,/Administración privada/);assert.match(dash,/Productos: 0 · Pedidos: 0/);
+  assert.match(dash,/Administración privada/);assert.match(dash,/0 productos · 0 pedidos/);
   assert.equal((await post('/mis-tiendas/pide-paga',admin,{action:'grant',store:'cafe-del-sol',email:'staff@example.test'})).status,303);
   const staff=await login('member','staff@example.test');
   const staffList=await (await request('/mis-tiendas',{headers:staff})).text();
@@ -518,7 +545,7 @@ test('la barra común abre una vista por opción y reserva ajustes al propietari
     const cases=[
       ['', 'Productos', /id="catalog-heading"/],
       ['/productos/nuevo','Nuevo producto', /id="product-form"/],
-      ['/pedidos','Pedidos', /class="inventory" aria-label="Lista de pedidos"/],
+      ['/pedidos','Pedidos', /class="inventory noctiva-order-list" aria-label="Lista de pedidos"/],
       ['/puntos','Puntos de entrega', /Todavía no hay puntos registrados/],
       ['/puntos?vista=nuevo','Nuevo punto', /class="point-fields(?: [^"]*)?"/],
       ['/productos/papelera','Papelera', /<h2 class="merchant-title sr-only">Papelera<\/h2>/],
@@ -536,7 +563,7 @@ test('la barra común abre una vista por opción y reserva ajustes al propietari
       assert.doesNotMatch(html.match(/<footer[^>]*>.*?<\/footer>/s)?.[0]??'',/Papelera/);
       if(active==='Papelera'){
         assert.doesNotMatch(html,/Al recuperar un producto/);
-        assert.match(html,/<h2 id="product-trash-title">Productos borrados<\/h2>\s*<p>No hay productos borrados\.<\/p>/);
+        assert.match(html,/<h2 id="product-trash-title">Productos borrados<\/h2><\/div>\s*<p>No hay productos borrados\.<\/p>/);
         assert.match(html,/<p>No hay puntos de entrega borrados\.<\/p>/);
         assert.match(html,/<p>No hay pedidos borrados\.<\/p>/);
       }
@@ -545,5 +572,41 @@ test('la barra común abre una vista por opción y reserva ajustes al propietari
     }
     const client=await request('/comprar/noctiva');
     assert.doesNotMatch(await client.text(),/Opciones de tienda/);
+  }finally{raw.close();}
+});
+
+test('guarda y edita el nombre corto y color; el cliente recibe la etiqueta persistida',async()=>{
+  const {request,raw}=setup();
+  try{
+    const auth=await start(request);
+    let response=await request(auth.callback,{headers:auth.headers},1_000_000,async()=>({subject:'fixture-label-owner',email:owner}));
+    const headers={Cookie:cookie(response,'__Host-noctiva-merchant'),Origin:origin};
+    const base='/tiendas/noctiva';
+    const item={name:'Producto de prueba',shortName:'Etiqueta & prueba',badgeColor:'#ABCDEF',stockUnits:'2',saleUnits:'2'};
+    response=await request(base+'/productos/nuevo',{method:'POST',headers,body:productForm(item)});
+    assert.equal(response.status,303);
+    const id=new URL(response.headers.get('Location'),origin).searchParams.get('guardado');
+    const stored=()=>raw.prepare('SELECT short_name,badge_color,stock_units,sale_units FROM store_products WHERE id=?').get(id);
+    assert.deepEqual({...stored()},{short_name:'Etiqueta & prueba',badge_color:'#ABCDEF',stock_units:2,sale_units:2});
+    const editor=await request(base+'/productos/'+id,{headers});
+    assert.match(await editor.text(),/id="short-name"[^>]+value="Etiqueta &amp; prueba"/);
+    const startClient=await request('/auth/google?modo=cliente');
+    const callback='/auth/google/callback?code=fixture&state='+new URL(startClient.headers.get('Location')).searchParams.get('state');
+    response=await request(callback,{headers:{Cookie:startClient.headers.getSetCookie()[0].split(';')[0]}},1_000_000,
+      async()=>({subject:'fixture-label-client',email:'cliente@example.com'}));
+    const customer={Cookie:response.headers.getSetCookie().at(-1).split(';')[0]};
+    for(const suffix of ['', '/productos/'+id]){
+      const html=await (await request('/comprar/noctiva'+suffix,{headers:customer})).text();
+      assert.match(html,/data-product-badge-color="#ABCDEF">Etiqueta &amp; prueba</);
+    }
+    const edit=base+'/productos/'+id+'/editar', edits={...item,previousStock:'2',previousSale:'2'};
+    response=await request(edit,{method:'POST',headers,body:productForm({...edits,badgeColor:'no es un color'})});
+    assert.equal(response.status,422);
+    assert.equal(stored().badge_color,'#ABCDEF');
+    response=await request(edit,{method:'POST',headers,body:productForm({...edits,shortName:'',badgeColor:'#123456'})});
+    assert.equal(response.status,303);
+    assert.deepEqual({...stored()},{short_name:'',badge_color:'#123456',stock_units:2,sale_units:2});
+    const detail=await request('/comprar/noctiva/productos/'+id,{headers:customer});
+    assert.doesNotMatch(await detail.text(),/data-product-badge-color=/);
   }finally{raw.close();}
 });

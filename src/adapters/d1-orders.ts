@@ -1,10 +1,12 @@
 import type { DeliveryPointKind } from './d1-delivery-points.js';
 import type { Database } from '../d1.js';
+import type { DeliveryQuote } from '../delivery-quote.js';
+import type { PaymentSelection } from '../store-payments.js';
 
 export const orderIdPattern='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 export const validOrderId=new RegExp('^'+orderIdPattern+'$');
 export type Order = {id:string;created_at:number;total_cents:number;delivery_point_id:string|null;
-  home_delivery_address:string|null;delivery_point_kind:DeliveryPointKind|null;delivery_point_code:string|null;delivery_point_name:string|null;delivery_point_address:string|null};
+  home_delivery_address:string|null;delivery_point_kind:DeliveryPointKind|null;delivery_point_code:string|null;delivery_point_name:string|null;delivery_point_address:string|null;payment_snapshot?:string|null;shipping_cents:number;delivery_ready_at:number|null;delivery_status:string|null};
 type Line={name:string;unit_cents:number;units:number;extras_label:string;extras_short_label:string|null};
 type Scope={slug:string;tokenHash:string;now:number};
 const owner=`EXISTS (SELECT 1 FROM merchant_account_sessions a
@@ -12,13 +14,13 @@ const owner=`EXISTS (SELECT 1 FROM merchant_account_sessions a
   WHERE m.store_slug=customer_orders.store_slug AND m.access_role='owner'
   AND a.token_hash=? AND a.idle>? AND a.absolute>?)`;
 const merchantArgs=(scope:Scope)=>[scope.slug,scope.tokenHash,scope.now,scope.now] as const;
-const publicFields='id,created_at,total_cents,delivery_point_id,delivery_point_kind,delivery_point_code,delivery_point_name,delivery_point_address,home_delivery_address';
+const publicFields='id,created_at,total_cents,delivery_point_id,delivery_point_kind,delivery_point_code,delivery_point_name,delivery_point_address,home_delivery_address,shipping_cents,delivery_ready_at,delivery_status';
 export const d1Orders=(db:Database)=>({
   async homeDeliveryAvailable(slug:string){
     return (await db.prepare('SELECT home_delivery FROM store_operating_settings WHERE store_slug=? AND home_delivery=1')
       .bind(slug).first<{home_delivery:number}>())!==null;
   },
-  async place(session:string,slug:string,id:string,total:number,now:number,pointId:string|null=null,homeAddress:string|null=null) {
+  async place(session:string,slug:string,id:string,total:number,now:number,pointId:string|null=null,homeAddress:string|null=null,payment:PaymentSelection|null=null,quote:DeliveryQuote|null=null) {
     // One SQLite statement; the trigger snapshots prices, deducts units and clears the cart atomically.
     await db.prepare(`WITH candidate AS (
       SELECT count(*) AS size,sum(c.units*c.price_cents) AS total,
@@ -28,20 +30,27 @@ export const d1Orders=(db:Database)=>({
       SELECT id,kind,code,name,address FROM delivery_points WHERE store_slug=? AND id=? AND active=1
     )
     INSERT INTO customer_orders(id,store_slug,customer_subject,created_at,total_cents,checkout_source,
-      delivery_point_id,delivery_point_kind,delivery_point_code,delivery_point_name,delivery_point_address,home_delivery_address)
-      SELECT ?,?,s.google_subject,?,candidate.total,s.token_hash,p.id,p.kind,p.code,p.name,p.address,?
+      delivery_point_id,delivery_point_kind,delivery_point_code,delivery_point_name,delivery_point_address,home_delivery_address,payment_snapshot,shipping_cents,delivery_ready_at,delivery_status,delivery_lead_hours)
+      SELECT ?,?,s.google_subject,?,candidate.total+?,s.token_hash,p.id,p.kind,p.code,p.name,p.address,?,?,?,?,?,?
       FROM candidate CROSS JOIN customer_sessions s LEFT JOIN selected_point p ON 1=1
       WHERE s.token_hash=? AND s.idle>? AND s.absolute>? AND size>0 AND invalid=0 AND candidate.total=?
+        AND EXISTS(SELECT 1 FROM stores WHERE slug=? AND platform_trashed_at IS NULL)
+        AND (? <> 'noctiva' OR (SELECT payment_json FROM store_operating_settings WHERE store_slug=?) IS ?)
         AND (? IS NULL OR p.id IS NOT NULL)
-        AND (? IS NULL OR (p.id IS NULL AND EXISTS (SELECT 1 FROM store_operating_settings WHERE store_slug=? AND home_delivery=1)))
+        AND (? IS NULL OR (p.id IS NULL AND EXISTS (SELECT 1 FROM store_operating_settings WHERE store_slug=? AND home_delivery=1
+          AND shipping_cents=? AND free_shipping_cents IS ? AND minimum_order_cents=? AND candidate.total>=minimum_order_cents
+          AND lead_hours=? AND radius_km=? AND latitude IS ? AND longitude IS ?)))
         AND (p.id IS NOT NULL OR ? IS NOT NULL OR (
           NOT EXISTS (SELECT 1 FROM delivery_points WHERE store_slug=? AND kind='pickup' AND active=1)
           AND NOT EXISTS (SELECT 1 FROM store_operating_settings WHERE store_slug=? AND home_delivery=1)))
-    ON CONFLICT(id) DO NOTHING RETURNING id`).bind(session,slug,slug,pointId,id,slug,now,homeAddress,session,now,now,total,pointId,homeAddress,slug,homeAddress,slug,slug).first<{id:string}>();
+    ON CONFLICT(id) DO NOTHING RETURNING id`).bind(session,slug,slug,pointId,id,slug,now,quote?.fee??0,homeAddress,payment?JSON.stringify(payment.option):null,quote?.fee??0,quote?.readyAt??null,
+      quote?quote.coverage==='in_range'?'confirmed':quote.coverage:null,quote?.rules.lead_hours??0,session,now,now,total,slug,slug,slug,payment?.config??null,pointId,
+      homeAddress,slug,quote?.rules.shipping_cents??0,quote?.rules.free_shipping_cents??null,quote?.rules.minimum_order_cents??0,
+      quote?.rules.lead_hours??0,quote?.rules.radius_km??3,quote?.rules.latitude??null,quote?.rules.longitude??null,homeAddress,slug,slug).first<{id:string}>();
     return this.receipt(session,slug,id,now);
   },
   receipt(session:string,slug:string,id:string,now:number) {
-    return db.prepare(`SELECT ${publicFields} FROM customer_orders WHERE store_slug=? AND id=? AND EXISTS (
+    return db.prepare(`SELECT ${publicFields},payment_snapshot FROM customer_orders WHERE store_slug=? AND id=? AND EXISTS (
       SELECT 1 FROM customer_sessions s WHERE s.token_hash=? AND s.google_subject=customer_orders.customer_subject
         AND s.idle>? AND s.absolute>?)`).bind(slug,id,session,now,now).first<Order>();
   },
@@ -54,6 +63,11 @@ export const d1Orders=(db:Database)=>({
     const {results}=await db.prepare(`SELECT ${publicFields} FROM customer_orders WHERE store_slug=? AND merchant_trashed_at IS ${trashed?'NOT ':''}NULL AND merchant_purged_at IS NULL AND ${owner}
       ORDER BY created_at DESC,id DESC LIMIT 25 OFFSET ?`).bind(...merchantArgs(scope),(page-1)*24).all<Order>();
     return {orders:results.slice(0,24),next:results.length>24};
+  },
+  async acceptDelivery(scope:Scope,id:string) {
+    return await db.prepare(`UPDATE customer_orders SET delivery_status='accepted',delivery_ready_at=MAX(delivery_ready_at,?+delivery_lead_hours*3600000)
+      WHERE store_slug=? AND id=? AND merchant_trashed_at IS NULL AND delivery_status IN ('out_of_range','unverified') AND ${owner} RETURNING id`)
+      .bind(scope.now,scope.slug,id,scope.tokenHash,scope.now,scope.now).first<{id:string}>() !== null;
   },
   async setTrashed(scope:Scope,id:string,trashed:boolean) {
     return await db.prepare(`UPDATE customer_orders SET merchant_trashed_at=?

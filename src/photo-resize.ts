@@ -66,3 +66,27 @@ export async function prepareExtraPhoto(file:File):Promise<{file:File;preview:HT
     return {file:new File([encoded],encoded.type==='image/webp'?'foto-extra.webp':'foto-extra.jpg',{type:encoded.type}),preview};
   } finally {bitmap.close();canvas.width=canvas.height=1;}
 }
+
+/** Prepare a web header without retaining original metadata or cropping the stored image. */
+export async function prepareHeaderPhoto(file:File):Promise<File>{
+  if(!formats.has(file.type)||!file.size||file.size>maxInputBytes)
+    throw new Error('Elige un JPEG, PNG o WebP de hasta 30 MB.');
+  const bitmap=await createImageBitmap(file).catch(()=>null);
+  if(!bitmap)throw new Error('No se pudo abrir la imagen de cabecera.');
+  const canvas=document.createElement('canvas');
+  try{
+    if(bitmap.width*bitmap.height>maxPixels)throw new Error('La imagen tiene demasiados píxeles para prepararla.');
+    const draw=canvas.getContext('2d',{alpha:false});
+    if(!draw)throw new Error('No se pudo preparar la imagen en este navegador.');
+    for(const {edge,quality} of plans){
+      const [width,height]=fitPhoto(bitmap.width,bitmap.height,edge);
+      canvas.width=width;canvas.height=height;
+      draw.fillStyle='#fff';draw.fillRect(0,0,width,height);draw.drawImage(bitmap,0,0,width,height);
+      let blob=await encode(canvas,'image/webp',quality);
+      if(blob?.type!=='image/webp')blob=await encode(canvas,'image/jpeg',quality);
+      if(blob?.size&&blob.size<=targetBytes&&['image/webp','image/jpeg'].includes(blob.type))
+        return new File([blob],blob.type==='image/webp'?'cabecera.webp':'cabecera.jpg',{type:blob.type});
+    }
+    throw new Error('No se pudo reducir la cabecera lo suficiente.');
+  }finally{bitmap.close();canvas.width=canvas.height=1;}
+}

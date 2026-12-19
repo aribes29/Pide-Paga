@@ -41,8 +41,8 @@ export async function merchantExtras(req:Request,db:Database,scope:Scope,match:R
       const purge={action:base+'/'+row.id+'/eliminar',dialogId:'extra-purge-'+row.id,label:row.name,title:'Eliminar extra',
         warning:'Se eliminará «'+row.name+'» definitivamente y no irá a la papelera.',icon:'bin' as const};
       return `<li>${row.has_photo?extraPhoto(base+'/'+row.id+'/foto',row.name,row.photo_revision):extraPlaceholder}
-        <span class="extra-description"><strong title="${escape(row.name)}">${escape(row.name)}</strong><small class="extra-meta"><span class="extra-list-price">${price(row.price_cents)}</span><span class="extra-state"><span class="extra-inline-separator" aria-hidden="true"> · </span>${row.active?(row.sold_out?'Agotado':'Activo'):(row.sold_out?'Desactivado · Agotado':'Desactivado')}</span></small></span>
-        <div class="extra-row-actions"><a href="${base}/${row.id}" aria-label="Editar ${escape(row.name)}">Editar</a>${trashConfirmTrigger(purge)}</div>
+        <span class="extra-description"><strong title="${escape(row.name)}">${escape(row.name)}</strong><small class="extra-meta"><span class="extra-list-price">${price(row.price_cents)}</span><span class="extra-state"${slug==='noctiva'?(` data-state="${row.active&&!row.sold_out?'active':'inactive'}"`):''}><span class="extra-inline-separator" aria-hidden="true"> · </span>${row.active?(row.sold_out?'Agotado':'Activo'):(row.sold_out?'Desactivado · Agotado':slug==='noctiva'?'No activo':'Desactivado')}</span></small></span>
+        <div class="extra-row-actions"><a href="${base}/${row.id}" aria-label="Editar ${escape(row.name)}"${slug==='noctiva'?' class="extra-edit-link"':''}>${slug==='noctiva'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 20l4.8-1 11-11a1.8 1.8 0 0 0 0-2.6l-1.2-1.2a1.8 1.8 0 0 0-2.6 0l-11 11z M14.5 5.8l3.7 3.7"/></svg>':''}Editar</a>${trashConfirmTrigger(purge)}</div>
         ${trashConfirmDialog(purge)}</li>`;
     }).join('');
     return render(`<section class="extras-manager">
@@ -70,22 +70,28 @@ export async function merchantExtras(req:Request,db:Database,scope:Scope,match:R
     return removed?reply(null,303,{Location:base}):reply(null,404);
   }
   const defaults={name:record?.name??'',label:record?.label??'',price:record?(record.price_cents/100).toFixed(2).replace('.',','):'',active:record?.active??1,soldOut:record?.sold_out??0};
+  const desktopEdit=slug==='noctiva';
+  const photoPicker=desktopEdit
+    ?'<label class="extra-desktop-file-label"><span id="extra-photo-label">Foto (opcional)</span><span class="extra-file-control"><input name="photo" type="file" accept="image/jpeg,image/png,image/webp" aria-labelledby="extra-photo-label"><span class="extra-file-button" aria-hidden="true">Cambiar foto</span><span class="extra-file-name" data-extra-file-name aria-hidden="true">Sin archivo nuevo</span></span></label>'
+    :'<label>Foto (opcional) <input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>';
   const formPage=(draft=defaults,error?:string,status=error?422:200)=>enhanced&&error
-    ?reply(JSON.stringify({error}),status,json):render(`<section class="extras-manager extras-edit"><h3>${editing?'Editar extra':'Nuevo extra'}</h3>
+    ?reply(JSON.stringify({error}),status,json):render(`<section class="extras-manager extras-edit${desktopEdit?' noctiva-extra-edit':''}"><h3>${editing?'Editar extra':'Nuevo extra'}</h3>
     <form class="extras-editor" method="post" action="${base}/${key}" enctype="multipart/form-data" data-extra-form>
     ${error?`<p class="notice error" role="alert" data-notice-only tabindex="-1">${escape(error)}</p>`:''}
     <label>Nombre <input name="name" required maxlength="80" value="${escape(draft.name)}"></label>
     <label>Nombre corto <input name="label" maxlength="24" placeholder="Ej. Calabaza" value="${escape(draft.label)}"></label>
     <div class="extras-price-field"><label for="extra-unit-price">Precio por unidad</label>
       <span class="extras-price-line"><input id="extra-unit-price" name="price" inputmode="decimal" aria-describedby="extra-price-unit" required maxlength="9" value="${escape(draft.price)}"><span id="extra-price-unit">(€)</span></span></div>
+    <div class="extras-detail-row">
     <div class="extras-photo-field">
-      <label>Foto (opcional) <input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
+      ${photoPicker}
       <small aria-live="polite" data-extra-photo-status></small>
       <div data-extra-preview>${record?.has_photo?extraPhoto(base+'/'+key+'/foto',record.name,record.photo_revision):extraPlaceholder}</div>
     </div>
     <div class="extras-toggles">
       <label class="extras-switch"><input name="active" type="checkbox" value="1"${draft.active?' checked':''}> Activo en todos los productos</label>
       <label class="extras-switch"><input name="sold_out" type="checkbox" value="1"${draft.soldOut?' checked':''}> Producto agotado</label>
+    </div>
     </div>
     <div class="extras-actions"><button type="submit">Guardar extra</button><a href="${base}">Cancelar</a></div>
     </form></section>`,status);
@@ -165,6 +171,7 @@ export const merchantExtrasCss=`
 .extras-toggles{display:flex;align-items:center;flex-wrap:wrap;gap:.25rem 1rem}
 
 .extras-manager form{display:grid;gap:.75rem}
+.extras-detail-row{display:contents}
 .extras-manager [data-extra-photo-status]:empty{display:none}
 .extras-price-line{display:flex;gap:.45rem;align-items:center}
 .extras-price-line>input{width:5.5rem;max-width:calc(100% - 2.15rem);min-width:0;min-height:44px;box-sizing:border-box;text-align:center}

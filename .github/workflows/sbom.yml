@@ -1,0 +1,30 @@
+name: SBOM por versión
+
+on:
+  push:
+    branches: [staging, main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sbom:
+    name: Generar CycloneDX desde el lockfile
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: node scripts/generate-sbom.mjs --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom-${{ github.sha }}
+          path: sbom-artifacts/
+          if-no-files-found: error
+          retention-days: 90

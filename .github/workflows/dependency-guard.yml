@@ -1,0 +1,51 @@
+name: Seguridad de dependencias npm
+
+on:
+  pull_request:
+    branches: [develop, staging, main]
+  schedule:
+    - cron: '37 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-review:
+    name: Revisar avisos de dependencias del PR
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@40c09b7dc99638e5ddb0bfd91c1673effc064d8a # v4.8.1
+        with:
+          fail-on-severity: low
+          fail-on-scopes: 'runtime, development, unknown'
+
+  npm-registry:
+    name: Verificar versiones en el registro npm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Probar el comprobador sin red
+        run: node --test test/npm-dependencies.test.mjs
+      - name: Verificar cambios del PR
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/check-npm-dependencies.mjs pr "$BASE_SHA" "$HEAD_SHA"
+      - name: Vigilar develop, staging y main
+        if: github.event_name != 'pull_request'
+        run: node scripts/check-npm-dependencies.mjs daily

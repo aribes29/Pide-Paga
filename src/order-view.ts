@@ -11,7 +11,7 @@ const euro=new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'});
 const date=new Intl.DateTimeFormat('es-ES',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Madrid'});
 export const money=(cents:number)=>euro.format(cents/100);
 export const orderRef=(id:string)=>id.slice(0,8).toUpperCase();
-export const merchantOrderPath=new RegExp('^/tiendas/([a-z0-9]+(?:-[a-z0-9]+)*)/pedidos(?:/('+orderIdPattern+')(?:/(borrar|recuperar|eliminar))?)?$');
+export const merchantOrderPath=new RegExp('^/tiendas/([a-z0-9]+(?:-[a-z0-9]+)*)/pedidos(?:/('+orderIdPattern+')(?:/(borrar|recuperar|eliminar|aceptar-envio))?)?$');
 export const merchantOrderStatusPath=/^\/tiendas\/([a-z0-9]+(?:-[a-z0-9]+)*)\/pedidos\/estado$/;
 type Scope={slug:string;tokenHash:string;now:number};
 const deliveryLabel=(o:Order):string|null=>o.home_delivery_address?'A domicilio':o.delivery_point_kind&&o.delivery_point_code
@@ -50,7 +50,7 @@ export function orderPurgePage(slug:string,name:string,id:string) {
 export function orderTrashSection(slug:string,orders:readonly Order[],status:string|null,page:number,next:boolean){
   const trash=merchantTrashUrl(slug),base='/tiendas/'+encodeURIComponent(slug);
   const links=(p:number)=>trash+'?pagina-pedidos='+p;
-  return `<section class="inventory" aria-labelledby="order-trash-title"><h2 id="order-trash-title">Pedidos borrados</h2>
+  return `<section class="inventory${slug==='noctiva'?' utility-trash':''}" aria-labelledby="order-trash-title"><div class="trash-heading"><h2 id="order-trash-title">Pedidos borrados</h2>${slug==='noctiva'&&orders.length?`<span class="trash-count" aria-label="${orders.length} ${orders.length===1?'elemento':'elementos'}${page>1||next?' en esta página':''}">${orders.length}</span>`:''}</div>
     ${status==='recuperado'?'<p class="notice success" role="status" data-notice-query="pedido">Pedido recuperado.</p>':''}
     ${orders.length?`<ul class="trash-list">${orders.map(o=>{
       const purge=purgeOrder(slug,o.id);
@@ -70,6 +70,8 @@ export async function merchantOrderPage(req:Request,db:Database,scope:Scope,name
     return merchantPage(name,'Pedido '+orderRef(id),`${liveOrderTools(base,count?.count??0,{lifetime:count?.lifetime,revision:count?.revision})}<section class="inventory order-detail-summary" aria-label="Resumen del pedido"><p>${escape(name)} · ${meta(detail)}</p>
     ${detail.home_delivery_address?`<p><strong>A domicilio</strong> · ${escape(detail.home_delivery_address)}</p>`:''}
     ${!detail.home_delivery_address&&deliveryLabel(detail)?`<p><strong>${escape(deliveryLabel(detail)!)}</strong>${detail.delivery_point_address?' · '+escape(detail.delivery_point_address):''}</p>`:''}
+    ${detail.delivery_status==='out_of_range'||detail.delivery_status==='unverified'?`<p><strong>Pendiente de aceptación</strong> · ${detail.delivery_status==='out_of_range'?'Fuera del radio de reparto.':'No se pudo verificar el radio de reparto.'}</p><form method="post" action="${base}/pedidos/${detail.id}/aceptar-envio"><button type="submit">Aceptar reparto</button></form>`:detail.delivery_status==='accepted'?'<p>Reparto aceptado.</p>':''}
+    ${detail.delivery_ready_at?`<p>Posible entrega a partir de ${date.format(detail.delivery_ready_at)}; hora no garantizada.</p><p>Envío: ${money(detail.shipping_cents)}</p>`:''}
     <ul class="inventory-list">${detail.lines.map(l=>`<li class="order-detail-line">
       <div class="order-line-product"><strong class="order-line-name">${escape(l.name)}</strong>
       ${l.extras_label?`<small class="order-line-extras" title="Extras: ${escape(l.extras_label)}">Extras: ${escape(l.extras_short_label??l.extras_label)}</small>`:''}</div>
@@ -83,12 +85,21 @@ export async function merchantOrderPage(req:Request,db:Database,scope:Scope,name
   // Snapshot the revision first: changes between these reads trigger another refresh.
   const count=await repo.count(scope);
   const {orders,next}=await repo.list(scope,page);
+  const noctiva=scope.slug==='noctiva',total=count?.count??0;
   return merchantPage(name,'Pedidos de '+name,`${liveOrderTools(base,count?.count??0,{refreshList:page===1,lifetime:count?.lifetime,revision:count?.revision})}
-    <section class="inventory" aria-label="Lista de pedidos" data-order-list-panel>
+    ${noctiva?`<header class="noctiva-orders-heading"><h2>Pedidos</h2><span data-order-title-count>${total} ${total===1?'pedido':'pedidos'}</span></header>`:''}
+    <section class="inventory${noctiva?' noctiva-order-list':''}" aria-label="Lista de pedidos" data-order-list-panel>
     ${new URL(req.url).searchParams.get('pedido')==='borrado'?'<p class="point-toast order-trash-toast" role="status" data-order-trash-toast data-notice-query="pedido">Pedido enviado a la papelera.</p>':''}
     <template data-order-trash-icon>${trashIcon}</template>
     <ul class="inventory-list"${page===1?' data-live-order-list':''}${orders.length?'':' hidden'}>${orders.map(o=>{
       const delivery=deliveryLabel(o);
+      if(noctiva){
+        const ref=orderRef(o.id),url=base+'/pedidos/'+o.id;
+        return `<li data-order-id="${o.id}"><span class="order-list-meta"><strong class="order-list-reference">Pedido ${ref}</strong>
+          <small class="order-list-delivery${delivery?' order-fulfilment'+(o.home_delivery_address?' order-fulfilment-home':''):''}"${delivery?' title="'+escape(delivery)+'"':' hidden'}>${delivery?escape(delivery):''}</small>${meta(o)}</span>
+          <div class="order-row-actions"><a class="order-detail-link" href="${url}" aria-label="Ver detalle del pedido ${ref}">Ver detalle</a>
+          <strong class="order-list-total">${money(o.total_cents)}</strong>${moveOrder(url,ref)}</div></li>`;
+      }
       return `<li data-order-id="${o.id}"><span class="order-list-meta"><a href="${base}/pedidos/${o.id}">Pedido ${orderRef(o.id)}</a>
       ${delivery?`<small class="order-list-delivery">${escape(delivery)}</small>`:''}${meta(o)}</span><div class="order-row-actions"><strong>${money(o.total_cents)}</strong>${moveOrder(base+'/pedidos/'+o.id,orderRef(o.id))}</div></li>`;
     }).join('')}</ul>

@@ -1,6 +1,8 @@
 /dist/
+/sbom-artifacts/
 /node_modules/
 /src/browser-asset.ts
+/src/platform-sbom-generated.ts
 /src/showcase-assets.ts
 .env
 .env.*
