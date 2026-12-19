@@ -181,8 +181,12 @@ export const noctivaUtilitiesCss=`
 }
 
 /* Keep the compact file picker native outside the desktop edit screen. */
-.noctiva-extra-edit .extra-file-control{display:contents}
-.noctiva-extra-edit :is(.extra-file-button,.extra-file-name){display:none}
+.noctiva-extra-edit .extra-file-control{position:relative;display:flex;align-items:center;gap:6px;min-width:0;min-height:44px;padding:6px;border:1px solid var(--n-custom-border);border-radius:8px}
+.noctiva-extra-edit .extra-file-control input[type=file]{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.noctiva-extra-edit .extra-file-button{flex:none;font-weight:650}
+.noctiva-extra-edit .extra-file-name{overflow-wrap:anywhere;min-width:0}
+.noctiva-extra-edit .extra-file-control:focus-within{outline:2px solid var(--n-custom-focus)}
+
 @media(min-width:800px){
   .noctiva-ui.merchant-ui .client-shell:has(> .noctiva-extra-edit) .merchant-nav a[href$="/extras"][aria-current=page]{
     background:var(--utility-sage);color:var(--utility-action-ink);border-color:transparent;box-shadow:none;

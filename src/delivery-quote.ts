@@ -17,6 +17,7 @@ export function distanceKm(a:Position,b:Position) {
   const h=Math.sin((b.lat-a.lat)*rad/2)**2+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin((b.lng-a.lng)*rad/2)**2;
   return 6371.0088*2*Math.asin(Math.sqrt(Math.min(1,Math.max(0,h))));
 }
+export const hasGeocoder=(r:DeliveryRules,key?:string)=>!!key&&r.latitude!==null&&r.longitude!==null&&valid({lat:r.latitude,lng:r.longitude});
 export async function checkCoverage(r:DeliveryRules,address:string,key?:string,http:typeof fetch=fetch):Promise<Coverage>{
   if(!key||r.latitude===null||r.longitude===null||!valid({lat:r.latitude,lng:r.longitude}))return 'unverified';
   try {

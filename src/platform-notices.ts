@@ -1,4 +1,4 @@
-export const noticeAssets='<link rel="stylesheet" href="/avisos.css"><script type="module" src="/avisos.js"></script>';
+export const noticeAssets='<link rel="stylesheet" href="/avisos.css"><script type="module" src="/avisos.js"></script><script type="module" src="/vigilancia-sesion.js"></script>';
 
 export const noticeCss=`
 body:has(.shop-actions,.client-dock){--platform-toast-base:76px}

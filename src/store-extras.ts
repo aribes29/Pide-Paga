@@ -70,7 +70,7 @@ export async function merchantExtras(req:Request,db:Database,scope:Scope,match:R
     return removed?reply(null,303,{Location:base}):reply(null,404);
   }
   const defaults={name:record?.name??'',label:record?.label??'',price:record?(record.price_cents/100).toFixed(2).replace('.',','):'',active:record?.active??1,soldOut:record?.sold_out??0};
-  const desktopEdit=editing&&slug==='noctiva';
+  const desktopEdit=slug==='noctiva';
   const photoPicker=desktopEdit
     ?'<label class="extra-desktop-file-label"><span id="extra-photo-label">Foto (opcional)</span><span class="extra-file-control"><input name="photo" type="file" accept="image/jpeg,image/png,image/webp" aria-labelledby="extra-photo-label"><span class="extra-file-button" aria-hidden="true">Cambiar foto</span><span class="extra-file-name" data-extra-file-name aria-hidden="true">Sin archivo nuevo</span></span></label>'
     :'<label>Foto (opcional) <input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>';

@@ -28,6 +28,9 @@ jobs:
       - name: Navegador (catálogo y gestión)
         run: npm run test:e2e
         timeout-minutes: 8
+      - name: Navegador (administración e inventario SBOM)
+        run: node --test --test-force-exit test/e2e/platform-store-admin.test.mjs test/e2e/platform-user-revocation.test.mjs
+        timeout-minutes: 3
       - name: Navegador (reparto a domicilio)
         run: node --test test/e2e/reparto.test.mjs
         timeout-minutes: 3

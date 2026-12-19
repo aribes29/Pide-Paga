@@ -1,4 +1,4 @@
-type SqlValue = string | number | ArrayBuffer | null;
+export type SqlValue = string | number | ArrayBuffer | null;
 interface Statement {
   bind(...values: SqlValue[]): Statement;
   first<T>(): Promise<T | null>;

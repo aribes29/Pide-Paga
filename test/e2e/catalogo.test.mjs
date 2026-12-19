@@ -229,16 +229,20 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     });
     await page.getByRole('link',{name:'Volver a Mis tiendas'}).click();
     await page.getByRole('link',{name:'Pide-Paga · Administración',exact:true}).click();
-    await page.getByRole('heading',{name:'Café de prueba',exact:true}).waitFor();
+    await page.locator('#seccion-3 summary').click();
+    const platformStore=page.getByRole('combobox',{name:'Tienda',exact:true});
+    await platformStore.selectOption({label:'Café de prueba'});
+    await page.getByRole('button',{name:'Ver tienda seleccionada'}).click();
+    await page.getByRole('link',{name:'Entrar en Café de prueba',exact:true}).waitFor();
     await page.getByRole('link',{name:'Volver a Mis tiendas'}).click();
-    await page.getByRole('link',{name:'NOCTIVA',exact:true}).click();
+    await page.getByRole('link',{name:/(?:Entrar en|Ver tienda) NOCTIVA/}).click();
     const newProduct=page.getByRole('link',{name:'Nuevo producto',exact:true});
     const shopBack=page.getByRole('link',{name:'Volver a Mis tiendas',exact:true});
     const [shopBackBox,initialInventoryBox]=await Promise.all([shopBack.boundingBox(),page.getByRole('region',{name:'Productos',exact:true}).boundingBox()]);
     assert.ok(shopBackBox && initialInventoryBox && shopBackBox.y>=initialInventoryBox.y+initialInventoryBox.height);
     await shopBack.click();
     await page.waitForURL(localOrigin+'/mis-tiendas');
-    await page.getByRole('link',{name:'NOCTIVA',exact:true}).click();
+    await page.getByRole('link',{name:/(?:Entrar en|Ver tienda) NOCTIVA/}).click();
     await newProduct.click();
     await checkMerchantTabBackLinks(page);
     await page.getByRole('navigation',{name:'Opciones de tienda'}).getByRole('link',{name:'Productos',exact:true}).click();
@@ -257,14 +261,12 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
       assert.ok(stock.x<sale.x&&near(stock.y,sale.y)&&near(stock.width,sale.width),JSON.stringify(boxes));
       const preview=await current.locator('.product-customer-preview').boundingBox();
       assert.ok(description.y>=bottom(name)&&ingredients.y>=bottom(description)&&preview&&preview.y>=bottom(ingredients));
-      const isCreate=await current.locator('[data-noctiva-create]').count()>0;
+      const [upload,footer]=await Promise.all([current.locator('.product-drop').boundingBox(),current.locator('.product-edit-footer').boundingBox()]);
+      assert.ok(upload&&footer&&upload.y>=bottom(sale)&&footer.y>=bottom(upload)+8,JSON.stringify({boxes,upload,footer}));
+      assert.equal(await current.locator('.product-edit-footer').evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
       const beside=name.x+name.width<=photo.x+2;
-      if(isCreate){
-        assert.ok(preview.y>=bottom(sale),JSON.stringify(boxes));
-        assert.ok(beside?Math.abs(preview.y-photo.y)<60:photo.y>=bottom(preview),JSON.stringify({boxes,preview}));
-      }else if(!beside){
-        assert.ok(photo.y>=bottom(preview)&&quantity.y>=bottom(photo),JSON.stringify({boxes,preview}));
-      }
+      if(beside)assert.ok(footer.x>=preview.x+preview.width&&Math.abs(footer.x-upload.x)<2,JSON.stringify({preview,footer,upload}));
+      else assert.ok(quantity.y>=bottom(preview),JSON.stringify({boxes,preview}));
       assert.ok(await current.locator('#description,#ingredients').evaluateAll(fields=>fields.every(field=>
         field.rows===2 && parseFloat(getComputedStyle(field).height)>=2*parseFloat(getComputedStyle(field).lineHeight))));
       assert.equal(await current.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -610,8 +612,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await page.waitForURL(localOrigin+'/');
     assert.equal(raw.prepare('SELECT count(*) n FROM merchant_account_sessions').get().n,0);
 
-    const google=page.getByRole('link',{name:'Continuar con Google',exact:true});
-    await page.getByLabel('Tipo de acceso').selectOption('client');
+    const google=page.getByRole('link',{name:'Buscar tiendas · Continuar con Google',exact:true});
     assert.equal(await google.getAttribute('href'),'/auth/google?modo=cliente');
     await page.getByLabel('Recordarme en este dispositivo').check();
     assert.equal(await google.getAttribute('href'),'/auth/google?modo=cliente&recordar=1');
@@ -625,7 +626,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     const [customerName,customerValue]=customerLogin.headers.getSetCookie().at(-1).split(';')[0].split('=');
     await context.addCookies([{name:customerName,value:customerValue,url:localOrigin,secure:true,httpOnly:true,sameSite:'Lax'}]);
     await page.goto(localOrigin+'/comprar');
-    await page.getByRole('link',{name:'NOCTIVA',exact:true}).click();
+    await page.getByRole('link',{name:/(?:Entrar en|Ver tienda) NOCTIVA/}).click();
     await page.getByRole('heading',{name:'La carta'}).waitFor();
     const beforeDock=await page.getByRole('link',{name:/Ver pedido.*0,00/}).boundingBox();
     assert.ok(beforeDock && beforeDock.y+beforeDock.height<=page.viewportSize().height);
@@ -791,11 +792,11 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     assert.equal(await cart.isVisible(),false);
     assert.equal(await page.locator('[data-order-receipt]').count(),0);
     assert.equal(new URL(page.url()).searchParams.has('pedido'),false);
-    await page.getByRole('link',{name:/Ver pedido.*0,00/}).click();
-    assert.equal(await cart.isVisible(),true);
-    const cartBack=cart.getByRole('link',{name:'Volver a la carta',exact:true});
-    await checkBackLink(cartBack,'/comprar/noctiva#customer-products');
-    await cartBack.click();
+    const emptyCart=page.getByRole('link',{name:/Ver pedido.*0,00/});
+    assert.equal(await emptyCart.getAttribute('aria-disabled'),'true');
+    assert.equal(await emptyCart.getAttribute('tabindex'),'-1');
+    await emptyCart.evaluate(el=>el.click());
+    assert.equal(await cart.isVisible(),false);
     await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();
     await page.waitForURL(localOrigin+'/');
 
@@ -958,7 +959,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     for(const migration of ['0014_brasa_barrio_demo','0015_brasa_barrio_owner'])
       raw.exec(await readFile(new URL('../../drizzle/'+migration+'.sql',import.meta.url),'utf8'));
     await preview.goto(localOrigin+'/comprar');
-    await preview.getByRole('link',{name:'Brasa & Barrio',exact:true}).click();
+    await preview.getByRole('link',{name:/(?:Entrar en|Ver tienda) Brasa & Barrio/}).click();
     await preview.getByRole('heading',{name:'Brasa & Barrio',exact:true}).waitFor();
     assert.equal(await preview.locator('.catalog-grid li').count(),5);
     await preview.locator('.catalog-grid img').evaluateAll(imgs=>Promise.all(imgs.map(img=>{img.loading='eager';return img.decode();})));
@@ -972,7 +973,7 @@ test('conserva los datos tras rechazar una foto y guarda una foto grande reducid
     await preview.getByRole('link',{name:/Ver pedido.*9,80/}).click();
     await preview.getByRole('dialog').getByText('+ Queso extra',{exact:true}).waitFor();
     await board.goto(localOrigin+'/mis-tiendas');
-    await board.getByRole('link',{name:'Brasa & Barrio',exact:true}).click();
+    await board.getByRole('link',{name:/(?:Entrar en|Ver tienda) Brasa & Barrio/}).click();
     await board.getByRole('heading',{name:'Brasa & Barrio',exact:true}).waitFor();
     assert.equal(await board.locator('.catalog-grid li').count(),5);
     await board.getByRole('link',{name:'Pedidos',exact:true}).waitFor();
@@ -1751,7 +1752,7 @@ test('centra los distintivos de NOCTIVA y conserva sus colores entre carta, fich
       if(url.origin!==origin)return route.abort();
       if(url.pathname==='/tiendas/noctiva')return route.fulfill({contentType:'text/html; charset=utf-8',body:merchantHtml});
       if(url.pathname==='/comprar/noctiva')return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
-      const asset=url.pathname.startsWith('/comprar/noctiva/productos/')
+      const asset=url.pathname.startsWith('/sesion/')?await request(url.pathname+url.search,{headers:{Cookie:url.searchParams.get('modo')==='tienda'?merchantCookie:cookie}}):url.pathname.startsWith('/comprar/noctiva/productos/')
         ?await request(url.pathname,{headers:{Cookie:cookie}}):url.pathname.startsWith('/tiendas/noctiva/')
         ?await request(url.pathname,{headers:{Cookie:merchantCookie}}):await worker.fetch(new Request(url),env);
       return route.fulfill({status:asset.status,headers:Object.fromEntries(asset.headers),body:Buffer.from(await asset.arrayBuffer())});
@@ -2168,13 +2169,14 @@ test('gestión NOCTIVA a 360 px: editar sin perder cambios, inventario y navegac
     const createPreview=create.locator('.product-customer-preview');
     for(const width of [360,1366]){
       await page.setViewportSize({width,height:800});
-      const [previewBox,photoTop,pickerBox,saveBox,cancelBox]=await Promise.all([
-        createPreview.boundingBox(),create.locator('.product-create-side').boundingBox(),picker.boundingBox(),saveCreate.boundingBox(),cancelCreate.boundingBox()
+      const [previewBox,upload,stock,pickerBox,saveBox,cancelBox]=await Promise.all([
+        createPreview.boundingBox(),create.locator('.product-drop').boundingBox(),create.locator('#initial-sale').boundingBox(),
+        picker.boundingBox(),saveCreate.boundingBox(),cancelCreate.boundingBox()
       ]);
-      assert.ok(previewBox&&photoTop&&pickerBox&&saveBox&&cancelBox);
-      assert.ok(saveBox.y>=pickerBox.y+pickerBox.height&&Math.abs(saveBox.y-cancelBox.y)<2);
-      if(width>=1024)assert.ok(photoTop.x>=previewBox.x+previewBox.width&&Math.abs(photoTop.y-previewBox.y)<2);
-      else assert.ok(photoTop.y>=previewBox.y+previewBox.height);
+      assert.ok(previewBox&&upload&&stock&&pickerBox&&saveBox&&cancelBox);
+      assert.ok(upload.y>=stock.y+stock.height&&saveBox.y>=upload.y+upload.height+8&&Math.abs(saveBox.y-cancelBox.y)<2);
+      if(width>=1024)assert.ok(upload.x>=previewBox.x+previewBox.width&&saveBox.x>=upload.x);
+      else assert.ok(upload.y>=previewBox.y+previewBox.height);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     }
     await create.locator('input[name=photo]').setInputFiles({name:'nueva.png',mimeType:'image/png',buffer:photo});
@@ -2535,7 +2537,12 @@ test('Ajustes: disposicion, entrega, equipo, pago y horario sin Google Maps',{ti
     await page.keyboard.press('Enter');
     assert.equal(await panel.locator('[data-settings-fold="4"]').getAttribute('open'),'');
     assert.equal(await panel.locator('[data-settings-fold="1"]').getAttribute('open'),null);
-    await panel.locator('[data-settings-fold="1"] summary').click();
+    await panel.locator('[data-settings-fold="1"] > summary').click();
+    const directorySettings=panel.locator('.settings-directory-extra');
+    assert.equal(await directorySettings.getAttribute('open'),null);
+    await directorySettings.locator('summary').click();
+    assert.ok(await directorySettings.locator('select[name=directory_category]').isVisible());
+    await directorySettings.locator('summary').click();
     await panel.getByLabel('Reparto a domicilio').check();
     const costInputs=panel.locator('.settings-costs .settings-cost :is(input,select)');
     for(const name of ['shipping_cents','minimum_order_cents','lead_hours']){
@@ -2547,7 +2554,7 @@ test('Ajustes: disposicion, entrega, equipo, pago y horario sin Google Maps',{ti
     const km=panel.getByRole('spinbutton',{name:'Kilómetros de reparto'});
     await panel.getByRole('slider').fill('8');
     assert.equal(await km.inputValue(),'8');
-    await km.fill('31');
+    await km.fill('501');
     assert.ok(await panel.getByRole('button',{name:'Guardar ajustes'}).isDisabled());
     await km.fill('7');
     assert.equal(await panel.getByRole('slider').inputValue(),'7');
@@ -2649,7 +2656,7 @@ test('Ajustes: disposicion, entrega, equipo, pago y horario sin Google Maps',{ti
         const knob=getComputedStyle(track,'::before');
         const rect=el=>el.getBoundingClientRect().toJSON();
         return {track:rect(track),state:rect(track.parentElement.querySelector('[data-hour-state]')),knobWidth:parseFloat(knob.width),knobRight:parseFloat(knob.right),
-          fields:[...day.querySelectorAll('input[type=time]')].map(rect),row:rect(day)};
+          fields:[...day.querySelectorAll('input[data-time-24h]')].map(rect),row:rect(day)};
       });
       assert.equal(geometry.track.height,20);
       assert.ok(geometry.track.bottom<geometry.state.top);
@@ -2674,6 +2681,7 @@ test('Ajustes: disposicion, entrega, equipo, pago y horario sin Google Maps',{ti
     assert.match(await panel.locator('[data-preview-hours]').innerText(),/Lun.*Vie.*09:00.*fin de semana cerrado/);
     await page.setViewportSize({width:1366,height:900});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.equal(await panel.locator('.settings-aside').evaluate(el=>getComputedStyle(el).position),'sticky');
     const [dayBox,headBox,firstBox]=await Promise.all([monday.boundingBox(),monday.locator('.store-hours-head').boundingBox(),monday.getByLabel('Apertura 1').boundingBox()]);
     assert.ok(dayBox&&headBox&&firstBox&&firstBox.x>=headBox.x+headBox.width);
     await page.setViewportSize({width:360,height:800});
@@ -2788,8 +2796,9 @@ test('Apariencia de NOCTIVA: dos modos, cabecera reversible y tema aplicado sin 
     assert.equal(await section.getAttribute('open'),null);
     assert.equal(await page.locator('[data-settings-fold="1"]').getAttribute('open'),'');
     assert.match(await section.evaluate(el=>getComputedStyle(el,'::details-content').transitionDuration),/1s/);
-    await section.locator('summary').focus();await page.keyboard.press('Enter');
+    await section.locator(':scope > summary').focus();await page.keyboard.press('Enter');
     assert.equal(await page.locator('[data-settings-fold="1"]').getAttribute('open'),null);
+    await editor.getByRole('heading',{name:'Colores',exact:true}).waitFor();
     const color=(key)=>editor.locator('[data-palette-text="'+key+'"]');
     const cover=editor.locator('[data-appearance-image]');
     assert.equal(await color('bg').inputValue(),'#1B1226');
@@ -3044,7 +3053,8 @@ test('Apariencia de NOCTIVA: dos modos, cabecera reversible y tema aplicado sin 
       ['/extras/_tema','.extras-actions button[type=submit]']
     ]){
       await other.goto(merchant+suffix);
-      assert.equal(await other.locator(selector).first().evaluate(bg),'rgb(57, 94, 81)',suffix+' '+selector);
+      const control=other.locator(selector).first();
+      assert.equal(await control.evaluate(bg),'rgb(57, 94, 81)',suffix+' '+selector);
     }
     await other.goto(merchant+'?vista=ajustes');
     await other.locator('#theme').click();
@@ -3131,6 +3141,11 @@ test('NOCTIVA: Entrega, Nuevo punto, Extras y Papelera en claro y oscuro a 360 p
           return item.left>=bars.left&&item.right<=bars.right;
         });
         assert.ok(await page.locator('#merchant-scroll-hint').isVisible());
+        for(const icon of await page.locator('.trash-purge,.product-edit-trash').all()){
+          assert.ok(await icon.locator('svg').count());
+          assert.ok(await icon.getAttribute('aria-label'));
+          assert.equal((await icon.innerText()).trim(),'');
+        }
         const controls=page.locator(action);
         for(const el of await controls.all()){
           assert.deepEqual(await el.evaluate(fillStyle),['rgb(95, 143, 90)','none'],label);
@@ -3400,5 +3415,63 @@ test('Editar extra de NOCTIVA: ficha y controles compactos de escritorio',{timeo
     const saved=raw.prepare("SELECT name,label,price_cents,active,sold_out,photo FROM store_extras WHERE id='_calabaza'").get();
     assert.deepEqual([saved.name,saved.label,saved.price_cents,saved.active,saved.sold_out],['Semillas de calabaza','Calabaza',20,1,1]);
     assert.deepEqual(Buffer.from(saved.photo),photo);
+  }finally{await browser?.close();raw.close();}
+});
+test('el directorio cliente sigue el esquema claro u oscuro sin recoloreado automático',async()=>{
+  const {request,raw,env}=setup();
+  let browser;
+  try{
+    const first=await request('/auth/google?modo=cliente');
+    const flow=first.headers.getSetCookie()[0].split(';')[0];
+    const state=new URL(first.headers.get('Location')).searchParams.get('state');
+    const login=await request('/auth/google/callback?code=fixture&state='+state,{headers:{Cookie:flow}},1_000_000,
+      async()=>({subject:'directory-theme-customer',email:'directory@example.com'}));
+    const cookie=login.headers.getSetCookie().at(-1).split(';')[0];
+    const show=await request('/comprar',{headers:{Cookie:cookie}});
+    assert.equal(show.status,200);
+    const html=await show.text();
+    browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined});
+    const page=await browser.newPage({viewport:{width:1366,height:800},colorScheme:'light'});
+    await page.route('**/*',async route=>{
+      const url=new URL(route.request().url());
+      if(url.origin!==origin)return route.abort();
+      if(url.pathname==='/comprar')return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
+      const response=await request(url.pathname+url.search,{headers:{Cookie:cookie}})??await worker.fetch(new Request(url),env);
+      return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
+    });
+    const cdp=await page.context().newCDPSession(page);
+    const colors=async()=>{
+      await page.goto(origin+'/comprar');
+      const link=page.getByRole('link',{name:/(?:Entrar en|Ver tienda) NOCTIVA/});
+      await link.scrollIntoViewIfNeeded();
+      const box=await link.boundingBox();
+      assert.ok(box);
+      const img=await page.screenshot();
+      return page.evaluate(async({data,box})=>{
+        const blob=new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type:'image/png'});
+        const bmp=await createImageBitmap(blob);
+        const canvas=document.createElement('canvas');canvas.width=bmp.width;canvas.height=bmp.height;
+        const ctx=canvas.getContext('2d');ctx.drawImage(bmp,0,0);
+        const pixel=(x,y)=>Array.from(ctx.getImageData(x,y,1,1).data);
+        return {page:pixel(5,350),tile:pixel(Math.floor(box.x+box.width-6),Math.floor(box.y+box.height/2)),title:getComputedStyle(document.querySelector('h1')).color};
+      },{data:img.toString('base64'),box});
+    };
+    const checkPalette=(seen,expected)=>{
+      // Brave can perturb canvas readback by a small number of RGB levels.
+      assert.equal(seen.title,expected.title);
+      for(const field of ['page','tile']){
+        assert.equal(seen[field][3],255);
+        assert.ok(seen[field].slice(0,3).every((n,i)=>Math.abs(n-expected[field][i])<=2),JSON.stringify({field,seen,expected}));
+      }
+    };
+    const light={page:[245,235,221],tile:[84,126,79],title:'rgb(0, 0, 0)'};
+    const dark={page:[27,18,38],tile:[84,126,79],title:'rgb(255, 255, 255)'};
+    checkPalette(await colors(),light);
+    await page.emulateMedia({colorScheme:'dark'});
+    checkPalette(await colors(),dark);
+    await cdp.send('Emulation.setAutoDarkModeOverride',{enabled:true});
+    checkPalette(await colors(),dark);
+    await page.emulateMedia({colorScheme:'light'});
+    checkPalette(await colors(),light);
   }finally{await browser?.close();raw.close();}
 });

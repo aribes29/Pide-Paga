@@ -63,7 +63,7 @@ export function productsPage(name:string, base:string, feedback?:FormError, item
         <div class="product-edit-actions">
           <button form="product-form" type="submit">${item?'Modificar producto':'Guardar producto'}</button>
           <a href="${back}">Cancelar</a>
-          ${item?`<button type="button" data-product-trash class="danger-button product-edit-trash" aria-label="Borrar producto" title="Borrar producto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/></svg></button>`:''}
+          ${item?`<button type="button" data-product-trash class="danger-button product-edit-trash" aria-label="Borrar producto" title="Borrar producto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/></svg><span>Borrar</span></button>`:''}
         </div>
       </div>`;
   return productScreen(title,name,base,`${note}
@@ -81,10 +81,10 @@ export function productsPage(name:string, base:string, feedback?:FormError, item
         </div>
         <div><label for="description">Descripción</label><textarea id="description" name="description" rows="${noctivaEditor?2:3}" maxlength="1000" required>${val('description')}</textarea>${noctivaEditor?'':`<small>Se mostrará en la ficha del cliente.</small>`}</div>
         <div><label for="ingredients">Ingredientes (opcional)</label><textarea id="ingredients" name="ingredients" rows="${noctivaEditor?2:3}" maxlength="1000">${val('ingredients')}</textarea>${noctivaEditor?'':`<small>Se mostrarán en la ficha del cliente.</small>`}</div>
-        ${noctivaEditor&&!noctivaCreate?preview:''}
+        ${noctivaEditor?preview:''}
       </div>
       <div class="product-edit-values">
-        ${noctivaCreate?'':photoField}
+        ${noctivaEditor?'':photoField}
         <section><h2 class="product-edit-heading product-edit-price-heading">Precio y cantidad</h2>
         <div class="product-measures">
           <label for="quantity">Cantidad por producto</label><input id="quantity" name="quantity" inputmode="decimal" maxlength="10" placeholder="250" value="${val('quantity')}" aria-describedby="negative-quantity"><small id="negative-quantity" class="notice error" data-negative-for="quantity" hidden></small>
@@ -99,11 +99,9 @@ export function productsPage(name:string, base:string, feedback?:FormError, item
           </div>
         </fieldset>
         <p id="edit-level-error" data-level-error class="notice error" role="alert" hidden></p>
+        ${noctivaEditor?photoField+footer:''}
       </div>
-      ${noctivaEditor?'':preview}
-      ${noctivaCreate?`<div class="product-create-media">
-        ${preview}<div class="product-create-side">${photoField}${footer}</div>
-      </div>`:footer}
+      ${noctivaEditor?'':preview+footer}
     </div>
     <p id="product-progress" role="status"></p>
   </form>
@@ -354,14 +352,7 @@ export const catalogCss=`[hidden]{display:none!important}.orders-live{margin:1re
 [data-noctiva-editor] .product-preview-culture[data-tone=helveticus]{background:#d7c1eb}
 [data-noctiva-editor] .product-preview-culture[data-tone=shirota]{background:#d4e4f0}
 [data-noctiva-editor] .product-preview-culture[data-tone=gasseri]{background:#c9e2c2}
-[data-noctiva-editor] .product-edit-footer{grid-column:1/-1;background:#fff6e9}
-[data-noctiva-create] .product-create-media{grid-column:1/-1;display:grid;align-items:start;gap:1rem}
-[data-noctiva-create] .product-create-media>.product-customer-preview{grid-column:auto;margin:0}
-[data-noctiva-create] .product-create-side{display:grid;gap:.8rem;min-width:0}
-[data-noctiva-create] .product-create-side .product-edit-footer{position:static;box-shadow:none;padding-block:0}
-@container (min-width:47rem){
-  [data-noctiva-create] .product-create-media{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);column-gap:clamp(1.5rem,5cqi,4rem)}
-}
+[data-noctiva-editor] .product-edit-footer{background:transparent;padding-block-start:.45rem}
 [data-noctiva-editor] .product-edit-actions{display:flex;justify-content:center;align-items:center;gap:clamp(.62rem,2vw,1.35rem);flex-wrap:nowrap}
 [data-noctiva-editor] .product-edit-actions>button[type=submit]{width:auto;white-space:nowrap;min-block-size:48px;background:#5f8f5a;color:#142711;border-radius:12px;padding-inline:.75rem;font-size:.93rem;line-height:1.2}
 [data-noctiva-editor] .product-edit-actions>a{min-block-size:48px;color:#5d387c;white-space:nowrap}
@@ -372,7 +363,6 @@ export const catalogCss=`[hidden]{display:none!important}.orders-live{margin:1re
 }
 [data-noctiva-editor] .product-edit-actions .product-edit-trash{width:48px;height:48px;background:#f8e2df;color:#882a26;border-color:transparent;border-radius:12px}
 [data-noctiva-editor] :focus-visible{outline:2px solid #68408a;outline-offset:3px}
-@media(max-width:600px){[data-noctiva-editor] .product-edit-footer{position:sticky;bottom:calc(var(--merchant-dock-height,64px) + env(safe-area-inset-bottom));z-index:2;padding-block:.3rem;box-shadow:0 -4px 10px #2b1d3a18}}
 
 `;
 

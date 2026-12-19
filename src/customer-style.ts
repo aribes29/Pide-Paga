@@ -92,6 +92,8 @@ body.commerce-ui.noctiva-ui.light{color-scheme:only light}
 .commerce-ui .client-dock [data-cart-count]{text-align:end;font-size:.85rem;line-height:1.15}
 .commerce-ui .client-order-link{display:inline-flex;align-items:center;gap:clamp(4px,1vw,14px);min-height:48px;padding:8px clamp(6px,1.35vw,16px);border-radius:13px;font-weight:800;background:var(--accent);color:var(--action-text);text-decoration:none;white-space:nowrap}
 .commerce-ui .client-order-link .client-cart-icon{width:24px;height:24px}
+.commerce-ui .client-order-link[aria-disabled=true]{cursor:not-allowed;pointer-events:none}
+.commerce-ui:not(.noctiva-ui) .client-order-link[aria-disabled=true]{opacity:.55;background:var(--soft);color:var(--ink)}
 @media(max-width:620px){
   .commerce-ui .client-dock-inner{grid-template-columns:44px minmax(0,1fr) auto minmax(0,1fr) 44px;padding-inline:clamp(4px,1.5vw,10px)}
   .commerce-ui .client-dock-inner>[data-cart-count]{grid-area:1/2}
@@ -114,6 +116,15 @@ body.commerce-ui.noctiva-ui.light{color-scheme:only light}
 .commerce-ui .client-detail form{background:var(--soft);border-color:var(--line);padding:clamp(12px,3vw,18px)}
 .commerce-ui input{background:var(--surface);border-color:var(--muted);max-width:10rem;min-height:44px}
 .commerce-ui .product-photo{width:100%;max-height:min(65vw,330px);margin-block:12px;object-position:center;background:var(--soft)}
+/* The platform directory follows the browser, with both palettes authored here. */
+html:has(body.customer-directory),body.commerce-ui.customer-directory{color-scheme:only light}
+@media (prefers-color-scheme:dark){
+  html:has(body.customer-directory){color-scheme:only dark;background:#1a201d}
+  body.commerce-ui.customer-directory{
+    color-scheme:only dark;--bg:#1a201d;--surface:#242d28;--ink:#f2f5ef;--muted:#b7c8bc;
+    --accent:#b1dfc1;--action-text:#1a201d;--line:#48574e;--soft:#303e35;--hero:#19362a;--shadow:0 12px 30px #0005
+  }
+}
 .commerce-ui .customer-stores{list-style:none;padding:0;display:grid;gap:.65rem}
 .commerce-ui .customer-stores .action-link{display:flex;align-items:center;min-height:48px;background:var(--surface);color:var(--accent);border-radius:14px;border:1px solid var(--line)}
 .commerce-ui .client-skip:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

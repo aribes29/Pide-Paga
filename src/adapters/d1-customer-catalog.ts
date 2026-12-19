@@ -1,7 +1,7 @@
 import type { Database } from '../d1.js';
 import { brasaSlug } from '../brasa.js';
 
-export type CustomerStore = {slug:string; name:string};
+export type CustomerStore = {slug:string; name:string; import_template?:string|null; import_tagline?:string|null; import_logo?:number; import_cover?:number};
 export type CustomerProduct = {id:string;name:string;short_name:string|null;badge_color:string|null;description:string;quantity_milli:number|null;unit:string|null;price_cents:number;sale_units:number;has_photo:number;has_extras:number};
 export type CustomerDetail = CustomerProduct & {ingredients:string|null};
 export type CustomerExtra = {id:string;name:string;label:string;price_cents:number;has_photo:number;photo_revision:number};
@@ -15,10 +15,12 @@ function variantKey(extras:readonly string[]) {
 
 export const customerCatalog=(db:Database)=>({
   async stores() {
-    return (await db.prepare('SELECT slug,name FROM stores ORDER BY name COLLATE NOCASE,slug').bind().all<CustomerStore>()).results;
+    return (await db.prepare('SELECT slug,name FROM stores WHERE platform_trashed_at IS NULL ORDER BY name COLLATE NOCASE,slug').bind().all<CustomerStore>()).results;
   },
   store(slug:string) {
-    return db.prepare('SELECT slug,name FROM stores WHERE slug=?').bind(slug).first<CustomerStore>();
+    return db.prepare(`SELECT s.slug,s.name,i.template AS import_template,i.tagline AS import_tagline,
+      i.logo IS NOT NULL AS import_logo,i.cover IS NOT NULL AS import_cover
+      FROM stores s LEFT JOIN store_menu_imports i ON i.slug=s.slug WHERE s.slug=? AND s.platform_trashed_at IS NULL`).bind(slug).first<CustomerStore>();
   },
   async categories(slug:string) {
     const {results}=await db.prepare(`SELECT DISTINCT catalog_category AS name FROM store_products
@@ -41,7 +43,7 @@ export const customerCatalog=(db:Database)=>({
     // 128 events per store are retained; an older/future cursor gets a full snapshot.
     const row=await db.prepare(`WITH current AS (
         SELECT s.slug,coalesce(v.version,0) AS version,?4 AS cursor
-        FROM stores s LEFT JOIN customer_availability_versions v ON v.store_slug=s.slug WHERE s.slug=?1
+        FROM stores s LEFT JOIN customer_availability_versions v ON v.store_slug=s.slug WHERE s.slug=?1 AND s.platform_trashed_at IS NULL
       )
       SELECT version,CASE WHEN cursor=version THEN 'unchanged'
         WHEN cursor>=version-128 AND cursor<version THEN 'changes' ELSE 'snapshot' END AS mode,

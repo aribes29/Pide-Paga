@@ -7,7 +7,7 @@ type Purge=Readonly<{action:string;dialogId:string;label:string;title:string;war
 const form=(action:string)=>`<form class="compact-form" action="${escape(action)}" method="post">
   <input type="hidden" name="confirmar" value="1"><button type="submit" class="danger-button">Eliminar definitivamente</button></form>`;
 export function trashConfirmTrigger({action,dialogId,label,icon}:Purge) {
-  return `<a class="trash-purge" href="${escape(action)}" data-trash-confirm="${escape(dialogId)}" aria-label="Eliminar definitivamente ${escape(label)}" title="Eliminar definitivamente">${icon==='bin'?binIcon:closeIcon}</a>`;
+  return `<a class="trash-purge" href="${escape(action)}" data-trash-confirm="${escape(dialogId)}" aria-label="Eliminar definitivamente ${escape(label)}" title="Eliminar definitivamente">${icon==='bin'?binIcon:closeIcon}<span>Eliminar</span></a>`;
 }
 export function trashConfirmDialog({action,dialogId,title,warning}:Purge) {
   const id=escape(dialogId);

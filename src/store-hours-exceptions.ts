@@ -76,8 +76,8 @@ const row=(x:Exception)=>`<fieldset class="settings-exception" data-exception-ro
   <label>Desde <input type="date" name="exception_from" value="${esc(x.from)}"></label>
   <label>Hasta (opcional) <input type="date" name="exception_to" value="${esc(x.to)}"></label>
   <label>Estado <select name="exception_mode"><option value="closed"${x.closed?' selected':''}>Cerrado todo el día</option><option value="open"${!x.closed?' selected':''}>Horario especial</option></select></label>
-  <label data-special-time>Apertura <input type="time" name="exception_start" value="${esc(x.start)}"></label>
-  <label data-special-time>Cierre <input type="time" name="exception_end" value="${esc(x.end)}"></label>
+  <label data-special-time>Apertura <input type="text" inputmode="text" placeholder="HH:MM" maxlength="5" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" data-time-24h name="exception_start" value="${esc(x.start)}"></label>
+  <label data-special-time>Cierre <input type="text" inputmode="text" placeholder="HH:MM" maxlength="5" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" data-time-24h name="exception_end" value="${esc(x.end)}"></label>
   <label>Motivo visible (opcional) <input name="exception_note" maxlength="100" value="${esc(x.note)}"></label>
   <button type="button" data-remove-exception>Quitar excepción</button><small class="settings-error" data-exception-error hidden></small></fieldset>`;
 export const renderExceptions=(exceptions:Exception[])=>`<section class="settings-exceptions"><h3>Días especiales / vacaciones</h3>

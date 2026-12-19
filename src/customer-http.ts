@@ -1,3 +1,5 @@
+import { directoryRows,publicDirectory,directoryDistances,type DirectoryCard } from './store-directory.js';
+import { customerDirectory, customerDirectoryDock, customerDirectoryHeader, customerDirectoryOrders } from './customer-listing.js';
 import {contactDisplay,publicContact} from './noctiva-team-view.js';
 import { noctivaVariety } from './noctiva-variety.js';
 import { productBadge, badgeMarkup } from './product-badge.js';
@@ -6,6 +8,7 @@ import { customerExtraPhotoPath, extraPhoto, extraPhotoResponse, extraPlaceholde
 import { noticeAssets } from './platform-notices.js';
 import { faviconLink } from './brand.js';
 import { backLink } from './back-link.js';
+import { importedAssetPath,renderImportedAsset } from './imported-store-style.js';
 import { d1Orders, validOrderId, orderIdPattern, type Order } from './adapters/d1-orders.js';
 import { d1DeliveryPoints, type DeliveryPoint } from './adapters/d1-delivery-points.js';
 import { labelPoint } from './delivery-paths.js';
@@ -13,12 +16,15 @@ import { money, orderRef } from './order-view.js';
 import { customerCss, customerCartCss, customerAvailabilityCss } from './customer-style.js';
 import { brasaSlug } from './brasa.js';
 import { commerceCover, commerceHeader } from './commerce-frame.js';
+import { platformThemeLink } from './platform-theme.js';
 import { dayImage, nightImage, showcaseScript } from './showcase-assets.js';
 import { customerCatalog } from './adapters/d1-customer-catalog.js';
 import type { CustomerDetail, CustomerExtra, CustomerProduct, CustomerStore } from './adapters/d1-customer-catalog.js';
 import type { Database } from './d1.js';
 import { parseStockUnits } from './application/inventory.js';
 import { readBody } from './read-body.js';
+import { accountForSession, consumeBudget, retryHeaders } from './request-limits.js';
+import type { RateResult } from './request-limits.js';
 import { configuredShopHoursLabel } from './store-hours-label.js';
 import { eligiblePayments, paymentName, paymentState } from './store-payments.js';
 import type { PaymentOption, PaymentSelection, PaymentState } from './store-payments.js';
@@ -45,7 +51,7 @@ const pointBanner=(p:DeliveryPoint|null,receipt?:Order|null)=>{
     <p>${label}</p><button type="button" class="client-delivery-close" data-close-pickup-banner aria-label="Cerrar mensaje de recogida">×</button>
   </div>`;
 };
-import { checkCoverage, deliveryRules, shippingFee, type DeliveryQuote, type DeliveryRules } from './delivery-quote.js';
+import { checkCoverage, deliveryRules, hasGeocoder, shippingFee, type DeliveryQuote, type DeliveryRules } from './delivery-quote.js';
 const deliveryDate=new Intl.DateTimeFormat('es-ES',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Madrid'});
 type DeliveryContext={rules?:DeliveryRules|null;geocoder?:boolean;point:DeliveryPoint|null;pickup:readonly DeliveryPoint[];home:boolean;homeAddress?:string;addressError?:boolean;pointError?:boolean;shopHours?:string;payments?:PaymentState};
 type RemovedCartLine={id:string;variant:string;units:number};
@@ -58,11 +64,13 @@ export const customerCartReconcilePath=/^\/comprar\/([a-z0-9]+(?:-[a-z0-9]+)*)\/
 export const customerAvailabilityPath=/^\/comprar\/([a-z0-9]+(?:-[a-z0-9]+)*)\/disponibilidad$/;
 
 const logout='<form class="compact-form" action="/cliente/salir" method="post"><button type="submit">Cerrar sesión</button></form>';
-type ScreenOptions={store?:CustomerStore; hero?:boolean; dock?:string; storeInfo?:string};
+type ScreenOptions={store?:CustomerStore; hero?:boolean; dock?:string; storeInfo?:string; directory?:boolean; directoryPage?:'orders'};
 const cover=(store:CustomerStore,main:boolean,storeInfo:boolean)=>store.slug==='noctiva'
   ?commerceCover(store.name,'TIENDA · REUS',main,'/comprar/noctiva','Yocool · Fermentos lácteos artesanos',undefined,storeInfo)
   :store.slug===brasaSlug?commerceCover(store.name,'RESTAURANTE DE PRUEBA',main,undefined,main?'Elige, personaliza y pide sin salir de la carta.':undefined,'brasa')
-    :commerceCover(store.name,'TIENDA · PIDE-PAGA',main);
+    :commerceCover(store.name,'TIENDA · PIDE-PAGA',main,undefined,store.import_tagline||undefined,undefined,false,
+      store.import_template?{logo:store.import_logo?'/comprar/'+store.slug+'/marca/logo':undefined,
+        cover:store.import_cover?'/comprar/'+store.slug+'/marca/cabecera':undefined}:undefined);
 // Keep each HTML version paired with its own stylesheet after deployments.
 const customerStyleRevision=(()=>{
   const stylesheet=customerCss+customerCartCss+customerAvailabilityCss;
@@ -70,16 +78,17 @@ const customerStyleRevision=(()=>{
   for(let i=0;i<stylesheet.length;i++)hash=Math.imul(hash^stylesheet.charCodeAt(i),16777619);
   return (hash>>>0).toString(16);
 })();
-const screen=(title:string,body:string,{store,hero=false,dock='',storeInfo=''}:ScreenOptions={})=>{
+const screen=(title:string,body:string,{store,hero=false,dock='',storeInfo='',directory=false,directoryPage}:ScreenOptions={})=>{
   const branded=store?.slug==='noctiva';
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="color-scheme" content="${branded?'dark':'only light'}"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>${faviconLink}${noticeAssets}
-  <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="/carta-cliente.css?v=${customerStyleRevision}"><script type="module" src="/carta-cliente.js?v=${customerStyleRevision}"></script>${store?'<script type="module" src="/espacio-dinamico.js"></script>':''}${branded?appearanceLink+'<script type="module" src="/comprar/noctiva/portada.js"></script>':''}</head>
-  <body class="customer-ui commerce-ui${branded?' customer-noctiva noctiva-ui':store?.slug===brasaSlug?' brasa-ui':''}"><a class="client-skip" href="#client-main">Saltar al contenido</a>
-  ${commerceHeader('cliente','/comprar',branded,store?cover(store,hero,!!storeInfo):'')}
-  <main class="client-shell" id="client-main" ${store?`data-workspace="${storeUrl(store.slug)}"`:''} tabindex="-1">${!store?`<h1>${escape(title)}</h1>`:''}${body}${storeInfo}</main>${dock}</body></html>`;
+  return `<!doctype html><html lang="es"${directory?' class="platform-skin"':''}><head><meta charset="utf-8"><meta name="color-scheme" content="${directory?'light dark':branded?'dark':'only light'}"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>${faviconLink}${noticeAssets}
+  <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="/carta-cliente.css?v=${customerStyleRevision}"><script type="module" src="/carta-cliente.js?v=${customerStyleRevision}"></script>${store?'<script type="module" src="/espacio-dinamico.js"></script>':''}${branded?appearanceLink+'<script type="module" src="/comprar/noctiva/portada.js"></script>':''}${directory?platformThemeLink:''}${store?.import_template?`<link rel="stylesheet" href="${storeUrl(store.slug)}/marca/tema.css">`:''}</head>
+  <body class="customer-ui commerce-ui${directory?' customer-directory':''}${store?.import_template?' imported-shop':''}${branded?' customer-noctiva noctiva-ui':store?.slug===brasaSlug?' brasa-ui':''}"><a class="client-skip" href="#client-main">Saltar al contenido</a>
+  ${directory?customerDirectoryHeader(logout):commerceHeader('cliente','/comprar',branded,store?cover(store,hero,!!storeInfo):'')}
+  <main class="client-shell" id="client-main" ${store?`data-workspace="${storeUrl(store.slug)}"`:''} tabindex="-1">${directory?(directoryPage?`<div class="cd-head"><h1>${escape(title)}</h1></div>`:''):!store?`<h1>${escape(title)}</h1>`:''}${body}${storeInfo}</main>${directory?customerDirectoryDock(logout,directoryPage==='orders'):dock}</body></html>`;
 };
-function listStores(stores:CustomerStore[]) {
-  return screen('Tiendas',stores.length?`<ul class="customer-stores">${stores.map(s=>`<li><a class="action-link" href="${storeUrl(s.slug)}">${escape(s.name)}</a></li>`).join('')}</ul><div class="client-utility">${logout}</div>`:'<p>Aún no hay tiendas disponibles.</p><div class="client-utility">'+logout+'</div>');
+function listStores(stores:DirectoryCard[]) {
+  const title='Tiendas cerca de ti';
+  return screen(title,customerDirectory(stores,title)+'<script type="module" src="/listado-tiendas.js"></script>',{directory:true});
 }
 const categoryUrl=(base:string,category:string|null,page=1)=>{
   const q=new URLSearchParams();
@@ -126,7 +135,7 @@ const checkoutUrl=(base:string,category:string|null,page:number,removed=false)=>
 const dockTotal=(cart:Cart)=>cart.some(row=>!row.available)?'Por revisar':money(cartTotal(cart));
 const cartDock=(href:string,cart:Cart)=>`<footer class="client-dock" aria-label="Navegación y pedido"><div class="client-dock-inner">
   ${backLink('/comprar','Volver a tiendas')}
-  <a class="client-order-link" data-open-cart aria-haspopup="dialog" href="${escape(href)}"><span>Ver pedido</span><strong data-cart-count>${countLabel(cart)}</strong><strong data-cart-total>${dockTotal(cart)}</strong> ${cartIcon}</a>
+  <a class="client-order-link" data-open-cart aria-haspopup="dialog"${cart.length?'':' aria-disabled="true" tabindex="-1"'} href="${escape(href)}"><span>Ver pedido</span><strong data-cart-count>${countLabel(cart)}</strong><strong data-cart-total>${dockTotal(cart)}</strong> ${cartIcon}</a>
   ${logout}
   </div></footer>`;
 const orderNotice=(receipt:Order)=>`<p class="notice success" role="status" data-order-receipt data-notice-only data-notice-query="pedido">${receipt.payment_snapshot?'Pedido':'Pedido de prueba'} ${orderRef(receipt.id)} recibido. No se ha realizado ningún cobro.${receipt.home_delivery_address?` <strong>A domicilio</strong> · ${escape(receipt.home_delivery_address)}. ${receipt.delivery_status==='out_of_range'?'Pendiente de aceptación por la tienda: la dirección está fuera del radio de reparto.':receipt.delivery_status==='unverified'?'Pendiente de aceptación por la tienda: no se pudo verificar la distancia.':receipt.delivery_status==='accepted'?'Reparto aceptado por la tienda.':receipt.delivery_status?'Entrega sujeta a horario de la tienda.':'Entrega sujeta a confirmación de la tienda.'}${receipt.delivery_ready_at?' Posible entrega a partir de '+deliveryDate.format(receipt.delivery_ready_at)+' (hora no garantizada). Envío: '+money(receipt.shipping_cents)+'.':''}`:receipt.delivery_point_kind&&receipt.delivery_point_code?` <strong>${escape(labelPoint({kind:receipt.delivery_point_kind,code:receipt.delivery_point_code,name:receipt.delivery_point_name}))}</strong>${receipt.delivery_point_address?' · '+escape(receipt.delivery_point_address):''}.`:''}</p>`;
@@ -224,7 +233,7 @@ function detail(store:CustomerStore,item:CustomerDetail,extras:readonly Extra[],
     ${local.length?`<div class="client-config-extras"><h2 class="client-config-label client-extras-label" id="client-extras-title">Extras</h2>
     <div role="group" aria-labelledby="client-extras-title" class="client-extra-grid" tabindex="0">${local.map(e=>`<label class="client-extra-tile" title="${escape(e.name)}">${check(e)}
       <span class="client-extra-tile-content">${e.has_photo?extraPhoto(base+'/extras/'+encodeURIComponent(e.id)+'/foto',e.name,e.photo_revision):extraPlaceholder}
-      <span>${escape(e.label)}</span><small>${e.price_cents===0?'Sin coste':'+'+money(e.price_cents)}</small></span></label>`).join('')}</div>
+      <span>${escape(e.label)}</span><small>${e.price_cents===0?'Sin coste':'+ '+money(e.price_cents)+' / unidad'}</small></span></label>`).join('')}</div>
     ${extras.length>8?'<small class="client-extras-limit">Elige hasta 8 extras por unidad.</small>':''}</div>`:''}
     <div class="client-config-purchase"><button type="submit" class="client-add-item" aria-label="Añadir al carrito">Añadir ${cartIcon}</button><div class="client-subtotal"><strong>Subtotal</strong><output data-subtotal aria-live="polite">${money(total)}</output></div></div></div>
     ${error&&item.sale_units>0?`<p id="cart-error" class="notice error" role="alert">${escape(error)}</p>`:''}</form></div>
@@ -296,6 +305,8 @@ function noctivaDetail(store:CustomerStore,item:CustomerDetail,extras:readonly E
 }
 export async function customerRoute(req:Request,db:Database,session:string,now:number,reply:Reply,geocodingKey?:string):Promise<Response> {
   const url=new URL(req.url),path=url.pathname,repo=customerCatalog(db),orders=d1Orders(db);
+  const asset=importedAssetPath.exec(path);
+  if(asset)return req.method==='GET'?renderImportedAsset(db,asset[1],asset[2]):reply(null,405,{Allow:'GET'});
   const live=customerAvailabilityPath.exec(path);
   if(live){
     if(req.method!=='GET')return reply(null,405,{Allow:'GET'});
@@ -309,7 +320,28 @@ export async function customerRoute(req:Request,db:Database,session:string,now:n
     if('unchanged' in availability)return reply(null,304);
     return reply(JSON.stringify(availability),200,{'Content-Type':'application/json; charset=utf-8'});
   }
-  if(path==='/comprar')return req.method==='GET'?reply(listStores(await repo.stores()),200,html):reply(null,405,{Allow:'GET'});
+  if(path==='/comprar'){
+    if(req.method==='GET'){
+      if(url.searchParams.get('vista')==='pedidos'){
+        const actor=await accountForSession(db,session,'customer',now);
+        if(!actor)return reply(null,401);
+        const history=await customerDirectoryOrders(db,actor.google_subject);
+        return reply(screen('Mis pedidos',history,{directory:true,directoryPage:'orders'}),200,html);
+      }
+      return reply(listStores(publicDirectory(await directoryRows(db),now)),200,html);
+    }
+    if(req.method!=='POST')return reply(null,405,{Allow:'GET, POST'});
+    if(req.headers.get('Origin')!==url.origin)return reply(null,403);
+    if(req.headers.get('Content-Type')?.split(';')[0]!=='application/x-www-form-urlencoded')return reply(null,415);
+    const body=await readBody(req,256);if(typeof body==='number')return reply(null,body);
+    const form=new URLSearchParams(await body.text()),lat=Number(form.get('lat')),lng=Number(form.get('lng'));
+    if(!form.get('lat')?.trim()||!form.get('lng')?.trim()||form.getAll('lat').length!==1||form.getAll('lng').length!==1||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)return reply(null,400);
+    const actor=await accountForSession(db,session,'customer',now);
+    if(!actor)return reply(null,401);
+    const budget=await consumeBudget(db,'directory-location',{kind:'account',id:actor.google_subject},now);
+    if(!budget.allowed)return reply(null,budget.status,retryHeaders(budget));
+    return reply(JSON.stringify(directoryDistances(await directoryRows(db),{lat,lng})),200,{'Content-Type':'application/json; charset=utf-8'});
+  }
   if(/^\/comprar\/noctiva\/(portada\.(css|js)|(dia|noche)\.webp)$/.test(path)) {
     if(req.method!=='GET')return reply(null,405,{Allow:'GET'});
     if(path.endsWith('.css'))return reply(customerCss+customerCartCss+customerAvailabilityCss,200,{'Content-Type':'text/css; charset=utf-8'});
@@ -385,6 +417,14 @@ export async function customerRoute(req:Request,db:Database,session:string,now:n
     if(form.getAll('punto').length>1||form.getAll('direccion').length>1||form.getAll('envio').length>1)return reply(null,422);
     const previous=await orders.receipt(session,slug,id,now);
     if(previous)return reply(null,303,{Location:withPoint(base+'?pedido='+previous.id,point)});
+    const actor=await accountForSession(db,session,'customer',now);
+    if(!actor)return reply(null,401);
+    const scope={kind:'account' as const,id:actor.google_subject};
+    const rejectLimit=(limit:Extract<RateResult,{allowed:false}>)=>reply(screen('Espera unos segundos',
+      '<p role="alert">'+escape(limit.message)+'</p>'+backLink(withPoint(checkoutUrl(base,null,1),point),'Volver al pedido'),{store}),
+      limit.status,{...html,...retryHeaders(limit)});
+    const budget=await consumeBudget(db,'checkout',scope,now);
+    if(!budget.allowed)return rejectLimit(budget);
     if(chosen==='domicilio'){
       const address=(form.get('direccion')??'').trim();
       homeAddress=address.slice(0,240);
@@ -415,7 +455,13 @@ export async function customerRoute(req:Request,db:Database,session:string,now:n
       if(actualSubtotal!==total||!liveCart.length||liveCart.some(row=>!row.available))checkoutError='El carrito ha cambiado. Revisa las cantidades y el total.';
       else if(actualSubtotal<rules.minimum_order_cents)checkoutError='El pedido mínimo para entrega a domicilio es de '+money(rules.minimum_order_cents)+', sin contar el envío.';
       else if((form.get('envio')??'0')!==String(shippingFee(rules,actualSubtotal)))checkoutError='El coste del envío ha cambiado. Revisa el nuevo total antes de confirmar.';
-      else quote={rules,fee:shippingFee(rules,actualSubtotal),readyAt:now+rules.lead_hours*3600000,coverage:await checkCoverage(rules,homeAddress,geocodingKey)};
+      else {
+        if(hasGeocoder(rules,geocodingKey)){
+          const geocodeBudget=await consumeBudget(db,'delivery-geocode',scope,now);
+          if(!geocodeBudget.allowed)return rejectLimit(geocodeBudget);
+        }
+        quote={rules,fee:shippingFee(rules,actualSubtotal),readyAt:now+rules.lead_hours*3600000,coverage:await checkCoverage(rules,homeAddress,geocodingKey)};
+      }
     }
     if(!checkoutError){
       const order=await orders.place(session,slug,id,total,now,point?.id??null,homeAddress??null,payment,quote);

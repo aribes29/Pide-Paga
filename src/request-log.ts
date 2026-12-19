@@ -1,9 +1,9 @@
 const routes = new Set([
   '/', '/auth/google', '/auth/google/callback', '/auth/google/salir',
-  '/mis-tiendas', '/mis-tiendas/nueva', '/mis-tiendas/pide-paga', '/comprar', '/cliente/salir', '/api/session', '/api/login', '/api/logout', '/api/activity', '/api/forget',
+  '/mis-tiendas', '/mis-tiendas/nueva', '/mis-tiendas/pide-paga', '/mis-tiendas/nueva/importar/analizar', '/mis-tiendas/nueva/importar/publicar', '/comprar', '/cliente/salir', '/api/session', '/api/login', '/api/logout', '/api/activity', '/api/forget',
 ]);
 const assets = new Set([
-  '/avisos.css', '/avisos.js', '/demo.css', '/demo.js', '/carta-cliente.css', '/panel-tienda.css', '/puntos-entrega.css', '/puntos-entrega.js', '/espacio-dinamico.js', '/carta-cliente.js', '/pedidos-en-directo.js', '/comercio-productos.css', '/comercio-productos.js',
+  '/vigilancia-sesion.js', '/apariencia-plataforma.css', '/administracion-plataforma.js', '/avisos.css', '/avisos.js', '/demo.css', '/demo.js', '/carta-cliente.css', '/panel-tienda.css', '/puntos-entrega.css', '/puntos-entrega.js', '/espacio-dinamico.js', '/carta-cliente.js', '/pedidos-en-directo.js', '/comercio-productos.css', '/comercio-productos.js',
   '/tiendas/noctiva/portada.css', '/tiendas/noctiva/portada.js',
   '/tiendas/noctiva/dia.webp', '/tiendas/noctiva/noche.webp',
 ]);
@@ -34,11 +34,14 @@ export function routeLabel(path: string): string {
   return 'other';
 }
 
+export type RequestObservation={route:string;status:number;durationMs:number};
+
 export async function observeRequest(
   request: Request,
   handle: () => Promise<Response>,
   fallback: () => Response,
   clock = () => performance.now(),
+  collect?: (event:RequestObservation)=>void,
 ): Promise<Response> {
   const started = clock();
   const route = routeLabel(new URL(request.url).pathname);
@@ -60,6 +63,7 @@ export async function observeRequest(
       outcome: failed ? 'unhandled' : response.status >= 500 ? 'server_error' :
         response.status >= 400 ? 'rejected' : 'ok',
     };
+    collect?.({route:event.route,status:event.status,durationMs:event.durationMs});
     if (response.status >= 500) console.error(event);
     else if (response.status >= 400) console.warn(event);
     else console.info(event);

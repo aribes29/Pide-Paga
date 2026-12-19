@@ -57,7 +57,7 @@ export function renderStoreHours(hours:StoreHours,noctiva=false):string {
         <label class="store-hours-switch" hidden><input type="checkbox" role="switch" aria-label="Abrir el ${days[day].toLowerCase()}" data-hour-switch${row.closed?'':' checked'}> <span data-hour-state></span></label>
         <span class="store-hours-summary" data-hour-summary>${summary}</span></div>`
         + `<div class="store-hours-ranges" data-hour-ranges>`
-        + slots.map((slot,i)=>`<div class="store-hours-slot" data-hour-slot="${slot}"><label>Apertura ${i+1} <input type="time" name="${field}_${slot}_start" value="${safeTime(row[slot]?.start)}"></label><label>Cierre ${i+1} <input type="time" name="${field}_${slot}_end" value="${safeTime(row[slot]?.end)}"></label></div>`).join('')
+        + slots.map((slot,i)=>`<div class="store-hours-slot" data-hour-slot="${slot}"><label>Apertura ${i+1} <input type="text" inputmode="text" placeholder="HH:MM" maxlength="5" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" data-time-24h name="${field}_${slot}_start" value="${safeTime(row[slot]?.start)}"></label><label>Cierre ${i+1} <input type="text" inputmode="text" placeholder="HH:MM" maxlength="5" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" data-time-24h name="${field}_${slot}_end" value="${safeTime(row[slot]?.end)}"></label></div>`).join('')
         + '<button type="button" data-hour-second hidden>Añadir segunda franja</button></div>'
         +(noctiva?'<button type="button" class="store-hours-open" data-hour-open hidden>Abrir<span class="sr-only"> '+days[day].toLowerCase()+'</span></button><small id="'+field+'_error" class="settings-error" data-hour-error hidden></small>':'')+'</fieldset>';
     }).join('') + (noctiva?'<p class="store-hours-zone">Horas locales: Europe/Madrid. Las franjas no pueden cruzar medianoche.</p>':'')+'</fieldset>';
@@ -108,11 +108,11 @@ export const noctivaHoursCss=`
   grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;
 }
 .noctiva-settings [data-hours-ready] .store-hours-slot>label{margin:0;font-size:.82rem}
-.noctiva-settings [data-hours-ready] .store-hours-slot input[type=time]{
+.noctiva-settings [data-hours-ready] .store-hours-slot input[data-time-24h]{
   box-sizing:border-box;min-inline-size:0;width:100%;max-inline-size:7rem;min-height:44px;
   margin:.16rem 0 0;padding:.2rem .35rem;font-size:.875rem;
 }
-.noctiva-settings [data-hours-ready] .store-hours-slot input[type=time]:disabled{opacity:.52}
+.noctiva-settings [data-hours-ready] .store-hours-slot input[data-time-24h]:disabled{opacity:.52}
 .noctiva-settings [data-hours-ready] .store-hours-switch{
   flex-direction:column;justify-content:center;align-items:center;justify-self:center;gap:3px;
   min-inline-size:50px;cursor:pointer;white-space:nowrap;text-align:center;font-size:.77rem;line-height:1.15;
@@ -150,7 +150,7 @@ export const noctivaHoursCss=`
   .noctiva-settings [data-hours-ready] .store-hours-slot{gap:.35rem}
   .noctiva-settings [data-hours-ready] .store-hours-slot[data-hour-slot=first]{grid-area:1/1}
   .noctiva-settings [data-hours-ready] .store-hours-slot[data-hour-slot=second]{grid-area:1/2}
-  .noctiva-settings [data-hours-ready] .store-hours-slot input[type=time]{min-height:34px}
+  .noctiva-settings [data-hours-ready] .store-hours-slot input[data-time-24h]{min-height:34px}
   .noctiva-settings [data-hours-ready] [data-hour-second]{
     grid-area:1/3;align-self:end;width:34px;min-width:34px;height:34px;min-height:34px;
     padding:0;font-size:0;line-height:1;

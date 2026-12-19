@@ -187,4 +187,10 @@ body.commerce-ui.noctiva-ui .settings-preview-cover[data-appearance-cover]:has(:
   color:var(--n-custom-bg-text);text-shadow:0 1px 5px var(--n-custom-bg),0 0 8px var(--n-custom-bg)
 }
 body.commerce-ui.noctiva-ui .appearance-header-sample{border-radius:var(--n-custom-card-radius)}
+body.commerce-ui.noctiva-ui .merchant-nav .merchant-nav-link:not([aria-current]):focus-visible{
+  background:var(--n-custom-tabHover)!important;color:var(--n-custom-tabHover-text)!important
+}
+body.commerce-ui.noctiva-ui input[type=file]{min-width:0;max-width:100%;overflow:hidden}
+body.commerce-ui.noctiva-ui :is(.trash-purge,.product-edit-trash)>span{display:none}
+body.commerce-ui.noctiva-ui .settings-preview small{overflow-wrap:anywhere;white-space:normal}
 `;

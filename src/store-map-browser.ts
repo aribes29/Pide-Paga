@@ -49,7 +49,7 @@ child.pidePagaMapsReady=()=>{
       if(event.data?.kind!=='pide-paga-map-state')return;
       const {position,radius,fit}=event.data;
       if(!position){marker.setVisible(false);area.setVisible(false);last=null;return;}
-      if(!Number.isFinite(position.lat)||!Number.isFinite(position.lng)||!Number.isFinite(radius)||radius<0||radius>30000)return;
+      if(!Number.isFinite(position.lat)||!Number.isFinite(position.lng)||!Number.isFinite(radius)||radius<0||radius>500000)return;
       marker.setPosition(position);marker.setVisible(true);
       area.setCenter(position);area.setRadius(radius);area.setVisible(radius>0);
       if(fit&&radius>0){const bounds=area.getBounds();if(bounds)map.fitBounds(bounds,28);}

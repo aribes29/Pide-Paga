@@ -38,7 +38,7 @@ function setup(){
     const y=number(lat.value,90),x=number(lng.value,180),km=Number(radius.value);
     const coordinate=y!==null&&x!==null;
     output.value=km+' km';
-    schematic.querySelector('.store-map-radius')?.setAttribute('r',String(Math.max(3,km*2.6)));
+    schematic.querySelector('.store-map-radius')?.setAttribute('r',String(Math.min(83,Math.max(3,km*2.6))));
     const args=new URLSearchParams({api:'1',query:coordinate?y+','+x:address.value.trim()||'Reus'});
     link.href='https://www.google.com/maps/search/?'+args;
     if(ready)frame?.contentWindow?.postMessage({kind:'pide-paga-map-state',position:coordinate?{lat:y,lng:x}:null,radius:delivery.checked?km*1000:0,fit},'*');
@@ -176,7 +176,7 @@ function settingsHoursValidator(form:HTMLFormElement, options:AddEventListenerOp
     let valid=true;
     for(const day of weekly){
       const open=day.querySelector('select')?.value==='open';
-      const inputs=[...day.querySelectorAll<HTMLInputElement>('input[type=time]')];
+      const inputs=[...day.querySelectorAll<HTMLInputElement>('input[data-time-24h]')];
       const fields=inputs.map(e=>e.value);
       const two=day.dataset.secondExpanded==='true';
       const firstInvalid=open&&(!timeOk(fields[0])||!timeOk(fields[1])||fields[0]>=fields[1]);
@@ -312,7 +312,7 @@ function setupNoctivaSettings(form:HTMLFormElement, options:AddEventListenerOpti
     const rows=[...fieldset.querySelectorAll<HTMLElement>('[data-hour-day]')];
     const slots=rows.map(row=>{
       if(row.querySelector('select')?.value!=='open')return '';
-      const times=[...row.querySelectorAll<HTMLInputElement>('input[type=time]:not(:disabled)')].map(e=>e.value);
+      const times=[...row.querySelectorAll<HTMLInputElement>('input[data-time-24h]:not(:disabled)')].map(e=>e.value);
       return times[0]&&times[1]?times[0]+'–'+times[1]+(times[2]&&times[3]?' / '+times[2]+'–'+times[3]:''):'';
     });
     const chunks:string[]=[];
