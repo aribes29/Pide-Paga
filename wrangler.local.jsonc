@@ -1,0 +1,12 @@
+{
+  "name": "pide-paga-local",
+  "main": "dist/server/index.js",
+  "compatibility_date": "2026-01-01",
+  "vars": { "APP_ORIGIN": "https://localhost:8787" },
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "pide-paga-local",
+    "database_id": "00000000-0000-4000-8000-000000000001",
+    "migrations_dir": "drizzle"
+  }]
+}

@@ -3,43 +3,150 @@ import { distanceKm, type Position } from './delivery-quote.js';
 import { defaultStoreHours, type StoreHours } from './store-hours.js';
 import { describeHours, readExceptions } from './store-hours-exceptions.js';
 
-export const categories=['Cafeterías','Restaurantes','Heladerías','Pastelerías','Hamburgueserías','Kebab','Licores y bebidas','Fermentos','Ropa','Electrónica','Electrodomésticos','Otros'] as const;
-export type StoreCategory=typeof categories[number];
-export const validCategory=(value:string):value is StoreCategory=>(categories as readonly string[]).includes(value);
-export const escape=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]??c);
-export const categoryOf=(slug:string,category:string|null,template?:string|null)=>category&&validCategory(category)?category:slug==='noctiva'?'Fermentos':slug==='brasa-y-barrio'?'Hamburgueserías':'Otros';
-export const categoryOptions=(selected='')=>categories.map(c=>'<option'+(c===selected?' selected':'')+'>'+escape(c)+'</option>').join('');
-type DirectoryRow={slug:string;name:string;directory_category:string|null;directory_locality:string|null;latitude:number|null;longitude:number|null;home_delivery:number|null;radius_km:number|null;hours_json:string|null;exceptions_json:string|null;template:string|null;cover:number;pickup:number;preview_product:string|null};
-export async function directoryRows(db:Database):Promise<DirectoryRow[]>{
-  const {results}=await db.prepare(`SELECT s.slug,s.name,o.directory_category,o.directory_locality,o.latitude,o.longitude,o.home_delivery,o.radius_km,
+export const categories = [
+  'Cafeterías',
+  'Restaurantes',
+  'Heladerías',
+  'Pastelerías',
+  'Hamburgueserías',
+  'Fermentos',
+  'Bar / coctelería',
+] as const;
+const legacyCategories = [
+  'Kebab',
+  'Licores y bebidas',
+  'Ropa',
+  'Electrónica',
+  'Electrodomésticos',
+  'Otros',
+] as const;
+export const initialCategory = (value: string): value is (typeof categories)[number] =>
+  (categories as readonly string[]).includes(value);
+export const categoryLabel = (value: string) =>
+  value === 'Fermentos'
+    ? 'Fermentos lácticos'
+    : value === 'Hamburgueserías'
+      ? 'Fast food / hamburgueserías'
+      : value;
+export type StoreCategory = (typeof categories)[number] | (typeof legacyCategories)[number];
+export const validCategory = (value: string): value is StoreCategory =>
+  ([...categories, ...legacyCategories] as readonly string[]).includes(value);
+export const escape = (s: string) =>
+  s.replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c,
+  );
+export const categoryOf = (slug: string, category: string | null, template?: string | null) =>
+  category && validCategory(category)
+    ? category
+    : slug === 'noctiva'
+      ? 'Fermentos'
+      : slug === 'brasa-y-barrio'
+        ? 'Hamburgueserías'
+        : 'Otros';
+export const categoryOptions = (selected = '') =>
+  [...categories, ...(validCategory(selected) && !initialCategory(selected) ? [selected] : [])]
+    .map(
+      (c) =>
+        '<option value="' +
+        escape(c) +
+        '"' +
+        (c === selected ? ' selected' : '') +
+        ' data-i18n="' +
+        escape(categoryLabel(c)) +
+        '">' +
+        escape(categoryLabel(c)) +
+        '</option>',
+    )
+    .join('');
+type DirectoryRow = {
+  slug: string;
+  name: string;
+  directory_category: string | null;
+  directory_locality: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  home_delivery: number | null;
+  radius_km: number | null;
+  hours_json: string | null;
+  exceptions_json: string | null;
+  template: string | null;
+  cover: number;
+  pickup: number;
+  preview_product: string | null;
+};
+export async function directoryRows(db: Database): Promise<DirectoryRow[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT s.slug,s.name,o.directory_category,o.directory_locality,o.latitude,o.longitude,o.home_delivery,o.radius_km,
     o.hours_json,o.exceptions_json,i.template,i.cover IS NOT NULL AS cover,
     (SELECT p.id FROM store_products p WHERE p.store_slug=s.slug AND p.deleted_at IS NULL AND p.catalog_visible=1 AND p.photo_type IS NOT NULL ORDER BY p.created_at DESC,p.id DESC LIMIT 1) AS preview_product,
     EXISTS(SELECT 1 FROM delivery_points p WHERE p.store_slug=s.slug AND p.kind='pickup' AND p.active=1) AND COALESCE(o.pickup_enabled,1)=1 AS pickup
     FROM stores s LEFT JOIN store_operating_settings o ON o.store_slug=s.slug
-    LEFT JOIN store_menu_imports i ON i.slug=s.slug WHERE s.platform_trashed_at IS NULL AND s.slug<>'pide-paga' ORDER BY s.name COLLATE NOCASE,s.slug`).bind().all<DirectoryRow>();
+    LEFT JOIN store_menu_imports i ON i.slug=s.slug WHERE s.platform_trashed_at IS NULL AND s.slug<>'pide-paga' ORDER BY s.name COLLATE NOCASE,s.slug`,
+    )
+    .bind()
+    .all<DirectoryRow>();
   return results;
 }
-export function publicDirectory(rows:readonly DirectoryRow[],now:number) {
-  return rows.map(r=>{
-    let status='Horario sin indicar';
-    if(r.hours_json)try{
-      const data=JSON.parse(r.hours_json) as Partial<StoreHours>;
-      if(Object.keys(data).length){ const info=describeHours({...defaultStoreHours(),...data},readExceptions(r.exceptions_json),now);status=info.open?'Abierto':'Cerrado'; }
-    }catch{/* Unknown schedule. */}
-    return {slug:r.slug,name:r.name,category:categoryOf(r.slug,r.directory_category,r.template),locality:r.directory_locality??(r.slug==='noctiva'?'Reus':''),
-      status,delivery:!!r.home_delivery,pickup:!!r.pickup,radius:r.radius_km,cover:r.slug==='noctiva'?'/comprar/noctiva/noche.webp':r.cover?'/comprar/'+encodeURIComponent(r.slug)+'/marca/cabecera':r.preview_product?'/comprar/'+encodeURIComponent(r.slug)+'/productos/'+encodeURIComponent(r.preview_product)+'/foto':null};
+export function publicDirectory(rows: readonly DirectoryRow[], now: number) {
+  return rows.map((r) => {
+    let status = 'Horario sin indicar';
+    if (r.hours_json)
+      try {
+        const data = JSON.parse(r.hours_json) as Partial<StoreHours>;
+        if (Object.keys(data).length) {
+          const info = describeHours(
+            { ...defaultStoreHours(), ...data },
+            readExceptions(r.exceptions_json),
+            now,
+          );
+          status = info.open ? 'Abierto' : 'Cerrado';
+        }
+      } catch {
+        /* Unknown schedule. */
+      }
+    return {
+      slug: r.slug,
+      name: r.name,
+      category: categoryOf(r.slug, r.directory_category, r.template),
+      locality: r.directory_locality ?? (r.slug === 'noctiva' ? 'Reus' : ''),
+      status,
+      delivery: !!r.home_delivery,
+      pickup: !!r.pickup,
+      radius: r.radius_km,
+      cover:
+        r.slug === 'noctiva'
+          ? '/comprar/noctiva/noche.webp'
+          : r.cover
+            ? '/comprar/' + encodeURIComponent(r.slug) + '/marca/cabecera'
+            : r.preview_product
+              ? '/comprar/' +
+                encodeURIComponent(r.slug) +
+                '/productos/' +
+                encodeURIComponent(r.preview_product) +
+                '/foto'
+              : null,
+    };
   });
 }
-export type DirectoryCard=ReturnType<typeof publicDirectory>[number];
+export type DirectoryCard = ReturnType<typeof publicDirectory>[number];
 // Coordinates of internal logistics centres never go into the HTML or JSON.
-export function directoryDistances(rows:readonly DirectoryRow[],position:Position){
-  return rows.flatMap(r=>{
-    if(r.latitude===null||r.longitude===null)return [];
-    const km=distanceKm(position,{lat:r.latitude,lng:r.longitude});
-    return [{slug:r.slug,km:Math.round(km*10)/10,searchRadius:[.5,1,2,5,10].find(radius=>km<=radius)??null,within:r.home_delivery===1&&r.radius_km!==null&&km<=r.radius_km}];
+export function directoryDistances(rows: readonly DirectoryRow[], position: Position) {
+  return rows.flatMap((r) => {
+    if (r.latitude === null || r.longitude === null) return [];
+    const km = distanceKm(position, { lat: r.latitude, lng: r.longitude });
+    return [
+      {
+        slug: r.slug,
+        km: Math.round(km * 10) / 10,
+        searchRadius: [0.5, 1, 2, 5, 10].find((radius) => km <= radius) ?? null,
+        within: r.home_delivery === 1 && r.radius_km !== null && km <= r.radius_km,
+      },
+    ];
   });
 }
-export const directoryScript=`
+export const directoryScript = `
 function initDirectory(){
 for(const root of document.querySelectorAll('[data-directory]:not([data-directory-ready])')){
   root.dataset.directoryReady='';
@@ -75,7 +182,7 @@ for(const root of document.querySelectorAll('[data-directory]:not([data-director
     const total=paged?Math.max(1,Math.ceil(result.length/pageSize)):1;page=Math.min(page,total);
     const visible=paged?result.slice((page-1)*pageSize,page*pageSize):result;
     cards.forEach(c=>c.hidden=true);visible.forEach(c=>{c.hidden=false;list.append(c);});
-    if(!result.length&&(cards.length||!count))message(favoritesOnly?'No hay tiendas favoritas que coincidan.':cards.length?'No hay tiendas que coincidan.':'Todav\u00eda no hay tiendas disponibles.');
+    if(!result.length&&(cards.length||!count))message(favoritesOnly?(favorites.size?'No hay tiendas favoritas que coincidan.':'Todav\\u00eda no tienes favoritas. Selecciona Todas y pulsa el coraz\\u00f3n de tus tiendas.'):cards.length?'No hay tiendas que coincidan.':'Todav\u00eda no hay tiendas disponibles.');
     if(client){for(const chip of chips)chip.setAttribute('aria-pressed',String(!favoritesOnly&&chip.dataset.directoryChip===category.value));favoritesOnlyButton.setAttribute('aria-pressed',String(favoritesOnly));for(const c of cards)c.querySelector('[data-directory-favorite]').setAttribute('aria-pressed',String(favorites.has(c.dataset.directoryStore)));}
     if(count)count.textContent=result.length&&(!client||paged)?'Mostrando '+visible.length+' de '+result.length+(result.length===1?' tienda':' tiendas'):'';
     if(pages){

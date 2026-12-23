@@ -1,39 +1,76 @@
 import { merchantNewPointUrl, merchantPointsUrl, merchantTrashUrl } from './delivery-paths.js';
 
-export type MerchantSection='products'|'new-product'|'orders'|'points'|'new-point'|'trash'|'settings'|'extras';
-export type MerchantNavigation=Readonly<{slug:string;active:MerchantSection;canManage:boolean;count?:number}>;
-const icons:Record<MerchantSection,string>={
-  products:'M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10',
-  'new-product':'M3 7l7-4 7 4v5 M3 7v10l7 4 3-2 M3 7l7 4 7-4 M10 11v10 M18 14v8 M14 18h8',
-  orders:'M7 4h10 M7 4v3h10V4 M7 5H5v16h14V5h-2 M8 11h8 M8 15h8',
-  points:'M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0z M12 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
-  'new-point':'M13 18l-3 3s-7-6-7-11a7 7 0 0 1 14 0 M10 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M18 14v8 M14 18h8',
-  trash:'M3 6h18M9 6V3h6v3m4 0-1 14H6L5 6m5 4v6m4-6v6',
-  extras:'M12 3v18 M3 12h18 M5.6 5.6l12.8 12.8 M18.4 5.6 5.6 18.4',
-  settings:'m10 3-.6 2.4-2 .9-2.2-1.1-2 2 1.1 2.2-.9 2L1 12v2.8l2.4.6.9 2-1.1 2.2 2 2 2.2-1.1 2 .9.6 2.4h2.8l.6-2.4 2-.9 2.2 1.1 2-2-1.1-2.2.9-2 2.4-.6V12l-2.4-.6-.9-2 1.1-2.2-2-2-2.2 1.1-2-.9L12.8 3z M11.4 10.1a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6z',
+export type MerchantSection =
+  | 'products'
+  | 'new-product'
+  | 'orders'
+  | 'points'
+  | 'new-point'
+  | 'trash'
+  | 'settings'
+  | 'extras';
+export type MerchantNavigation = Readonly<{
+  slug: string;
+  active: MerchantSection;
+  canManage: boolean;
+  count?: number;
+}>;
+const icons: Record<MerchantSection, string> = {
+  products: 'M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10',
+  'new-product': 'M3 7l7-4 7 4v5 M3 7v10l7 4 3-2 M3 7l7 4 7-4 M10 11v10 M18 14v8 M14 18h8',
+  orders: 'M7 4h10 M7 4v3h10V4 M7 5H5v16h14V5h-2 M8 11h8 M8 15h8',
+  points: 'M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0z M12 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+  'new-point':
+    'M13 18l-3 3s-7-6-7-11a7 7 0 0 1 14 0 M10 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M18 14v8 M14 18h8',
+  trash: 'M3 6h18M9 6V3h6v3m4 0-1 14H6L5 6m5 4v6m4-6v6',
+  extras: 'M12 3v18 M3 12h18 M5.6 5.6l12.8 12.8 M18.4 5.6 5.6 18.4',
+  settings:
+    'm10 3-.6 2.4-2 .9-2.2-1.1-2 2 1.1 2.2-.9 2L1 12v2.8l2.4.6.9 2-1.1 2.2 2 2 2.2-1.1 2 .9.6 2.4h2.8l.6-2.4 2-.9 2.2 1.1 2-2-1.1-2.2.9-2 2.4-.6V12l-2.4-.6-.9-2 1.1-2.2-2-2-2.2 1.1-2-.9L12.8 3z M11.4 10.1a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6z',
 };
-const mobileLabels:Record<MerchantSection,string>={
-  products:'Productos','new-product':'Nuevo',orders:'Pedidos',points:'Entrega','new-point':'Nuevo punto',
-  extras:'Extras',trash:'Papelera',settings:'Ajustes',
+const mobileLabels: Record<MerchantSection, string> = {
+  products: 'Productos',
+  'new-product': 'Nuevo',
+  orders: 'Pedidos',
+  points: 'Entrega',
+  'new-point': 'Nuevo punto',
+  extras: 'Extras',
+  trash: 'Papelera',
+  settings: 'Ajustes',
 };
-export function merchantNav({slug,active,canManage,count}:MerchantNavigation):string {
-  const base='/tiendas/'+encodeURIComponent(slug);
-  const items:Array<[MerchantSection,string,string]>=[['products','Productos',base]];
-  if(canManage)items.push(['new-product','Nuevo producto',base+'/productos/nuevo'],['orders','Pedidos',base+'/pedidos'],
-    ['points','Puntos de entrega',merchantPointsUrl(slug)],['new-point','Nuevo punto',merchantNewPointUrl(slug)],
-    ['extras','Extras',base+'/extras'],['trash','Papelera',merchantTrashUrl(slug)],['settings','Ajustes',base+'?vista=ajustes']);
-  const noctiva=slug==='noctiva';
-  const utility=noctiva&&(['points','new-point','extras','trash','orders'] as MerchantSection[]).includes(active);
-  return `<nav class="merchant-nav" aria-label="Opciones de tienda"${utility?' data-utility-nav aria-describedby="merchant-scroll-hint"':''}>${items.map(([id,label,href])=>{
-    const icon=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${icons[id]}"/></svg>`;
-    const pill=id==='orders'&&(count!==undefined||noctiva)?`<strong data-live-count>${count??'…'}</strong>`:'';
-    const name=`<span class="merchant-nav-label"${id==='trash'?' data-points-width-anchor':''}>${label}</span>`;
-    return `<a class="merchant-nav-link${id==='settings'?' merchant-nav-settings':''}${noctiva&&id==='orders'?' merchant-nav-orders':''}" href="${href}" title="${label}" aria-label="${label}"${active===id?' aria-current="page"':''}>
-    ${noctiva?`<span class="merchant-nav-icon">${icon}${pill}</span>${name}<span class="merchant-nav-short" aria-hidden="true">${mobileLabels[id]}</span>`:`${icon}${name}${pill}`}</a>`;
-  }).join('')}</nav>${utility?'<p class="merchant-scroll-hint" id="merchant-scroll-hint" hidden>Desliza para ver más opciones <span aria-hidden="true">↔</span></p>':''}`;
+export function merchantNav({ slug, active, canManage, count }: MerchantNavigation): string {
+  const base = '/tiendas/' + encodeURIComponent(slug);
+  const items: Array<[MerchantSection, string, string]> = [['products', 'Productos', base]];
+  if (canManage)
+    items.push(
+      ['new-product', 'Nuevo producto', base + '/productos/nuevo'],
+      ['orders', 'Pedidos', base + '/pedidos'],
+      ['points', 'Puntos de entrega', merchantPointsUrl(slug)],
+      ['new-point', 'Nuevo punto', merchantNewPointUrl(slug)],
+      ['extras', 'Extras', base + '/extras'],
+      ['trash', 'Papelera', merchantTrashUrl(slug)],
+      ['settings', 'Ajustes', base + '?vista=ajustes'],
+    );
+  const noctiva = slug === 'noctiva';
+  const utility =
+    noctiva &&
+    (['points', 'new-point', 'extras', 'trash', 'orders'] as MerchantSection[]).includes(active);
+  return `<nav class="merchant-nav" aria-label="Opciones de tienda"${utility ? ' data-utility-nav aria-describedby="merchant-scroll-hint"' : ''}>${items
+    .map(([id, label, href]) => {
+      const icon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${icons[id]}"/></svg>`;
+      const pill =
+        id === 'orders' && (count !== undefined || noctiva)
+          ? `<strong data-live-count>${count ?? '…'}</strong>`
+          : '';
+      const name = `<span class="merchant-nav-label"${id === 'trash' ? ' data-points-width-anchor' : ''}>${label}</span>`;
+      return `<a class="merchant-nav-link${id === 'settings' ? ' merchant-nav-settings' : ''}${noctiva && id === 'orders' ? ' merchant-nav-orders' : ''}" href="${href}" title="${label}" aria-label="${label}"${active === id ? ' aria-current="page"' : ''}>
+    ${noctiva ? `<span class="merchant-nav-icon">${icon}${pill}</span>${name}<span class="merchant-nav-short" aria-hidden="true">${mobileLabels[id]}</span>` : `${icon}${name}${pill}`}</a>`;
+    })
+    .join(
+      '',
+    )}</nav>${utility ? '<p class="merchant-scroll-hint" id="merchant-scroll-hint" hidden>Desliza para ver más opciones <span aria-hidden="true">↔</span></p>' : ''}`;
 }
 
-export const merchantNavCss=`
+export const merchantNavCss = `
 .merchant-nav{display:flex;align-items:stretch;gap:4px;padding:4px;margin:.8rem 0 1rem;border:1px solid var(--line,#d5ddd6);border-radius:14px;background:var(--surface,#fff);max-width:100%;overflow-x:auto}
 .merchant-nav .merchant-nav-link{position:relative;display:inline-flex;flex:none;align-items:center;justify-content:center;gap:.45rem;min-height:44px;min-width:44px;padding:0 .7rem;border:1px solid transparent;border-radius:10px;color:var(--ink,#172321);text-decoration:none;font-size:.88rem;font-weight:720;white-space:nowrap}
 .merchant-nav .merchant-nav-settings{margin-inline-start:auto}

@@ -1,4 +1,4 @@
-export const noctivaUtilitiesCss=`
+export const noctivaUtilitiesCss = `
 /* Editorial surfaces shared by delivery, new point, extras and trash. */
 .noctiva-ui.merchant-ui{
   --utility-paper:#f4e3cd;

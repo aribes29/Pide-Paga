@@ -16,7 +16,9 @@ function readCode(svg, scale = 6) {
   const width = size * scale;
   const pixels = new Uint8ClampedArray(width * width * 4).fill(255);
   for (const [, xx, yy, length] of path.matchAll(runs)) {
-    const x = Number(xx), y = Number(yy), count = Number(length);
+    const x = Number(xx),
+      y = Number(yy),
+      count = Number(length);
     assert.ok(x >= 4 && y >= 4 && x + count <= size - 4 && y < size - 4, 'four-module quiet zone');
     for (let row = y * scale; row < (y + 1) * scale; row++) {
       for (let column = x * scale; column < (x + count) * scale; column++) {
@@ -41,13 +43,22 @@ test('la URL internacional se canoniza y texto no confiable no aparece en el SVG
 });
 
 test('solo acepta destinos HTTPS sin credenciales y acota el tamaño', () => {
-  for (const url of ['http://example.test/mesa/1', 'javascript:alert(1)', '/mesa/1', 'https:example.test/mesa',
-    'https://user:pass@example.test', ' https://example.test/', 'https://example.test/\nmesa',
-    'https://example.test/' + 'a'.repeat(513)]) assert.throws(() => qrSvg(url));
+  for (const url of [
+    'http://example.test/mesa/1',
+    'javascript:alert(1)',
+    '/mesa/1',
+    'https:example.test/mesa',
+    'https://user:pass@example.test',
+    ' https://example.test/',
+    'https://example.test/\nmesa',
+    'https://example.test/' + 'a'.repeat(513),
+  ])
+    assert.throws(() => qrSvg(url));
 });
 
 test('el PNG de impresión es opaco, blanco y negro, y conserva el destino', async () => {
-  const url = 'https://pide-paga.example/comprar/noctiva?punto=8018ce19-4b79-4c0c-819d-047549e81dad';
+  const url =
+    'https://pide-paga.example/comprar/noctiva?punto=8018ce19-4b79-4c0c-819d-047549e81dad';
   const png = Buffer.from(await qrPng(url));
   assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
   assert.equal(png.toString('ascii', 12, 16), 'IHDR');
@@ -63,7 +74,7 @@ test('el PNG de impresión es opaco, blanco y negro, y conserva el destino', asy
     for (let x = 0; x < width; x++) {
       const color = raw[y * (width + 1) + x + 1];
       assert.ok(color === 0 || color === 255);
-      if (Math.min(x,y,width-1-x,width-1-y) < 32) assert.equal(color, 255);
+      if (Math.min(x, y, width - 1 - x, width - 1 - y) < 32) assert.equal(color, 255);
       const offset = (y * width + x) * 4;
       rgba.fill(color, offset, offset + 3);
     }

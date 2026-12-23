@@ -9,12 +9,16 @@
     "test:e2e:onboarding": "node --test --test-force-exit test/e2e/onboarding-import.test.mjs test/e2e/onboarding-ocr.test.mjs",
     "check:sql": "node scripts/check-sql.mjs",
     "test": "node --test test/*.test.mjs test/*.test.ts",
-    "test:e2e": "node --test --test-force-exit --test-reporter=tap test/e2e/catalogo.test.mjs test/e2e/store-directory.test.mjs"
+    "test:e2e": "node --test --test-force-exit --test-reporter=tap test/e2e/catalogo.test.mjs test/e2e/store-directory.test.mjs",
+    "format": "prettier --write \"src/**/*.{ts,mjs}\" \"test/**/*.{ts,mjs}\" \"scripts/**/*.mjs\"",
+    "format:check": "prettier --check \"src/**/*.{ts,mjs}\" \"test/**/*.{ts,mjs}\" \"scripts/**/*.mjs\"",
+    "test:e2e:language": "node --test --test-force-exit test/e2e/language.test.mjs test/e2e/language-store-info.test.mjs"
   },
   "devDependencies": {
     "jsqr": "1.4.0",
-    "typescript": "5.9.3",
-    "playwright-core": "1.57.0"
+    "playwright-core": "1.57.0",
+    "prettier": "3.6.2",
+    "typescript": "5.9.3"
   },
   "dependencies": {
     "esbuild": "0.27.2",

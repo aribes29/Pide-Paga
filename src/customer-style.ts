@@ -30,7 +30,7 @@ body.commerce-ui.noctiva-ui.light{color-scheme:only light}
 .commerce-ui .client-top-inner{display:flex;align-items:center;gap:12px;padding:10px var(--gap);min-height:64px}
 .commerce-ui .client-brand{display:inline-flex;align-items:center;gap:.3em;min-height:44px;text-decoration:none;color:var(--ink);font-weight:850;font-size:1.16rem;letter-spacing:-.04em;white-space:nowrap}
 .commerce-ui .client-brand svg{width:1.5em;height:1.5em;flex:none}.commerce-ui .platform-wordmark{display:inline-flex;align-items:center;gap:.4em;font:850 1.65rem/1.15 system-ui,sans-serif;letter-spacing:-.045em}.commerce-ui .platform-wordmark svg{width:1.38em;height:1.38em;flex:none}.commerce-ui .platform-wordmark .brand-accent{margin:0}.commerce-ui .brand-accent{color:var(--accent);margin-left:-.3em}
-.commerce-ui .client-tag{margin-left:auto;text-align:right;font-size:.65rem;font-weight:800;letter-spacing:.08em;color:var(--muted)}
+.commerce-ui .client-top-inner>.client-brand{margin-inline-end:auto}
 .commerce-ui #theme{min-height:44px;min-width:44px;padding:4px 10px;border:1px solid var(--line);border-radius:11px;background:var(--surface);color:var(--ink);white-space:nowrap;font-size:.85rem}
 .commerce-ui .client-shell{max-width:none;padding:18px var(--gap) calc(7rem + env(safe-area-inset-bottom))}
 .commerce-ui .client-hero{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;min-height:clamp(180px,23vw,255px);padding:clamp(19px,5vw,46px);border-radius:22px;background:var(--hero);color:#fff7fe;box-shadow:var(--shadow);margin-bottom:20px}
@@ -49,8 +49,13 @@ body.commerce-ui.noctiva-ui.light{color-scheme:only light}
 .customer-noctiva.light .client-hero .client-eyebrow{color:#69456d}
 .customer-noctiva.light .client-hero-art::after{background:linear-gradient(90deg,#fff3e4 0%,#fff3e4fa 20%,#fff3e4c9 47%,#fff3e441 72%,transparent 100%)}
 .commerce-ui .client-layout{display:grid;gap:18px}
-.commerce-ui .client-layout>section{min-width:0}
-.commerce-ui .client-categories{display:flex;align-self:start;gap:4px;flex-wrap:wrap;padding:5px;background:var(--soft);border-radius:14px}
+.commerce-ui .client-layout>section,.commerce-ui .client-catalog-sidebar{min-width:0}
+.commerce-ui .client-catalog-sidebar .client-section-head{padding-inline:10px;margin-bottom:12px;overflow-wrap:anywhere}
+.commerce-ui .client-catalog-sidebar .client-catalog-title{min-width:0}
+/* Keep the result count available to assistive technology without taking up catalogue space. */
+.commerce-ui .client-catalog-count{position:absolute;width:1px;height:1px;padding:0;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.commerce-ui .client-layout:has(.client-categories){grid-template-columns:clamp(88px,24vw,174px) minmax(0,1fr);align-items:start}
+.commerce-ui .client-categories{display:flex;align-self:start;gap:4px;flex-direction:column;padding:5px;background:var(--soft);border-radius:14px}
 .commerce-ui .client-categories a{display:flex;align-items:center;min-height:44px;padding:6px 12px;border-radius:10px;color:var(--ink);text-decoration:none;font-size:.88rem;font-weight:750;overflow-wrap:anywhere}
 .commerce-ui .client-categories a[aria-current]{background:var(--surface);box-shadow:0 2px 6px #0001}
 .commerce-ui .client-section-head{display:flex;align-items:end;justify-content:space-between;gap:12px;margin:0 0 12px}
@@ -119,18 +124,27 @@ body.commerce-ui.noctiva-ui.light{color-scheme:only light}
 /* The platform directory follows the browser, with both palettes authored here. */
 html:has(body.customer-directory),body.commerce-ui.customer-directory{color-scheme:only light}
 @media (prefers-color-scheme:dark){
-  html:has(body.customer-directory){color-scheme:only dark;background:#1a201d}
-  body.commerce-ui.customer-directory{
+  html:not([data-platform-theme="day"]):has(body.customer-directory){color-scheme:only dark;background:#1a201d}
+  html:not([data-platform-theme="day"]) body.commerce-ui.customer-directory{
     color-scheme:only dark;--bg:#1a201d;--surface:#242d28;--ink:#f2f5ef;--muted:#b7c8bc;
     --accent:#b1dfc1;--action-text:#1a201d;--line:#48574e;--soft:#303e35;--hero:#19362a;--shadow:0 12px 30px #0005
   }
 }
+
+  html[data-platform-theme="night"]:has(body.customer-directory){color-scheme:only dark;background:#1a201d}
+  html[data-platform-theme="night"] body.commerce-ui.customer-directory{
+    color-scheme:only dark;--bg:#1a201d;--surface:#242d28;--ink:#f2f5ef;--muted:#b7c8bc;
+    --accent:#b1dfc1;--action-text:#1a201d;--line:#48574e;--soft:#303e35;--hero:#19362a;--shadow:0 12px 30px #0005
+  }
+
+
 .commerce-ui .customer-stores{list-style:none;padding:0;display:grid;gap:.65rem}
 .commerce-ui .customer-stores .action-link{display:flex;align-items:center;min-height:48px;background:var(--surface);color:var(--accent);border-radius:14px;border:1px solid var(--line)}
 .commerce-ui .client-skip:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .commerce-ui .client-skip:focus{position:absolute;top:3px;left:3px;z-index:5;background:var(--surface);padding:10px}
-@media(min-width:810px){.commerce-ui .client-layout:has(.client-categories){grid-template-columns:174px minmax(0,1fr)}.commerce-ui .client-categories{flex-direction:column;position:sticky;top:16px}.commerce-ui .catalog-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:450px){.commerce-ui .catalog-caption{grid-template-columns:1fr}.commerce-ui .client-description{grid-column:auto}.commerce-ui .client-tag{font-size:.57rem}}
+@media(max-width:600px){.commerce-ui .client-layout:has(.client-categories){gap:8px}.commerce-ui .client-layout:has(.client-categories) .catalog-grid{grid-template-columns:minmax(0,1fr)}.commerce-ui .client-categories a{font-size:.77rem;padding:5px;line-height:1.25}.commerce-ui .client-catalog-sidebar .client-section-head{padding-inline:3px;margin-bottom:8px}.commerce-ui .client-catalog-sidebar h2{font-size:clamp(1rem,4vw,1.35rem)}.commerce-ui .client-catalog-sidebar .client-eyebrow{font-size:.6rem;letter-spacing:.07em}}
+@media(min-width:810px){.commerce-ui .client-layout:has(.client-categories){grid-template-columns:174px minmax(0,1fr)}.commerce-ui .client-catalog-sidebar{position:sticky;top:16px}.commerce-ui .catalog-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:450px){.commerce-ui .catalog-caption{grid-template-columns:1fr}.commerce-ui .client-description{grid-column:auto}}
 /* Desktop catalogue: short, bounded thumbnails, even with one product. */
 @media(min-width:810px){
   .customer-ui .catalog-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,12rem),1fr));justify-items:start}
@@ -261,12 +275,11 @@ body.commerce-ui:has(.client-cart:modal){overflow:hidden}
 .commerce-ui .commerce-masthead{position:relative;isolation:isolate;border:0;background:transparent}
 .commerce-ui .commerce-masthead .client-hero{margin:0;border-radius:0;min-height:180px;padding:60px var(--gap) 16px}
 .commerce-ui .commerce-masthead .client-top-inner{position:absolute;z-index:2;inset:0 0 auto;min-height:0;width:100%;padding:6px clamp(14px,2.4vw,36px);gap:8px;pointer-events:none}
-.commerce-ui .commerce-masthead :is(.client-brand,.client-tag,#theme){pointer-events:auto;color:#fff8fc;background:#24192cd9;border:1px solid #ffffff47}
+.commerce-ui .commerce-masthead :is(.client-brand,#theme){pointer-events:auto;color:#fff8fc;background:#24192cd9;border:1px solid #ffffff47}
 .commerce-ui .commerce-masthead .client-brand{padding:0 .55rem;border-radius:12px;font-size:clamp(.94rem,1.8vw,1.16rem)}
 .commerce-ui .commerce-masthead .brand-accent{color:#f3c7ff}
-.commerce-ui .commerce-masthead .client-tag{padding:.32rem .45rem;border-radius:8px;white-space:nowrap;line-height:1.1}
 .commerce-ui .commerce-masthead #theme{flex:none}
-.commerce-ui.light .commerce-masthead :is(.client-brand,.client-tag,#theme){color:#30243c;background:#fff8eff0;border-color:#80536d50}
+.commerce-ui.light .commerce-masthead :is(.client-brand,#theme){color:#30243c;background:#fff8eff0;border-color:#80536d50}
 .commerce-ui.light .commerce-masthead .brand-accent{color:#684279}
 .commerce-ui .commerce-masthead .client-hero>.store-identity{max-width:100%;min-width:0}
 .commerce-ui .commerce-masthead .store-subtitle{margin:.28rem 0 0;font-size:clamp(.78rem,1.6vw,1rem);line-height:1.35}
@@ -336,7 +349,6 @@ body.commerce-ui.noctiva-ui:not(.light){--bg:#1b1226;--surface:#2a1b3d;--ink:#ff
 .commerce-ui.noctiva-ui:not(.light) .commerce-masthead .client-eyebrow{color:var(--noctiva-honey)}
 .commerce-ui.noctiva-ui.light .commerce-masthead .client-eyebrow{color:#865218}
 .commerce-ui.noctiva-ui:not(.light) .commerce-masthead .client-hero-art::after{background:linear-gradient(90deg,#1b1226 0%,#1b1226e8 27%,#1b122681 68%,#1b122642 100%)}
-.commerce-ui.noctiva-ui .commerce-masthead .client-tag{font-weight:600;letter-spacing:.045em;font-size:clamp(.65rem,1.08vw,.8125rem)}
 @media(min-width:992px){
   .commerce-ui.noctiva-ui .commerce-masthead .client-hero-art{inset-inline:auto 0;width:min(68%,810px)}
   .commerce-ui.noctiva-ui.merchant-ui .commerce-masthead .client-hero-art{width:min(48%,475px)}
@@ -451,7 +463,7 @@ body.commerce-ui.noctiva-ui:not(.light){--bg:#1b1226;--surface:#2a1b3d;--ink:#ff
 `.trim();
 
 /** One dominant action, with the navigation and sign-out still reachable. */
-export const customerCartCss=`
+export const customerCartCss = `
 .commerce-ui .client-dock{width:min(calc(100% - 1rem),73rem);inset:auto 0 max(.45rem,env(safe-area-inset-bottom)) 0;margin-inline:auto;border:1px solid var(--line);border-radius:1rem;box-shadow:0 12px 35px #0e071db0}
 .commerce-ui .client-dock-inner{grid-template-columns:minmax(0,1fr) max-content minmax(0,1fr);padding:.35rem clamp(.35rem,1vw,.8rem);gap:clamp(.15rem,1vw,.6rem)}
 .commerce-ui .client-dock-inner>.client-order-link{grid-area:1/2}
@@ -532,7 +544,7 @@ export const customerCartCss=`
 `.trim();
 
 /* Availability changes do not replace the card or the purchase form. */
-export const customerAvailabilityCss=`
+export const customerAvailabilityCss = `
 .commerce-ui .catalog-grid .noctiva-unavailable .client-description{opacity:.72}
 .commerce-ui :is(.client-extra-tile,.client-extra):has(input:disabled){opacity:.63;cursor:not-allowed}
 .commerce-ui :is(.client-extra-tile,.client-extra):has(input:disabled) [data-extra-sold-out]{font-weight:700}

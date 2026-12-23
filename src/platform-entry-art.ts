@@ -1,16 +1,30 @@
 // Decorative vectors for the two access cards; no external assets or requests.
-const icon=(paths:string)=>`<svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false">${paths}</svg>`;
-export const entryIcons={
-  search:icon('<circle cx="13" cy="13" r="8" fill="none" stroke="#382054" stroke-width="2.6"/><path d="m19 19 8 8" stroke="#B26E28" stroke-width="4" stroke-linecap="round"/><path d="M9 13c0-2 2-4 4-4" fill="none" stroke="#C27B2D" stroke-width="1.8" stroke-linecap="round"/>'),
-  shop:icon('<path d="M6 13h20v15H6z" fill="#382054"/><path d="M10 28V18h6v10m4-10h4v5h-4z" fill="#F5D681"/><path d="M4 13 7 5h18l3 8c0 3-4 3-5 1-1 2-5 2-7 0-1 2-5 2-7 0-1 2-5 2-5-1z" fill="#547652"/><path d="m10 5-2 8h5l1-8m4 0 1 8h5l-2-8" fill="#FFF6E9"/>'),
-  arrow:icon('<path d="M7 16h17m-7-7 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'),
-  person:icon('<circle cx="16" cy="10" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 26v-3a9 9 0 0 1 18 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
-  lock:icon('<rect x="7" y="13" width="18" height="15" rx="3" fill="currentColor"/><path d="M11 13V9a5 5 0 0 1 10 0v4" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="16" cy="20" r="2" fill="#FAECD1"/>'),
-  spark:icon('<path d="M16 3c1 8 4 11 12 13-8 2-11 5-12 13-2-8-5-11-13-13 8-2 11-5 13-13zM27 1l1 3 3 1-3 1-1 3-1-3-3-1 3-1z" fill="currentColor"/>'),
+const icon = (paths: string) =>
+  `<svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false">${paths}</svg>`;
+export const entryIcons = {
+  search: icon(
+    '<circle cx="13" cy="13" r="8" fill="none" stroke="#382054" stroke-width="2.6"/><path d="m19 19 8 8" stroke="#B26E28" stroke-width="4" stroke-linecap="round"/><path d="M9 13c0-2 2-4 4-4" fill="none" stroke="#C27B2D" stroke-width="1.8" stroke-linecap="round"/>',
+  ),
+  shop: icon(
+    '<path d="M6 13h20v15H6z" fill="#382054"/><path d="M10 28V18h6v10m4-10h4v5h-4z" fill="#F5D681"/><path d="M4 13 7 5h18l3 8c0 3-4 3-5 1-1 2-5 2-7 0-1 2-5 2-7 0-1 2-5 2-5-1z" fill="#547652"/><path d="m10 5-2 8h5l1-8m4 0 1 8h5l-2-8" fill="#FFF6E9"/>',
+  ),
+  arrow: icon(
+    '<path d="M7 16h17m-7-7 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+  ),
+  person: icon(
+    '<circle cx="16" cy="10" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 26v-3a9 9 0 0 1 18 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  ),
+  lock: icon(
+    '<rect x="7" y="13" width="18" height="15" rx="3" fill="currentColor"/><path d="M11 13V9a5 5 0 0 1 10 0v4" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="16" cy="20" r="2" fill="#FAECD1"/>',
+  ),
+  spark: icon(
+    '<path d="M16 3c1 8 4 11 12 13-8 2-11 5-12 13-2-8-5-11-13-13 8-2 11-5 13-13zM27 1l1 3 3 1-3 1-1 3-1-3-3-1 3-1z" fill="currentColor"/>',
+  ),
 };
-const scene=(shapes:string)=>`<svg class="entry-art" viewBox="0 0 248 160" aria-hidden="true" focusable="false">${shapes}</svg>`;
-export const entryArt={
- basket:scene(`<ellipse cx="145" cy="143" rx="101" ry="12" fill="#DBB45C" opacity=".17"/>
+const scene = (shapes: string) =>
+  `<svg class="entry-art" viewBox="0 0 248 160" aria-hidden="true" focusable="false">${shapes}</svg>`;
+export const entryArt = {
+  basket: scene(`<ellipse cx="145" cy="143" rx="101" ry="12" fill="#DBB45C" opacity=".17"/>
  <circle cx="41" cy="111" r="5" fill="#B694AD"/><circle cx="25" cy="101" r="4" fill="#83A479"/><circle cx="45" cy="75" r="4" fill="#E9C681"/><circle cx="224" cy="112" r="5" fill="#EAC77B"/>
  <path d="M77 134c-16-2-24-9-26-18 12-1 23 5 26 18zm-2-1c-11-8-11-17-8-24 9 4 13 12 8 24zm0 0c-14 3-24 1-28-7 12-4 22-1 28 7z" fill="#759766"/>
  <path d="M194 20c0-12-9-20-20-20s-20 8-20 20c0 14 20 34 20 34s20-20 20-34z" fill="#FFF8E7" stroke="#95642D" stroke-width="1.6"/><circle cx="174" cy="19" r="8" fill="#E9AD4B"/>
@@ -23,7 +37,8 @@ export const entryArt={
  <path d="M103 115 73 79" stroke="#55304F" stroke-width="7" stroke-linecap="round"/>
  <path d="M82 106h129l-14 39H98z" fill="#E3A645" stroke="#9F6334" stroke-width="2.5"/><rect x="75" y="98" width="143" height="12" rx="6" fill="#F2BD62" stroke="#9F6334" stroke-width="2"/>
  <path d="m108 118 4 18m13-19 3 19m15-19 1 19m17-19-1 19m18-19-3 19m19-19-5 18" stroke="#AC6F32" stroke-width="4" stroke-linecap="round"/>`),
- store:scene(`<ellipse cx="122" cy="145" rx="110" ry="10" fill="#D9B466" opacity=".18"/><circle cx="31" cy="113" r="5" fill="#7B9C75"/><circle cx="223" cy="58" r="5" fill="#B38FA6"/>
+  store:
+    scene(`<ellipse cx="122" cy="145" rx="110" ry="10" fill="#D9B466" opacity=".18"/><circle cx="31" cy="113" r="5" fill="#7B9C75"/><circle cx="223" cy="58" r="5" fill="#B38FA6"/>
  <path d="M202 40c0-9 4-12 11-13-7-2-11-6-11-13-2 7-5 11-12 13 7 1 10 4 12 13z" fill="#E9AB49"/>
  <path d="M49 73h114v69H49z" fill="#F2CD84" stroke="#735443" stroke-width="2"/><path d="M58 84h45v58H58z" fill="#F9DDA4"/><path d="M64 98h32v44H64z" fill="#AB753D" stroke="#795732" stroke-width="2"/><path d="M70 104h20v19H70z" fill="#FFF1CE"/><circle cx="89" cy="132" r="2.5" fill="#F1C765"/><path d="M109 97h43v30h-43z" fill="#FFECB7" stroke="#A7713D" stroke-width="3"/><path d="m111 118 19-19m-4 25 23-22" stroke="#FFF8E5" stroke-width="3"/>
  <path d="m42 78 11-25a8 8 0 0 1 8-5h91a9 9 0 0 1 9 5l12 25v8c0 11-18 12-21 1-2 11-16 11-19 0-3 11-17 11-20 0-2 11-16 11-19 0-2 11-17 11-20 0-3 11-19 11-22 0-2 8-10 7-10-1z" fill="#76986C" stroke="#517452" stroke-width="2"/>
