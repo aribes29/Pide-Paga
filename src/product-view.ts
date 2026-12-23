@@ -114,7 +114,6 @@ export function productsPage(
         <div class="product-edit-actions">
           <button form="product-form" type="submit">${item ? 'Modificar producto' : 'Guardar producto'}</button>
           <a href="${back}">Cancelar</a>
-          ${item ? `<a href="${detail}/traducciones">Traducciones</a>` : ''}
           ${item ? `<button type="button" data-product-trash class="danger-button product-edit-trash" aria-label="Borrar producto" title="Borrar producto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/></svg><span>Borrar</span></button>` : ''}
         </div>
       </div>`;
@@ -135,7 +134,7 @@ export function productsPage(
           <div><label for="short-name">Nombre corto</label><input id="short-name" name="shortName" maxlength="24" value="${val('shortName')}" autocomplete="off"></div>
           <div><label for="badge-color">Color de fondo</label><input id="badge-color" name="badgeColor" type="color" value="${isBadgeColor(fields?.badgeColor) ? fields.badgeColor : defaultBadgeColor}"></div>
         </div>
-        <div><label for="category" data-i18n="Categoría del producto">Categoría del producto</label><select id="category" name="category" required><option value="" data-i18n="Selecciona una categoría">Selecciona una categoría</option>${options.map((c) => `<option value="${escape(c)}"${selected === c ? ' selected' : ''}>${escape(c)}</option>`).join('')}</select><a href="${base}/categorias-productos" data-i18n="Gestionar categorías">Gestionar categorías</a></div>
+        <div><label for="category" data-i18n="Categoría del producto">Categoría del producto</label><select id="category" name="category" required><option value="" data-i18n="Selecciona una categoría">Selecciona una categoría</option>${options.map((c) => `<option value="${escape(c)}"${selected === c ? ' selected' : ''}>${escape(c)}</option>`).join('')}</select><div class="product-category-links"><a href="${base}/categorias-productos" data-i18n="Gestionar categorías">Gestionar categorías</a>${item ? `<a href="${detail}/traducciones" data-i18n="Traducciones">Traducciones</a>` : ''}</div></div>
         <div><label for="description">Descripción</label><textarea id="description" name="description" rows="${noctivaEditor ? 2 : 3}" maxlength="1000" required>${val('description')}</textarea>${noctivaEditor ? '' : `<small>Se mostrará en la ficha del cliente.</small>`}</div>
         <div><label for="ingredients">Ingredientes (opcional)</label><textarea id="ingredients" name="ingredients" rows="${noctivaEditor ? 2 : 3}" maxlength="1000">${val('ingredients')}</textarea>${noctivaEditor ? '' : `<small>Se mostrarán en la ficha del cliente.</small>`}</div>
         ${noctivaEditor ? preview : ''}
@@ -378,6 +377,7 @@ export const catalogCss = `[hidden]{display:none!important}.orders-live{margin:1
 .product-edit-values .initial-levels{margin:0;padding:0;border:0;min-inline-size:0}
 .product-edit-values .initial-levels legend{font-weight:700;text-align:start;padding:0;margin-bottom:.35rem}
 .product-stock-values{display:grid;grid-template-columns:minmax(0,1fr) clamp(3rem,13cqi,4.6rem) minmax(0,1fr) clamp(3rem,13cqi,4.6rem);gap:.5rem;align-items:center}
+.product-category-links{display:flex;flex-wrap:wrap;gap:.25rem .8rem}
 .product-edit-actions{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;gap:.4rem;margin-top:.2rem}
 .product-edit-actions:has(.product-edit-trash){grid-template-columns:minmax(0,1fr) max-content 44px}
 .product-edit-actions>button{margin:0;min-height:44px;justify-self:start}

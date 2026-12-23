@@ -199,9 +199,10 @@ export async function merchantExtras(
     <div class="extras-toggles">
       <label class="extras-switch"><input name="active" type="checkbox" value="1"${draft.active ? ' checked' : ''}> Activo en todos los productos</label>
       <label class="extras-switch"><input name="sold_out" type="checkbox" value="1"${draft.soldOut ? ' checked' : ''}> Producto agotado</label>
+      ${editing ? `<a href="${base}/${key}/traducciones" data-i18n="Traducciones">Traducciones</a>` : ''}
     </div>
     </div>
-    <div class="extras-actions"><button type="submit">Guardar extra</button><a href="${base}">Cancelar</a>${editing ? `<a href="${base}/${key}/traducciones">Traducciones</a>` : ''}</div>
+    <div class="extras-actions"><button type="submit">Guardar extra</button><a href="${base}">Cancelar</a></div>
     </form></section>`,
           status,
         );

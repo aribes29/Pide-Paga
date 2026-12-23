@@ -24,7 +24,7 @@ export const languageAssets =
 export const languageSelector =
   '<label class="language-picker"><span aria-hidden="true">🌐</span><select data-language-picker aria-label="Idioma / Language"><option value="es">Español</option><option value="ca">Català</option><option value="en">English</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="nl">Nederlands</option></select></label>';
 export const languageCss = `
-.language-picker{display:inline-flex;align-items:center;gap:3px;white-space:nowrap;flex:none;color:inherit;pointer-events:auto;font:600 .8rem/1.1 system-ui,sans-serif}
+.language-picker{display:inline-flex;align-items:center;margin:0;gap:3px;white-space:nowrap;flex:none;color:inherit;pointer-events:auto;font:600 .8rem/1.1 system-ui,sans-serif}
 .language-picker select{font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:8px;min-height:36px;padding:4px;max-width:100%;margin:0;cursor:pointer}
 .language-picker option{color:#241833;background:#fff}
 .language-picker select:focus-visible{outline:2px solid currentColor;outline-offset:3px}
