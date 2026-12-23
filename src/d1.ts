@@ -4,4 +4,7 @@ interface Statement {
   first<T>(): Promise<T | null>;
   all<T>(): Promise<{ results: T[] }>;
 }
-export interface Database { prepare(sql: string): Statement; batch(statements: Statement[]): Promise<unknown>; }
+export interface Database {
+  prepare(sql: string): Statement;
+  batch(statements: Statement[]): Promise<unknown>;
+}

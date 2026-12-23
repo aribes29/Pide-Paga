@@ -1,30 +1,55 @@
-const encode=new TextEncoder();
+const encode = new TextEncoder();
 // Optional persistent SSE. The session table is used as the shared signal across Worker instances.
-export function revocationStream(active:()=>Promise<boolean>,interval=3000,heartbeat=24_000,lifetime=72_000){
-  let timer:ReturnType<typeof setTimeout>|undefined,stopped=false;
-  const clear=()=>{stopped=true;if(timer!==undefined)clearTimeout(timer);};
+export function revocationStream(
+  active: () => Promise<boolean>,
+  interval = 3000,
+  heartbeat = 24_000,
+  lifetime = 72_000,
+) {
+  let timer: ReturnType<typeof setTimeout> | undefined,
+    stopped = false;
+  const clear = () => {
+    stopped = true;
+    if (timer !== undefined) clearTimeout(timer);
+  };
   return new ReadableStream<Uint8Array>({
-    start(controller){
-      const started=Date.now();let nextBeat=started+heartbeat;
-      const finish=()=>{clear();controller.close();};
-      const check=async()=>{
-        if(stopped)return;
-        try{
-          const current=await active();
-          if(stopped)return;
-          if(!current){controller.enqueue(encode.encode('event: revoked\ndata: {}\n\n'));finish();return;}
-          if(Date.now()>=started+lifetime){finish();return;}
-          if(Date.now()>=nextBeat){nextBeat=Date.now()+heartbeat;controller.enqueue(encode.encode('event: heartbeat\ndata: {}\n\n'));}
-          timer=setTimeout(()=>void check(),interval);
-        }catch{if(!stopped)finish();}
+    start(controller) {
+      const started = Date.now();
+      let nextBeat = started + heartbeat;
+      const finish = () => {
+        clear();
+        controller.close();
+      };
+      const check = async () => {
+        if (stopped) return;
+        try {
+          const current = await active();
+          if (stopped) return;
+          if (!current) {
+            controller.enqueue(encode.encode('event: revoked\ndata: {}\n\n'));
+            finish();
+            return;
+          }
+          if (Date.now() >= started + lifetime) {
+            finish();
+            return;
+          }
+          if (Date.now() >= nextBeat) {
+            nextBeat = Date.now() + heartbeat;
+            controller.enqueue(encode.encode('event: heartbeat\ndata: {}\n\n'));
+          }
+          timer = setTimeout(() => void check(), interval);
+        } catch {
+          if (!stopped) finish();
+        }
       };
       controller.enqueue(encode.encode('retry: 4000\nevent: ready\ndata: {}\n\n'));
-      timer=setTimeout(()=>void check(),interval);
+      timer = setTimeout(() => void check(), interval);
     },
-    cancel:clear,
+    cancel: clear,
   });
 }
-export const sessionWatchScript=`
+export const sessionWatchScript = `
 const mode=/^\\/comprar(?:\\/|$)/.test(location.pathname)?'cliente':
   /^\\/(?:tiendas|mis-tiendas)(?:\\/|$)/.test(location.pathname)?'tienda':null;
 if(mode){

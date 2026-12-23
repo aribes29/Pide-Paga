@@ -1,7 +1,7 @@
 import { customerListingCss } from './customer-listing-css.js';
 import { merchantListingCss } from './merchant-listing-css.js';
 
-export const platformPanelScript=`
+export const platformPanelScript = `
 const less=matchMedia('(prefers-reduced-motion: reduce)');
 for(const details of document.querySelectorAll('.platform-section')){
   const body=details.querySelector('.platform-section-body');
@@ -22,8 +22,35 @@ for(const palette of document.querySelectorAll('[data-palette]')){
   palette.addEventListener('input',update);update();
 }
 document.querySelector('[data-platform-picker] select')?.addEventListener('change',event=>event.target.form.requestSubmit());
+const apiSection=document.getElementById('seccion-6');
+const updated=apiSection?.querySelector('[data-api-updated]');
+let refreshing=false;
+async function refreshApi(){
+  if(!apiSection?.open||document.hidden||refreshing||!updated)return;
+  refreshing=true;
+  try{
+    const response=await fetch('/mis-tiendas/pide-paga?api-consumo=1',{cache:'no-store',credentials:'same-origin'});
+    if(!response.ok)throw Error('unavailable');
+    const value=await response.json();
+    if(!Array.isArray(value.rows)||typeof value.updatedAt!=='string')throw Error('invalid');
+    for(const row of apiSection.querySelectorAll('[data-api-usage]')){
+      const item=value.rows.find(r=>r.id===row.dataset.apiUsage),cells=row.querySelectorAll('td');
+      if(!item||!Array.isArray(item.cells)||item.cells.length!==cells.length||item.cells.some(c=>typeof c!=='string'))throw Error('invalid');
+      for(let i=0;i<cells.length;i++)cells[i].textContent=item.cells[i];
+    }
+    const spend=apiSection.querySelector('[data-api-spend-summary]');
+    if(spend&&typeof value.spendSummary==='string')spend.textContent=value.spendSummary;
+    updated.textContent='Última lectura: '+value.updatedAt+' · se actualiza cada 15 s mientras esta sección esté abierta.';
+  }catch{updated.textContent='No se ha podido actualizar. Se mantiene la última lectura; comprueba la conexión o sesión.';}
+  finally{refreshing=false;}
+}
+apiSection?.addEventListener('toggle',refreshApi);
+apiSection?.querySelector('[data-api-refresh]')?.addEventListener('click',refreshApi);
+document.addEventListener('visibilitychange',refreshApi);
+if(apiSection){setInterval(refreshApi,15000);refreshApi();}
 `;
-export const platformPanelCss=`
+export const platformPanelCss =
+  `
 html.platform-skin body:has(.directory):not(.commerce-ui){display:block;padding:clamp(12px,4vw,36px)}
 html.platform-skin:not(.platform-admin) body>main:has(.directory),html.platform-skin:not(.platform-admin) body>main.platform-entry{width:min(100%,70rem);margin:auto;background:transparent;color:var(--platform-page-ink);padding:0;border:0}
 html.platform-skin :is(.directory-action,.create-store-link,.admin-shortcut .google-link){display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:9px 14px;border:0;border-radius:10px;background:var(--platform-primary);color:var(--platform-button-ink);font-weight:750;text-decoration:none;margin:0;text-align:center}
@@ -109,4 +136,6 @@ html.platform-skin :focus-visible{outline:2px solid currentColor;outline-offset:
   .platform-section[open]::details-content{block-size:auto}
 }
 @media(prefers-reduced-motion:reduce){.platform-section summary i::after,.platform-section::details-content{transition:none}}
-`+merchantListingCss+customerListingCss;
+` +
+  merchantListingCss +
+  customerListingCss;

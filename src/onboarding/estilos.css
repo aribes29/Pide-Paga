@@ -67,3 +67,70 @@ button:disabled { opacity: .58; cursor: progress }
 .foto-carta img { width: 100%; height: 145px; object-fit: contain; border-radius: 6px; background: var(--papel) }
 .foto-carta p { margin: 0; overflow-wrap: anywhere }
 .foto-carta button { justify-self: start }
+
+.asistente-activo .barra div { flex-wrap:wrap; align-items:center; gap:12px }
+.asistente-activo .barra select { width:auto; max-width:9rem; margin-left:auto }
+.asistente-activo .barra button { min-width:44px }
+.asistente { max-width:680px; margin:24px auto; padding:clamp(18px,4vw,36px) }
+.asistente h1 { font-size:clamp(1.7rem,5vw,2.4rem); line-height:1.15; margin:20px 0 }
+.asistente-progreso { display:grid; gap:8px; color:var(--verde) }
+.asistente progress { width:100%; accent-color:var(--verde); height:12px }
+.archivos-asistente { list-style:none; padding:0; display:grid; gap:10px }
+.archivos-asistente li { display:flex; align-items:center; gap:8px; min-width:0; overflow-wrap:anywhere; border:1px solid var(--borde); border-radius:8px; padding:8px }
+.archivos-asistente li span { flex:1; min-width:0 }
+.archivos-asistente img { width:64px; height:64px; object-fit:contain; border-radius:6px }
+.asistente-noche { --papel:#1b1226; --tinta:#fff6e9; --verde:#9abc94; --borde:#6b526d; --miel:#503a20; color-scheme:dark }
+.asistente-noche .barra,.asistente-noche .panel,.asistente-noche details,.asistente-noche input,.asistente-noche textarea,.asistente-noche select { background:#2b1d3a; color:var(--tinta) }
+.asistente-noche button { background:var(--verde); color:#1b1226 }
+.asistente-noche .secundario,.asistente-noche .link { background:transparent; color:var(--verde) }
+.asistente-noche .ayuda,.asistente-noche .barra div>span { color:#cbbddd }
+.asistente-noche .vista-cuerpo { color:#212f29 }
+.asistente-noche #mensaje:not(:empty) { background:#314d3d; color:#fff6e9 }
+.asistente-noche #mensaje.error { background:#503a20; color:#fff6e9 }
+@media(max-width:500px){.asistente{margin:8px auto}.asistente .acciones{display:grid}.asistente .acciones button{min-height:48px}.asistente-activo .barra div{padding:10px 15px}.asistente-activo .barra div>span{display:none}}
+
+.asistente:has(.revision-tabla-wrap) {max-width:1120px}
+.revision-campo { display:grid; gap:12px; margin:12px 0 }
+.revision-valor {font-size:clamp(1.25rem,3vw,1.7rem);font-weight:650;overflow-wrap:anywhere}
+.revision-horario {display:grid;grid-template-columns: minmax(100px,1fr) 2fr;gap:8px 18px;margin:0}
+.revision-horario dt {font-weight:650}
+.revision-horario dd {margin:0;overflow-wrap:anywhere}
+.revision-tabla-wrap {overflow:auto;max-width:100%;margin:12px 0; border:1px solid var(--borde);border-radius:8px}
+.revision-tabla {border-collapse:collapse;min-width:800px;width:100%;font-size:.9rem}
+.revision-tabla th,.revision-tabla td {padding:8px;vertical-align:top;text-align:left;border-bottom:1px solid var(--borde)}
+.revision-tabla th {white-space:nowrap}
+.revision-tabla input {min-width:95px}
+.revision-tabla td:first-child input {min-width:140px}
+.revision-tabla td:nth-child(4) {max-width:180px;overflow-wrap:anywhere}
+.revision-tabla td small {display:block}
+.revision-tabla .revisar {display:block;margin:0}
+.asistente-noche .revision-tabla .revisar {color:#fff3d4}
+
+.asistente:has(.revision-tabla-wrap), .revision-tabla-wrap {min-width:0}
+.revision-tabla {table-layout:fixed;min-width:720px}
+.revision-tabla th,.revision-tabla td {padding:4px 6px;vertical-align:middle}
+.revision-tabla th:nth-child(1){width:29%}.revision-tabla th:nth-child(2){width:12%}.revision-tabla th:nth-child(3){width:21%}.revision-tabla th:nth-child(4){width:38%}
+.revision-tabla input,.revision-tabla textarea,.revision-tabla td:first-child input {min-width:0;width:100%;height:34px;padding:4px 7px;font:inherit;box-sizing:border-box}
+.revision-tabla td:first-child,.revision-tabla td:last-child {white-space:nowrap;overflow:hidden}
+.revision-tabla td:last-child textarea {width:calc(100% - 34px);resize:none;vertical-align:middle;white-space:nowrap;overflow:hidden}
+.revision-tabla button {min-height:30px;padding:2px 6px;font-size:.8rem;margin-left:4px;vertical-align:middle}
+.revision-fila-herramientas {display:flex;align-items:center;gap:4px;min-width:0;font-size:.7rem;line-height:1}
+.revision-fila-herramientas span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.revision-fila-herramientas button {min-height:22px;padding:0 6px}
+.revision-dialog {width:min(90vw,540px);max-width:90vw;border:1px solid var(--borde);border-radius:8px;background:var(--papel);color:var(--tinta);overflow-wrap:anywhere}
+.revision-dialog textarea {width:100%;box-sizing:border-box;resize:vertical}
+
+/* Shared visual language of the commerce header, only in the experimental assistant. */
+.asistente-activo .barra div { flex-wrap:nowrap; align-items:center; gap:12px }
+.asistente-activo .barra .asistente-marca { display:inline-flex; align-items:center; flex:none; white-space:nowrap; font:850 1.65rem/1.1 system-ui,sans-serif; letter-spacing:-.05em }
+.asistente-activo .platform-wordmark { display:inline-flex; align-items:center; gap:.3em }
+.asistente-activo .platform-wordmark svg { width:1.38em; height:1.38em; flex:none }
+.asistente-activo .asistente-marca span { color:inherit }
+.asistente-activo .asistente-marca .brand-accent { color:#b05d36 }
+.asistente-activo.asistente-noche .asistente-marca .brand-accent { color:#e8a15c }
+.asistente-activo .barra .asistente-control { display:inline-flex; align-items:center; justify-content:center; flex:none; min-width:48px; min-height:48px; padding:4px 10px; border:1px solid #80536d50; border-radius:11px; background:#fff8eff0; color:#30243c; font-size:1.1rem; white-space:nowrap }
+.asistente-activo.asistente-noche .barra .asistente-control { color:#fff8fc; background:#24192cd9; border-color:#ffffff47 }
+.asistente-activo .barra .asistente-control:disabled { opacity:.45; cursor:default }
+.asistente-activo .barra .asistente-control:focus-visible { outline:2px solid currentColor; outline-offset:3px }
+.asistente-activo .barra .asistente-control span { color:inherit }
+@media(max-width:600px){.asistente-activo .barra div{gap:6px;padding:10px 12px}.asistente-activo .barra .asistente-marca{font-size:clamp(.95rem,4vw,1.35rem)}.asistente-activo .barra div>span{display:none}.asistente-activo .barra select{min-width:0;width:78px;font-size:.8rem;padding-inline:4px}.asistente-activo .barra .asistente-control{padding:4px;min-width:44px}}

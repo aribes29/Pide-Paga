@@ -1,4 +1,4 @@
-export const platformEntryCss=`
+export const platformEntryCss = `
 /* Only the platform entry uses this composition. Keep directory and merchant CSS independent. */
 html.platform-skin body.entry-page:has(.platform-entry){
   --entry-ink:var(--platform-page-ink,#241833);
@@ -10,9 +10,14 @@ html.platform-skin body.entry-page:has(.platform-entry){
   color:var(--entry-ink);
 }
 @media(prefers-color-scheme:dark){
-  html.platform-skin body.entry-page:has(.platform-entry){--entry-gold:#F1BD68;
+  html:not([data-platform-theme="day"]).platform-skin body.entry-page:has(.platform-entry){--entry-gold:#F1BD68;
     background:radial-gradient(ellipse at 38% 36%,color-mix(in srgb,#632768 34%,transparent),transparent 66%),var(--platform-background,#1B1226)}
 }
+
+  html[data-platform-theme="night"].platform-skin body.entry-page:has(.platform-entry){--entry-gold:#F1BD68;
+    background:radial-gradient(ellipse at 38% 36%,color-mix(in srgb,#632768 34%,transparent),transparent 66%),var(--platform-background,#1B1226)}
+
+
 html.platform-skin:not(.platform-admin) body.entry-page:not(.customer-directory)>main.platform-entry{
   width:min(calc(100% - 2*clamp(16px,4vw,36px)),86.5rem);min-height:0;
   display:flex;flex-direction:column;align-items:stretch;gap:clamp(14px,1.35vw,23px);
@@ -30,8 +35,6 @@ html.platform-skin:not(.platform-admin) body.entry-page:not(.customer-directory)
 .entry-header nav>a{position:relative;color:var(--entry-muted);min-height:44px;display:inline-flex;align-items:center}
 .entry-header nav>a:hover,.entry-header a[aria-current]{color:var(--entry-ink)}
 .entry-header a[aria-current]::after{content:"";height:3px;border-radius:4px;background:var(--entry-gold);position:absolute;inset:auto 0 0}
-.entry-header .entry-sign-in{gap:.4em;border:1px solid color-mix(in srgb,currentColor 30%,transparent);border-radius:24px;padding:0 .9rem;white-space:nowrap;color:var(--entry-ink)}
-.entry-sign-in svg{width:18px;height:18px}
 .entry-intro{position:relative;text-align:center}
 .entry-eyebrow,.entry-badge{text-transform:uppercase;letter-spacing:.09em;border-radius:999px;font-weight:750}
 .entry-eyebrow{display:inline-flex;align-items:center;gap:.48em;padding:.35em .9em;border:1px solid color-mix(in srgb,currentColor 34%,transparent);color:var(--entry-gold);font-size:clamp(.65rem,1.01vw,1.07rem)}
@@ -121,7 +124,7 @@ html.platform-skin:not(.platform-admin) body.entry-page:not(.customer-directory)
   .entry-art{max-height:clamp(96px,19dvh,136px)}
 }
 @media(max-width:680px){
-  .entry-header nav>a:not(.entry-sign-in){display:none}
+  .entry-header nav>a{display:none}
   .entry-choices{grid-template-columns:1fr}
   .entry-page .entry-title h2{font-size:clamp(1.48rem,5.7vw,2.55rem)}
   .entry-page .entry-card .google-link{min-height:48px}
@@ -130,4 +133,5 @@ html.platform-skin:not(.platform-admin) body.entry-page:not(.customer-directory)
   .entry-decor i,.entry-decor::after{display:none}
   .entry-decor::before{width:55vw;right:-22%}
 }
+@media(max-width:400px){.entry-page .entry-logo .platform-wordmark{font-size:1.1rem}.entry-page .entry-logo small{font-size:.52rem}}
 `;

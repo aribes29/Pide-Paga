@@ -1,8 +1,12 @@
-export const merchantListingCss=`
+export const merchantListingCss = `
 html.platform-skin body:has(.merchant-listing){display:block;padding:0}
 html.platform-skin:not(.platform-admin) body>main:has(.merchant-listing){width:100%;max-width:none;min-height:100vh;margin:0;padding:0;border:0;border-radius:0;background:transparent;color:var(--platform-page-ink)}
 .merchant-listing{--ml-card:color-mix(in srgb,var(--platform-surface) 48%,#fff8e9);--ml-rule:color-mix(in srgb,var(--platform-text) 18%,var(--ml-card));--ml-gold:var(--platform-accent);--ml-dim:color-mix(in srgb,var(--platform-page-ink) 76%,var(--platform-background));--ml-edge:color-mix(in srgb,var(--platform-page-ink) 24%,transparent);--ml-grid:minmax(0,1.9fr) minmax(0,.96fr) minmax(0,1.02fr) minmax(0,1.08fr) minmax(0,1.02fr) minmax(0,1.12fr);min-height:100vh;text-align:left}
-@media(prefers-color-scheme:dark){.merchant-listing{--ml-gold:#ffc56a;background:radial-gradient(ellipse at 38% 42%,color-mix(in srgb,var(--platform-background) 57%,#62163d),transparent 90%),var(--platform-background)}}
+@media(prefers-color-scheme:dark){
+  html:not([data-platform-theme="day"]) .merchant-listing{--ml-gold:#ffc56a;background:radial-gradient(ellipse at 38% 42%,color-mix(in srgb,var(--platform-background) 57%,#62163d),transparent 90%),var(--platform-background)}}
+
+  html[data-platform-theme="night"] .merchant-listing{--ml-gold:#ffc56a;background:radial-gradient(ellipse at 38% 42%,color-mix(in srgb,var(--platform-background) 57%,#62163d),transparent 90%),var(--platform-background)}
+
 .merchant-listing svg{width:24px;height:24px;flex:none;vertical-align:middle}
 .merchant-listing a{text-decoration:none}
 .ml-top{display:flex;align-items:stretch;min-height:clamp(60px,5.3vw,82px);gap:clamp(12px,2vw,34px);padding-inline:clamp(12px,1.5vw,28px);border-bottom:1px solid var(--ml-edge)}
@@ -61,7 +65,7 @@ html.platform-skin .merchant-listing .ml-create{min-height:clamp(44px,3.3vw,60px
 .ml-name small{display:none;color:color-mix(in srgb,var(--platform-text) 85%,var(--ml-card))}
 .ml-motif{display:grid;place-items:center;flex:none;width:clamp(40px,3.7vw,70px);aspect-ratio:1;border-radius:50%;background:#81485d;color:#fff4d8}
 .ml-motif svg{width:53%;height:53%}
-.ml-motif[data-motif="moon"]{background:#562344}.ml-motif[data-motif="burger"]{background:#a1421d}.ml-motif[data-motif="cake"]{background:#a34463}.ml-motif[data-motif="coffee"]{background:#8c5711}.ml-motif[data-motif="ice"]{background:#3e6883}
+.ml-motif[data-motif="moon"]{background:#562344}.ml-motif[data-motif="burger"]{background:#a1421d}.ml-motif[data-motif="cocktail"]{background:#124E51}.ml-motif[data-motif="cake"]{background:#a34463}.ml-motif[data-motif="coffee"]{background:#8c5711}.ml-motif[data-motif="ice"]{background:#3e6883}
 .ml-city{gap:.35rem}
 .ml-city svg{width:18px;color:#946e6f}
 .ml-pill{display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:4px 9px;border-radius:9px;background:#ffe5a9;color:#563411;font-size:clamp(.77rem,.97vw,1.08rem);line-height:1.17}
@@ -73,8 +77,12 @@ html.platform-skin .merchant-listing .ml-create{min-height:clamp(44px,3.3vw,60px
 html.platform-skin .merchant-listing .ml-enter{min-height:clamp(44px,2.8vw,52px);padding-inline:clamp(8px,1vw,18px)}
 @media(min-width:1200px){html.platform-skin .merchant-listing .ml-enter{min-width:clamp(112px,7vw,136px)}}
 @media(prefers-color-scheme:dark){
-  html.platform-skin .merchant-listing :is(.ml-create,.ml-enter),.merchant-listing .ml-avatar{background:var(--platform-primary-white-ink);color:#fff}
+  html:not([data-platform-theme="day"]).platform-skin .merchant-listing :is(.ml-create,.ml-enter),html:not([data-platform-theme="day"]) .merchant-listing .ml-avatar{background:var(--platform-primary-white-ink);color:#fff}
 }
+
+  html[data-platform-theme="night"].platform-skin .merchant-listing :is(.ml-create,.ml-enter),html[data-platform-theme="night"] .merchant-listing .ml-avatar{background:var(--platform-primary-white-ink);color:#fff}
+
+
 .ml-enter svg{width:19px}
 .ml-more summary{display:grid;place-items:center;width:44px;min-height:44px;border-radius:8px;color:var(--platform-text)}
 .ml-more summary:hover,.ml-more[open] summary{background:var(--ml-rule)}

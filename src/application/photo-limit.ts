@@ -1,1 +1,1 @@
-export const maxPhotoBytes=1_500_000;
+export const maxPhotoBytes = 1_500_000;

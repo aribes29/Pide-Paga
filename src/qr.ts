@@ -4,13 +4,23 @@ const QUIET_ZONE = 4;
 const MAX_URL_LENGTH = 512;
 
 function encode(url: string) {
-  if (typeof url !== 'string' || url.length > MAX_URL_LENGTH || /[\s\u0000-\u001f\u007f]/u.test(url)) {
+  if (
+    typeof url !== 'string' ||
+    url.length > MAX_URL_LENGTH ||
+    /[\s\u0000-\u001f\u007f]/u.test(url)
+  ) {
     throw new Error('Dirección QR no válida.');
   }
   const parsed = new URL(url);
-  if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password
-      || !/^https:\/\//iu.test(url) || /[^\u0021-\u007e]/u.test(parsed.href)
-      || parsed.href.length > MAX_URL_LENGTH) {
+  if (
+    parsed.protocol !== 'https:' ||
+    !parsed.hostname ||
+    parsed.username ||
+    parsed.password ||
+    !/^https:\/\//iu.test(url) ||
+    /[^\u0021-\u007e]/u.test(parsed.href) ||
+    parsed.href.length > MAX_URL_LENGTH
+  ) {
     throw new Error('Dirección QR no válida.');
   }
   // URLs produced by the parser are ASCII; encode the canonical URL byte for byte.
@@ -27,8 +37,11 @@ export function qrSvg(url: string): string {
   const size = count + QUIET_ZONE * 2;
   const path: string[] = [];
   for (let y = 0; y < count; y++) {
-    for (let x = 0; x < count;) {
-      if (!qr.isDark(y, x)) { x++; continue; }
+    for (let x = 0; x < count; ) {
+      if (!qr.isDark(y, x)) {
+        x++;
+        continue;
+      }
       const start = x++;
       while (x < count && qr.isDark(y, x)) x++;
       const width = x - start;
@@ -48,7 +61,7 @@ function pngChunk(type: 'IHDR' | 'IDAT' | 'IEND', data: Uint8Array) {
   for (const byte of block.subarray(4, -4)) {
     crc ^= byte;
     for (let bit = 0; bit < 8; bit++) {
-      crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+      crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
     }
   }
   fields.setUint32(block.length - 4, crc ^ 0xffffffff);
@@ -84,7 +97,9 @@ export async function qrPng(url: string): Promise<Uint8Array<ArrayBuffer>> {
   const data = new Uint8Array(await new Response(compressed).arrayBuffer());
   const png = new Blob([
     Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10),
-    pngChunk('IHDR', header), pngChunk('IDAT', data), pngChunk('IEND', new Uint8Array()),
+    pngChunk('IHDR', header),
+    pngChunk('IDAT', data),
+    pngChunk('IEND', new Uint8Array()),
   ]);
   return new Uint8Array(await png.arrayBuffer());
 }

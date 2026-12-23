@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.wrangler/
+backup/
+Pide-Paga-Staging-Local/
+src/browser-asset.ts
+src/showcase-assets.ts
+src/noctiva-font-assets.ts
+src/platform-sbom-generated.ts

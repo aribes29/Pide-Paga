@@ -1,31 +1,145 @@
+import { themeColors, defaultAppearance } from './noctiva-theme-model.js';
+import type { Appearance, ThemeColor } from './noctiva-theme-model.js';
 
-import {themeColors,defaultAppearance} from './noctiva-theme-model.js';
-import type {Appearance,ThemeColor} from './noctiva-theme-model.js';
-
-const esc=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]??c);
-const shapes=[['rounded','Redondeadas'],['soft','Suaves'],['square','Rectas']] as const;
-const shapeOptions=shapes.map(([id,text])=>`<option value="${id}">${text}</option>`).join('');
-export const appearanceSummary=(a:Appearance)=>a.night.colors.bg===defaultAppearance().night.colors.bg?'Modo oscuro · Noche ciruela':'Modo oscuro · Personalizado';
-const stateColors=['tab','tabHover','tabSelectedHover','confirm','confirmHover','confirmPressed','trash','trashHover','trashPressed'] as const;
-const sampleStates=(keys:readonly (typeof stateColors[number])[],names:readonly string[],label:string)=>keys.map((key,i)=>
-  `<span class="palette-demo-state"><span data-palette-sample="${key}">${label}</span><small>${names[i]}</small></span>`).join('');
-const bin='<svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 6h18M9 6V3h6v3m4 0-1 14H6L5 6m5 4v6m4-6v6"/></svg>';
-const paletteGroups=[
-  ['Superficies',[['bg','Fondo'],['card','Ficha'],['accent','Acento']],'<div class="palette-demo-surface"><span>Tienda</span><div>Yocool <b>6,50 €</b></div></div>'],
-  ['Pestañas de navegación',[['tab','Activa'],['tabHover','Hover'],['tabSelectedHover','Act. + hover']],sampleStates(['tab','tabHover','tabSelectedHover'],['Activa','Hover','Act. + hover'],'Pedidos')],
-  ['Botones de confirmación',[['confirm','Normal'],['confirmHover','Hover'],['confirmPressed','Pulsado']],sampleStates(['confirm','confirmHover','confirmPressed'],['Normal','Hover','Presionado'],'Guardar')],
-  ['Botones de papelera',[['trash','Normal'],['trashHover','Hover'],['trashPressed','Pulsado']],sampleStates(['trash','trashHover','trashPressed'],['Normal','Hover','Presionado'],bin)],
-  ['Fondos del menú y del resumen',[['navBg','Menú'],['summaryBg','Resumen']],'<div class="palette-demo-nav">Productos · Pedidos</div><div class="palette-demo-summary">Resumen para el cliente</div>'],
-  ['Textos',[['text','Principal'],['muted','Secundario']],'<div class="palette-demo-ink"><strong>Yocool PREMIUM</strong><small>Fermentos lácteos artesanos</small></div>'],
-  ['Campos y foco',[['border','Borde'],['focus','Foco']],'<div class="palette-demo-fields"><span>Dirección</span><span>Localidad</span></div>'],
-  ['Avisos',[['error','Error'],['success','Éxito']],'<div class="palette-demo-notices"><span>Revisa este campo</span><span>Cambios guardados</span></div>'],
-] as const satisfies readonly (readonly [string,readonly (readonly [ThemeColor,string])[],string])[];
-const renderPalette=(saved:Appearance)=>paletteGroups.map(([name,entries,preview])=>`<fieldset class="appearance-color-group"><legend>${name}</legend><div class="appearance-color-row"><div class="appearance-color-fields" data-color-count="${entries.length}">${entries.map(([key,label])=>`<div class="appearance-color">
+const esc = (s: string) =>
+  s.replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c,
+  );
+const shapes = [
+  ['rounded', 'Redondeadas'],
+  ['soft', 'Suaves'],
+  ['square', 'Rectas'],
+] as const;
+const shapeOptions = shapes.map(([id, text]) => `<option value="${id}">${text}</option>`).join('');
+export const appearanceSummary = (a: Appearance) =>
+  a.night.colors.bg === defaultAppearance().night.colors.bg
+    ? 'Modo oscuro · Noche ciruela'
+    : 'Modo oscuro · Personalizado';
+const stateColors = [
+  'tab',
+  'tabHover',
+  'tabSelectedHover',
+  'confirm',
+  'confirmHover',
+  'confirmPressed',
+  'trash',
+  'trashHover',
+  'trashPressed',
+] as const;
+const sampleStates = (
+  keys: readonly (typeof stateColors)[number][],
+  names: readonly string[],
+  label: string,
+) =>
+  keys
+    .map(
+      (key, i) =>
+        `<span class="palette-demo-state"><span data-palette-sample="${key}">${label}</span><small>${names[i]}</small></span>`,
+    )
+    .join('');
+const bin =
+  '<svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 6h18M9 6V3h6v3m4 0-1 14H6L5 6m5 4v6m4-6v6"/></svg>';
+const paletteGroups = [
+  [
+    'Superficies',
+    [
+      ['bg', 'Fondo'],
+      ['card', 'Ficha'],
+      ['accent', 'Acento'],
+    ],
+    '<div class="palette-demo-surface"><span>Tienda</span><div>Yocool <b>6,50 €</b></div></div>',
+  ],
+  [
+    'Pestañas de navegación',
+    [
+      ['tab', 'Activa'],
+      ['tabHover', 'Hover'],
+      ['tabSelectedHover', 'Act. + hover'],
+    ],
+    sampleStates(
+      ['tab', 'tabHover', 'tabSelectedHover'],
+      ['Activa', 'Hover', 'Act. + hover'],
+      'Pedidos',
+    ),
+  ],
+  [
+    'Botones de confirmación',
+    [
+      ['confirm', 'Normal'],
+      ['confirmHover', 'Hover'],
+      ['confirmPressed', 'Pulsado'],
+    ],
+    sampleStates(
+      ['confirm', 'confirmHover', 'confirmPressed'],
+      ['Normal', 'Hover', 'Presionado'],
+      'Guardar',
+    ),
+  ],
+  [
+    'Botones de papelera',
+    [
+      ['trash', 'Normal'],
+      ['trashHover', 'Hover'],
+      ['trashPressed', 'Pulsado'],
+    ],
+    sampleStates(['trash', 'trashHover', 'trashPressed'], ['Normal', 'Hover', 'Presionado'], bin),
+  ],
+  [
+    'Fondos del menú y del resumen',
+    [
+      ['navBg', 'Menú'],
+      ['summaryBg', 'Resumen'],
+    ],
+    '<div class="palette-demo-nav">Productos · Pedidos</div><div class="palette-demo-summary">Resumen para el cliente</div>',
+  ],
+  [
+    'Textos',
+    [
+      ['text', 'Principal'],
+      ['muted', 'Secundario'],
+    ],
+    '<div class="palette-demo-ink"><strong>Yocool PREMIUM</strong><small>Fermentos lácteos artesanos</small></div>',
+  ],
+  [
+    'Campos y foco',
+    [
+      ['border', 'Borde'],
+      ['focus', 'Foco'],
+    ],
+    '<div class="palette-demo-fields"><span>Dirección</span><span>Localidad</span></div>',
+  ],
+  [
+    'Avisos',
+    [
+      ['error', 'Error'],
+      ['success', 'Éxito'],
+    ],
+    '<div class="palette-demo-notices"><span>Revisa este campo</span><span>Cambios guardados</span></div>',
+  ],
+] as const satisfies readonly (readonly [
+  string,
+  readonly (readonly [ThemeColor, string])[],
+  string,
+])[];
+const renderPalette = (saved: Appearance) =>
+  paletteGroups
+    .map(
+      ([name, entries, preview]) =>
+        `<fieldset class="appearance-color-group"><legend>${name}</legend><div class="appearance-color-row"><div class="appearance-color-fields" data-color-count="${entries.length}">${entries
+          .map(
+            ([key, label]) => `<div class="appearance-color">
       <span class="appearance-color-title" title="${themeColors[key]}">${label}</span>
       <input type="color" aria-label="Elegir color: ${themeColors[key]}" data-palette-picker="${key}" value="${saved.night.colors[key]}">
       <input aria-label="${themeColors[key]}" data-palette-text="${key}" type="text" inputmode="text" maxlength="7" spellcheck="false" value="${saved.night.colors[key]}">
-    </div>`).join('')}</div><div class="palette-demo" aria-label="${name}: ejemplos"><div class="palette-demo-content">${preview}</div></div></div></fieldset>`).join('');
-export function renderAppearance(saved:Appearance,revision:number) {
+    </div>`,
+          )
+          .join(
+            '',
+          )}</div><div class="palette-demo" aria-label="${name}: ejemplos"><div class="palette-demo-content">${preview}</div></div></div></fieldset>`,
+    )
+    .join('');
+export function renderAppearance(saved: Appearance, revision: number) {
   return `<section class="appearance-editor" data-appearance-editor data-appearance-saved="${esc(JSON.stringify(saved))}" data-appearance-revision="${revision}">
     <div class="appearance-mode-controls" role="group" aria-label="Modo de la tienda">
       <button type="button" aria-pressed="true" data-appearance-mode="night"><span aria-hidden="true">☾</span> Modo oscuro</button>
@@ -63,7 +177,7 @@ export function renderAppearance(saved:Appearance,revision:number) {
   </section>`;
 }
 
-export const appearanceEditorCss=`
+export const appearanceEditorCss = `
 .appearance-editor{min-width:0;display:grid;gap:8px;color:#2b1d3a}
 .appearance-editor h3,.appearance-editor p{margin:0}
 .appearance-editor [hidden],.settings-preview-cover [hidden]{display:none!important}
@@ -120,7 +234,7 @@ export const appearanceEditorCss=`
 .palette-demo-state small{font-size:.68rem;overflow-wrap:anywhere}
 .palette-demo-content .palette-demo-state [data-palette-sample]{max-width:100%;padding-inline:4px;white-space:nowrap;font-size:.72rem}
 .palette-demo [data-palette-sample]{display:grid;place-items:center;min-height:28px;padding:3px 6px;font-size:.76rem;font-weight:700;border-radius:var(--n-custom-button-radius)}
-${stateColors.map(key=>'.palette-demo [data-palette-sample='+key+']{background:var(--n-custom-'+key+');color:var(--n-custom-'+key+'-text)}').join('')}
+${stateColors.map((key) => '.palette-demo [data-palette-sample=' + key + ']{background:var(--n-custom-' + key + ');color:var(--n-custom-' + key + '-text)}').join('')}
 .palette-demo :is(.palette-demo-surface,.palette-demo-nav,.palette-demo-summary,.palette-demo-ink,.palette-demo-fields>span,.palette-demo-notices>span){padding:4px 7px;border-radius:8px;font-size:.75rem;line-height:1.25;max-width:100%;overflow-wrap:anywhere}
 .palette-demo-surface{display:grid;gap:3px;background:var(--n-custom-bg);color:var(--n-custom-bg-text)}
 .palette-demo-surface div,.palette-demo-ink{background:var(--n-custom-card);color:var(--n-custom-text);border-radius:var(--n-custom-card-radius);padding:3px 5px}

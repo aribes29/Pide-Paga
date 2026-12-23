@@ -12,16 +12,21 @@ function medirTextura(rgba, ancho, x, y, derecha, abajo) {
       const [r, g, b] = [rgba[i], rgba[i + 1], rgba[i + 2]];
       if (saturacion(r, g, b) >= 24) {
         color++;
-        const horizontal = Math.abs(r - rgba[i + 4]) + Math.abs(g - rgba[i + 5]) + Math.abs(b - rgba[i + 6]);
+        const horizontal =
+          Math.abs(r - rgba[i + 4]) + Math.abs(g - rgba[i + 5]) + Math.abs(b - rgba[i + 6]);
         const j = i + ancho * 4;
-        const vertical = Math.abs(r - rgba[j]) + Math.abs(g - rgba[j + 1]) + Math.abs(b - rgba[j + 2]);
-        if ((horizontal >= 48 && saturacion(rgba[i + 4], rgba[i + 5], rgba[i + 6]) >= 24)
-            || (vertical >= 48 && saturacion(rgba[j], rgba[j + 1], rgba[j + 2]) >= 24)) variacion++;
+        const vertical =
+          Math.abs(r - rgba[j]) + Math.abs(g - rgba[j + 1]) + Math.abs(b - rgba[j + 2]);
+        if (
+          (horizontal >= 48 && saturacion(rgba[i + 4], rgba[i + 5], rgba[i + 6]) >= 24) ||
+          (vertical >= 48 && saturacion(rgba[j], rgba[j + 1], rgba[j + 2]) >= 24)
+        )
+          variacion++;
       }
       total++;
     }
   }
-  return total > 0 && color >= total * .23 && variacion >= total * .075;
+  return total > 0 && color >= total * 0.23 && variacion >= total * 0.075;
 }
 
 function proporcionColor(data, width, x, y, derecha, abajo) {
@@ -46,7 +51,16 @@ export function localizarFotos({ data, width, height }) {
   const indice = (x, y) => y * cols + x;
   for (let y = 0; y < filas; y++) {
     for (let x = 0; x < cols; x++) {
-      if (medirTextura(data, width, x * paso, y * paso, Math.min(width, (x + 1) * paso), Math.min(height, (y + 1) * paso))) {
+      if (
+        medirTextura(
+          data,
+          width,
+          x * paso,
+          y * paso,
+          Math.min(width, (x + 1) * paso),
+          Math.min(height, (y + 1) * paso),
+        )
+      ) {
         mascara[indice(x, y)] = 1;
       }
     }
@@ -82,7 +96,12 @@ export function localizarFotos({ data, width, height }) {
         caja.inf = Math.max(caja.inf, y);
         celdas++;
       }
-      for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
+      for (const [nx, ny] of [
+        [x - 1, y],
+        [x + 1, y],
+        [x, y - 1],
+        [x, y + 1],
+      ]) {
         if (nx < 0 || nx >= cols || ny < 0 || ny >= filas) continue;
         const vecino = indice(nx, ny);
         if (!agrupada[vecino]) continue;
@@ -92,23 +111,37 @@ export function localizarFotos({ data, width, height }) {
     }
     const w = (caja.der - caja.izq + 1) * paso;
     const h = (caja.inf - caja.sup + 1) * paso;
-    if (w < lado * .10 || h < lado * .11 || w / h > 4 || h / w > 3
-        || celdas * paso ** 2 / (w * h) < .24) continue;
+    if (
+      w < lado * 0.1 ||
+      h < lado * 0.11 ||
+      w / h > 4 ||
+      h / w > 3 ||
+      (celdas * paso ** 2) / (w * h) < 0.24
+    )
+      continue;
     const x = Math.max(0, (caja.izq - 1) * paso);
     const y = Math.max(0, (caja.sup - 1) * paso);
     const derecha = Math.min(width, (caja.der + 2) * paso);
     const abajo = Math.min(height, (caja.inf + 2) * paso);
-    if (proporcionColor(data, width, x, y, derecha, abajo) < .14) continue;
+    if (proporcionColor(data, width, x, y, derecha, abajo) < 0.14) continue;
     zonas.push({
-      x: x / width, y: y / height, w: (derecha - x) / width, h: (abajo - y) / height,
+      x: x / width,
+      y: y / height,
+      w: (derecha - x) / width,
+      h: (abajo - y) / height,
       parcial: derecha === width || abajo === height || x === 0 || y === 0,
     });
   }
-  return zonas.sort((a, b) => b.w * b.h - a.w * a.h).slice(0, 12).sort((a, b) => a.y - b.y);
+  return zonas
+    .sort((a, b) => b.w * b.h - a.w * a.h)
+    .slice(0, 12)
+    .sort((a, b) => a.y - b.y);
 }
 
 function textoCorto(valor) {
-  return clave(valor).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  return clave(valor)
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
 }
 
 export function sugerenciasParaFoto(foto, productos) {
@@ -116,18 +149,28 @@ export function sugerenciasParaFoto(foto, productos) {
   const cerca = [];
   for (const producto of productos) {
     const titulo = textoCorto(producto.nombre);
-    const hayPie = titulo.length >= 5 && referencias.some(ref => (ref.pies ?? []).some(pie => textoCorto(pie) === titulo));
-    const distancias = referencias.flatMap(ref => (producto.posiciones ?? []).flatMap(p => {
-      if (p.fuente !== ref.fuente) return [];
-      const separacionHorizontal = Math.max(0, ref.x - p.x - p.w, p.x - ref.x - ref.w);
-      const separacionVertical = Math.max(0, ref.y - p.y - p.h, p.y - ref.y - ref.h);
-      if (separacionVertical > ref.h * .20 || separacionHorizontal > .48) return [];
-      return [Math.abs(p.y + p.h / 2 - ref.y - ref.h / 2) / ref.h + separacionHorizontal * .7];
-    }));
+    const hayPie =
+      titulo.length >= 5 &&
+      referencias.some((ref) => (ref.pies ?? []).some((pie) => textoCorto(pie) === titulo));
+    const distancias = referencias.flatMap((ref) =>
+      (producto.posiciones ?? []).flatMap((p) => {
+        if (p.fuente !== ref.fuente) return [];
+        const separacionHorizontal = Math.max(0, ref.x - p.x - p.w, p.x - ref.x - ref.w);
+        const separacionVertical = Math.max(0, ref.y - p.y - p.h, p.y - ref.y - ref.h);
+        if (separacionVertical > ref.h * 0.2 || separacionHorizontal > 0.48) return [];
+        return [Math.abs(p.y + p.h / 2 - ref.y - ref.h / 2) / ref.h + separacionHorizontal * 0.7];
+      }),
+    );
     const distancia = Math.min(...distancias);
-    if (hayPie || Number.isFinite(distancia)) cerca.push({ producto, indicio: hayPie ? 'pie' : 'posición', distancia });
+    if (hayPie || Number.isFinite(distancia))
+      cerca.push({ producto, indicio: hayPie ? 'pie' : 'posición', distancia });
   }
-  return cerca.sort((a, b) => Number(b.indicio === 'pie') - Number(a.indicio === 'pie') || a.distancia - b.distancia).slice(0, 4);
+  return cerca
+    .sort(
+      (a, b) =>
+        Number(b.indicio === 'pie') - Number(a.indicio === 'pie') || a.distancia - b.distancia,
+    )
+    .slice(0, 4);
 }
 
 function compararHuellas(a, b) {
@@ -137,20 +180,25 @@ function compararHuellas(a, b) {
 }
 
 export function combinarRecortes(recortes) {
-  const ordenados = [...recortes].sort((a, b) =>
-    Number(a.parcial) - Number(b.parcial) || b.superficie - a.superficie);
+  const ordenados = [...recortes].sort(
+    (a, b) => Number(a.parcial) - Number(b.parcial) || b.superficie - a.superficie,
+  );
   const finales = [];
   for (const foto of ordenados) {
-    const previa = finales.filter(a => {
-      if (a.fuente === foto.fuente || a.referencias.some(ref => ref.fuente === foto.fuente)) return false;
-      const proporcion = foto.aspecto && a.aspecto ? foto.aspecto / a.aspecto : 1;
-      return proporcion >= .66 && proporcion <= 1.5;
-    }).map(a => ({ foto: a, diferencia: compararHuellas(a.huella, foto.huella) }))
+    const previa = finales
+      .filter((a) => {
+        if (a.fuente === foto.fuente || a.referencias.some((ref) => ref.fuente === foto.fuente))
+          return false;
+        const proporcion = foto.aspecto && a.aspecto ? foto.aspecto / a.aspecto : 1;
+        return proporcion >= 0.66 && proporcion <= 1.5;
+      })
+      .map((a) => ({ foto: a, diferencia: compararHuellas(a.huella, foto.huella) }))
       .sort((a, b) => a.diferencia - b.diferencia)[0];
     if (!previa || previa.diferencia >= (foto.parcial ? 27 : 23)) finales.push(foto);
     else previa.foto.referencias.push(...foto.referencias);
   }
-  return finales.slice(0, 18)
+  return finales
+    .slice(0, 18)
     .map(({ huella, superficie, aspecto, ...foto }) => foto)
     .sort((a, b) => a.fuente.localeCompare(b.fuente) || a.y - b.y);
 }
@@ -169,7 +217,10 @@ export async function extraerFotos(archivos, zonasOCR) {
       bitmap = await createImageBitmap(archivo);
       if (bitmap.width * bitmap.height > 60_000_000) throw new Error('Imagen demasiado grande');
       const escala = Math.min(1, 960 / Math.max(bitmap.width, bitmap.height));
-      const muestra = lienzo(Math.max(1, Math.round(bitmap.width * escala)), Math.max(1, Math.round(bitmap.height * escala)));
+      const muestra = lienzo(
+        Math.max(1, Math.round(bitmap.width * escala)),
+        Math.max(1, Math.round(bitmap.height * escala)),
+      );
       const ctx = muestra.getContext('2d', { willReadFrequently: true });
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(bitmap, 0, 0, muestra.width, muestra.height);
@@ -182,19 +233,43 @@ export async function extraerFotos(archivos, zonasOCR) {
         const foto = lienzo(Math.round(w * tam), Math.round(h * tam));
         const canvas = foto.getContext('2d', { willReadFrequently: true });
         canvas.imageSmoothingQuality = 'high';
-        canvas.drawImage(bitmap, bitmap.width * zona.x, bitmap.height * zona.y, w, h, 0, 0, foto.width, foto.height);
+        canvas.drawImage(
+          bitmap,
+          bitmap.width * zona.x,
+          bitmap.height * zona.y,
+          w,
+          h,
+          0,
+          0,
+          foto.width,
+          foto.height,
+        );
         const huella = huellaDeColor(canvas.getImageData(0, 0, foto.width, foto.height));
-        const pies = (zonasOCR?.[fuente] ?? []).filter(linea =>
-          linea.y >= zona.y + zona.h - .006 && linea.y <= zona.y + zona.h + .025
-          && linea.x >= zona.x - .02 && linea.x + linea.w <= zona.x + zona.w + .02).map(linea => linea.texto);
+        const pies = (zonasOCR?.[fuente] ?? [])
+          .filter(
+            (linea) =>
+              linea.y >= zona.y + zona.h - 0.006 &&
+              linea.y <= zona.y + zona.h + 0.025 &&
+              linea.x >= zona.x - 0.02 &&
+              linea.x + linea.w <= zona.x + zona.w + 0.02,
+          )
+          .map((linea) => linea.texto);
         const referencia = { ...zona, fuente, pies };
         recortes.push({
-          ...referencia, referencias: [referencia], huella, superficie: w * h, aspecto: w / h,
-          id: crypto.randomUUID(), imagen: foto.toDataURL('image/webp', .82),
+          ...referencia,
+          referencias: [referencia],
+          huella,
+          superficie: w * h,
+          aspecto: w / h,
+          id: crypto.randomUUID(),
+          imagen: foto.toDataURL('image/webp', 0.82),
         });
       }
-    } catch { fallos++; }
-    finally { bitmap?.close(); }
+    } catch {
+      fallos++;
+    } finally {
+      bitmap?.close();
+    }
   }
   return { fotos: combinarRecortes(recortes), fallos };
 }
@@ -204,10 +279,10 @@ function huellaDeColor({ data, width, height }) {
   const valores = [];
   for (let fila = 0; fila < celdas; fila++) {
     for (let col = 0; col < celdas; col++) {
-      const inicioY = Math.floor(height * fila / celdas);
-      const finY = Math.floor(height * (fila + 1) / celdas);
-      const inicioX = Math.floor(width * col / celdas);
-      const finX = Math.floor(width * (col + 1) / celdas);
+      const inicioY = Math.floor((height * fila) / celdas);
+      const finY = Math.floor((height * (fila + 1)) / celdas);
+      const inicioX = Math.floor((width * col) / celdas);
+      const finX = Math.floor((width * (col + 1)) / celdas);
       const suma = [0, 0, 0];
       let total = 0;
       for (let y = inicioY; y < finY; y++) {
@@ -219,7 +294,7 @@ function huellaDeColor({ data, width, height }) {
           total++;
         }
       }
-      valores.push(...suma.map(v => Math.round(v / Math.max(1, total))));
+      valores.push(...suma.map((v) => Math.round(v / Math.max(1, total))));
     }
   }
   return valores;

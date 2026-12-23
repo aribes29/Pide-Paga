@@ -1,10 +1,10 @@
-const confirmControls=`:is(.client-quick button:not(.client-sold-out),.client-detail .client-add-item,.client-order-actions button[type=submit],
+const confirmControls = `:is(.client-quick button:not(.client-sold-out),.client-detail .client-add-item,.client-order-actions button[type=submit],
   .store-settings-save,#product-form button[type=submit],button[type=submit][form=product-form],.merchant-detail a.action-link,.card-stock button[type=submit],.point-fields button[type=submit],
   .point-actions a,.extras-list-layout :is(.extras-new,.extra-edit-link),.extras-editor .extras-actions button[type=submit],.trash-actions button[type=submit],
-  .catalog .new-product,.client-order-link,.client-view,.order-detail-link,.client-categories a[aria-current],
+  .catalog .new-product,.client-order-link,.client-view,.order-detail-link,
   .team-invite button,.team-stock button,[data-noctiva-editor] .product-preview-card button)`;
-const trashControls=':is(.danger-button,.trash-purge,.remove-line,.point-delete)';
-export const noctivaThemeCss=`
+const trashControls = ':is(.danger-button,.trash-purge,.remove-line,.point-delete)';
+export const noctivaThemeCss = `
 
 body.commerce-ui.noctiva-ui{background:var(--n-custom-bg)!important;color:var(--n-custom-bg-text)!important}
 body.commerce-ui.noctiva-ui .noctiva-settings{background:var(--n-custom-bg)!important;color:var(--n-custom-bg-text)!important}
@@ -17,7 +17,7 @@ body.commerce-ui.noctiva-ui .commerce-masthead .client-hero-art{inset:0!importan
 body.commerce-ui.noctiva-ui .commerce-masthead .client-hero-art img{object-fit:cover!important;object-position:var(--n-custom-picture-x) var(--n-custom-picture-y)!important;filter:none}
 body.commerce-ui.noctiva-ui .commerce-masthead :is(.client-shop-name,.store-subtitle){color:var(--n-custom-bg-text)!important;text-shadow:0 1px 5px var(--n-custom-bg),0 0 8px var(--n-custom-bg)}
 body.commerce-ui.noctiva-ui .commerce-masthead .client-eyebrow{color:var(--n-custom-accent-on-bg)!important;text-shadow:0 1px 5px var(--n-custom-bg),0 0 8px var(--n-custom-bg)}
-body.commerce-ui.noctiva-ui .commerce-masthead :is(.client-brand,.client-tag,#theme){
+body.commerce-ui.noctiva-ui .commerce-masthead :is(.client-brand,#theme){
   background:var(--n-custom-shell)!important;color:var(--n-custom-bg-text)!important;border-color:var(--n-custom-shell-line)!important
 }
 body.commerce-ui.noctiva-ui .commerce-masthead .brand-accent{color:var(--n-custom-accent-on-bg)}
@@ -29,6 +29,22 @@ body.commerce-ui.noctiva-ui .merchant-nav{
   border-color:color-mix(in srgb,var(--n-custom-navBg) 76%,var(--n-custom-navBg-text))!important
 }
 body.commerce-ui.noctiva-ui .merchant-nav .merchant-nav-link:not([aria-current]){color:var(--n-custom-navBg-text)!important}
+/* The category is a navigation tab, not a confirmation action. Pair each surface with its contrast color. */
+body.commerce-ui.noctiva-ui .client-categories{
+  background:var(--n-custom-field)!important;color:var(--n-custom-text-on-field)!important;
+  border-radius:var(--n-custom-card-radius)
+}
+body.commerce-ui.noctiva-ui .client-categories a{color:var(--n-custom-text-on-field)!important}
+body.commerce-ui.noctiva-ui .client-categories a[aria-current]{
+  background:var(--n-custom-tab)!important;color:var(--n-custom-tab-text)!important;border-color:transparent!important
+}
+/* NOCTIVA's night catalogue uses the violet active filter in the reference design. */
+body.commerce-ui.customer-noctiva:not(.light) .client-categories a[aria-current]{background:#9E459F!important;color:#FFFFFF!important}
+body.commerce-ui.noctiva-ui .client-catalog-sidebar .client-eyebrow{color:var(--n-custom-accent-on-bg)!important}
+@media(any-hover:hover){
+  body.commerce-ui.noctiva-ui .client-categories a:not([aria-current]):hover{background:var(--n-custom-tabHover)!important;color:var(--n-custom-tabHover-text)!important}
+  body.commerce-ui.noctiva-ui .client-categories a[aria-current]:hover{background:var(--n-custom-tabSelectedHover)!important;color:var(--n-custom-tabSelectedHover-text)!important}
+}
 body.commerce-ui.noctiva-ui :is(.shop-actions,.client-dock) :is(.shop-return,button,.back-link){color:var(--n-custom-bg-text)!important}
 body.commerce-ui.noctiva-ui :is(.shop-actions,.client-dock) :is(.shop-return,button,.back-link){background:var(--n-custom-shell)!important;border-color:var(--n-custom-shell-line)!important;box-shadow:none;text-decoration:none}
 body.commerce-ui.noctiva-ui .merchant-nav .merchant-nav-link[aria-current=page]{

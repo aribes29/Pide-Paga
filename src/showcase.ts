@@ -8,35 +8,69 @@ import { merchantNav } from './merchant-nav.js';
 import type { MerchantNavigation } from './merchant-nav.js';
 import { commerceCover, commerceHeader } from './commerce-frame.js';
 
-const escape=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]??c);
-const base='/tiendas/noctiva';
-type Options={dashboard?:boolean;quietHeading?:boolean;nav:MerchantNavigation};
-const merchantAssets='<link rel="stylesheet" href="/puntos-entrega.css">'+
-  ['/comercio-productos.js','/puntos-entrega.js','/pedidos-en-directo.js','/espacio-dinamico.js','/ajustes-tienda.js'].map(src=>`<script type="module" src="${src}"></script>`).join('');
-function merchantBrandedPage(brasa:boolean,title:string,body:string,{dashboard=false,quietHeading=false,nav}:Options) {
-  const name=brasa?'Brasa & Barrio':'NOCTIVA';
-  const themeCss=brasa?'/panel-tienda.css':base+'/portada.css';
-  const themeScript=brasa?'':`<script type="module" src="${base}/portada.js"></script>`;
-  const lead=true;
-  const scope='/tiendas/'+encodeURIComponent(nav.slug);
-  const cover=brasa?commerceCover(name,'RESTAURANTE DE PRUEBA',lead,undefined,lead?'Gestiona la carta y los pedidos.':undefined,'brasa')
-    :commerceCover(name,'GESTIÓN · REUS',lead,base,lead?'Yocool · Fermentos lácteos artesanos':undefined);
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8">${brasa?'':'<meta name="color-scheme" content="dark" data-preserve-palette>'}<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>${faviconLink}${noticeAssets}
-  <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="${themeCss}">${themeScript}${merchantAssets}${brasa?'':appearanceLink}</head>
-  <body class="commerce-ui ${brasa?'brasa-ui':'noctiva-ui'} merchant-ui${lead?' merchant-home':''}${nav?' merchant-workspace':''}"><a class="client-skip" href="#merchant-main">Saltar al contenido</a>
-  ${commerceHeader('tienda','/mis-tiendas',!brasa,cover)}<main class="client-shell has-shop-actions" id="merchant-main" data-workspace="${scope}" tabindex="-1">
-  ${merchantNav(nav)}${dashboard?'':`<h2 class="merchant-title${quietHeading?' sr-only':''}">${escape(title)}</h2>`}${body}</main>${shopActions(!brasa)}</body></html>`;
+const escape = (s: string) =>
+  s.replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c,
+  );
+const base = '/tiendas/noctiva';
+type Options = { dashboard?: boolean; quietHeading?: boolean; nav: MerchantNavigation };
+const merchantAssets =
+  '<link rel="stylesheet" href="/puntos-entrega.css">' +
+  [
+    '/comercio-productos.js',
+    '/puntos-entrega.js',
+    '/pedidos-en-directo.js',
+    '/espacio-dinamico.js',
+    '/ajustes-tienda.js',
+  ]
+    .map((src) => `<script type="module" src="${src}"></script>`)
+    .join('');
+function merchantBrandedPage(
+  brasa: boolean,
+  title: string,
+  body: string,
+  { dashboard = false, quietHeading = false, nav }: Options,
+) {
+  const name = brasa ? 'Brasa & Barrio' : 'NOCTIVA';
+  const themeCss = brasa ? '/panel-tienda.css' : base + '/portada.css';
+  const themeScript = brasa ? '' : `<script type="module" src="${base}/portada.js"></script>`;
+  const lead = true;
+  const scope = '/tiendas/' + encodeURIComponent(nav.slug);
+  const cover = brasa
+    ? commerceCover(
+        name,
+        'RESTAURANTE DE PRUEBA',
+        lead,
+        undefined,
+        lead ? 'Gestiona la carta y los pedidos.' : undefined,
+        'brasa',
+      )
+    : commerceCover(
+        name,
+        'GESTIÓN · REUS',
+        lead,
+        base,
+        lead ? 'Yocool · Fermentos lácteos artesanos' : undefined,
+      );
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8">${brasa ? '' : '<meta name="color-scheme" content="dark" data-preserve-palette>'}<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>${faviconLink}${noticeAssets}
+  <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="${themeCss}">${themeScript}${merchantAssets}${brasa ? '' : appearanceLink}</head>
+  <body class="commerce-ui ${brasa ? 'brasa-ui' : 'noctiva-ui'} merchant-ui${lead ? ' merchant-home' : ''}${nav ? ' merchant-workspace' : ''}"><a class="client-skip" href="#merchant-main">Saltar al contenido</a>
+  ${commerceHeader('tienda', '/mis-tiendas', !brasa, cover)}<main class="client-shell has-shop-actions" id="merchant-main" data-workspace="${scope}" tabindex="-1">
+  ${merchantNav(nav)}${dashboard ? '' : `<h2 class="merchant-title${quietHeading ? ' sr-only' : ''}">${escape(title)}</h2>`}${body}</main>${shopActions(!brasa)}</body></html>`;
 }
-export function merchantPage(name:string,title:string,body:string,options:Options):string {
-  const {slug}=options.nav;
-  if(slug==='noctiva'||slug===brasaSlug)return merchantBrandedPage(slug===brasaSlug,title,body,options);
-  const scope='/tiendas/'+encodeURIComponent(slug);
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · Pide-Paga</title>${faviconLink}${noticeAssets}<link rel="stylesheet" href="/comercio-productos.css">${merchantAssets}</head>
-  <body class="merchant-workspace"><main class="has-shop-actions" data-workspace="${scope}" tabindex="-1"><header><h1>${escape(name)}</h1></header>
-  ${merchantNav(options.nav)}${options.dashboard?'':`<h2${options.quietHeading?' class="sr-only"':''}>${escape(title)}</h2>`}${body}</main>${shopActions()}</body></html>`;
+export function merchantPage(name: string, title: string, body: string, options: Options): string {
+  const { slug } = options.nav;
+  if (slug === 'noctiva' || slug === brasaSlug)
+    return merchantBrandedPage(slug === brasaSlug, title, body, options);
+  const scope = '/tiendas/' + encodeURIComponent(slug);
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · Pide-Paga</title>${faviconLink}${noticeAssets}<link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="${scope}/tema.css">${merchantAssets}</head>
+  <body class="merchant-workspace merchant-category-shop"><main class="has-shop-actions" data-workspace="${scope}" tabindex="-1"><header class="merchant-template-banner"><h1>${escape(name)}</h1></header>
+  ${merchantNav(options.nav)}${options.dashboard ? '' : `<h2${options.quietHeading ? ' class="sr-only"' : ''}>${escape(title)}</h2>`}${body}</main>${shopActions()}</body></html>`;
 }
 
-export const merchantCss=`
+export const merchantCss =
+  `
 .merchant-ui:not(.merchant-home):not(.merchant-workspace) .client-shell{width:min(860px,100%);padding-bottom:2rem}
 .merchant-ui.merchant-workspace .client-shell{padding-top:0}
 .merchant-ui.merchant-workspace .merchant-nav{margin-top:0;border-start-start-radius:0;border-start-end-radius:0}
@@ -253,4 +287,4 @@ html:has(body.noctiva-ui.merchant-ui){scroll-padding-bottom:calc(84px + env(safe
 @media(min-width:1020px) and (pointer:fine){
   .noctiva-ui.merchant-ui .catalog .catalog-with-stock .card-stock{--step-height:24px}
 }
-`+noctivaUtilitiesCss;
+` + noctivaUtilitiesCss;
