@@ -181,6 +181,21 @@ const messages = {
       'Eine lokale Kopie nicht synchronisierter Änderungen ist vorhanden. Lade sie herunter, ohne den Kontoentwurf zu ersetzen.',
       'Er is een lokale kopie van niet-gesynchroniseerde wijzigingen. Download deze zonder het accountconcept te vervangen.',
     ],
+  'No se ha podido leer toda la recuperación local. Una copia anterior podría no incluir los últimos cambios.':
+    [
+      'No s’ha pogut llegir tota la recuperació local. Una còpia anterior podria no incloure els darrers canvis.',
+      'Could not read all local recovery data. An earlier copy may not include the latest changes.',
+      'Impossible de lire toutes les données de récupération locales. Une copie antérieure peut ne pas inclure les dernières modifications.',
+      'Nicht alle lokalen Wiederherstellungsdaten konnten gelesen werden. Eine frühere Kopie enthält möglicherweise nicht die letzten Änderungen.',
+      'Niet alle lokale herstelgegevens konden worden gelezen. Een eerdere kopie bevat mogelijk niet de laatste wijzigingen.',
+    ],
+  'Reintentar lectura': [
+    'Tornar a intentar la lectura',
+    'Retry reading',
+    'Réessayer la lecture',
+    'Lesen erneut versuchen',
+    'Opnieuw lezen',
+  ],
   'Descargar copia de recuperación': [
     'Descarregar còpia de recuperació',
     'Download recovery copy',

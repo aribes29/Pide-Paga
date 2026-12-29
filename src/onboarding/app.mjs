@@ -2519,12 +2519,10 @@ function confirmarCaptura(generation, value, keys) {
   } catch {}
 }
 
-async function copiaRecuperacion({ strict = false } = {}) {
-  const drafts = await actualizarRecuperacionesBorrador().catch((error) => {
-    if (strict) throw error;
-    return [];
-  });
-  const captures = leerCapturasRecuperacion({ strict })
+async function copiaRecuperacion() {
+  // A downloadable snapshot must come from a complete read of both stores.
+  const drafts = await actualizarRecuperacionesBorrador();
+  const captures = leerCapturasRecuperacion({ strict: true })
     .map((entry) => entry.value)
     .filter((value, i, all) => all.findIndex((other) => sameRecoveryValue(value, other)) === i);
   if (!drafts.length && !captures.length) return null;
@@ -2535,19 +2533,48 @@ async function copiaRecuperacion({ strict = false } = {}) {
   return copia;
 }
 
-async function mostrarRecuperacion() {
-  if (!claveBorrador) return;
-  const copia = await copiaRecuperacion();
-  if (!copia) {
-    $('draft-recovery')?.remove();
-    return;
-  }
+function recoverySection() {
   let section = $('draft-recovery');
   if (!section) {
     section = nodo('div', '', 'panel');
     section.id = 'draft-recovery';
     $('mensaje').after(section);
   }
+  return section;
+}
+
+function mostrarAvisoLecturaRecuperacion(section) {
+  if (section.querySelector('#draft-recovery-read-error')) return;
+  const warning = nodo('div');
+  warning.id = 'draft-recovery-read-error';
+  const notice = nodo('p', '', 'ayuda');
+  notice.setAttribute('role', 'status');
+  localizedStatus(
+    notice,
+    'No se ha podido leer toda la recuperación local. Una copia anterior podría no incluir los últimos cambios.',
+  );
+  const retry = boton('', () => void mostrarRecuperacion().catch(() => {}), 'secundario');
+  localizedStatus(retry, 'Reintentar lectura');
+  warning.append(notice, retry);
+  section.append(warning);
+}
+
+async function mostrarRecuperacion() {
+  if (!claveBorrador) return;
+  let copia;
+  try {
+    copia = await copiaRecuperacion();
+  } catch {
+    // Preserve the last complete snapshot and its download closure. A failed
+    // refresh must neither erase that backup nor replace it with a subset.
+    mostrarAvisoLecturaRecuperacion(recoverySection());
+    return;
+  }
+  if (!copia) {
+    $('draft-recovery')?.remove();
+    return;
+  }
+  const section = recoverySection();
   const notice = nodo('p', '');
   localizedStatus(
     notice,
@@ -2557,8 +2584,14 @@ async function mostrarRecuperacion() {
     '',
     async () => {
       // Read the latest local recoveries, including edits in other tabs.
-      // Keep the displayed copy as a fallback if reading is unavailable.
-      const latest = (await copiaRecuperacion({ strict: true }).catch(() => null)) ?? copia;
+      // Keep the last complete copy as a fallback, and flag a failed read.
+      try {
+        copia = (await copiaRecuperacion()) ?? copia;
+        section.querySelector('#draft-recovery-read-error')?.remove();
+      } catch {
+        mostrarAvisoLecturaRecuperacion(section);
+      }
+      const latest = copia;
       const url = URL.createObjectURL(
         new Blob([JSON.stringify(latest, null, 2)], { type: 'application/json' }),
       );

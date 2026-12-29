@@ -412,7 +412,12 @@ test(
   'download retains displayed draft and captures if a storage read later fails',
   { timeout: 60_000 },
   async (t) => {
-    const { context, seed } = await fixture(t);
+    let rejectSave = false;
+    const { context, seed } = await fixture(t, async (route) => {
+      if (!rejectSave) return false;
+      await route.fulfill({ status: 503, json: { error: 'Guardado no aceptado' } });
+      return true;
+    });
     const draft = makeDraft();
     const first = capture('Carta pendiente');
     const second = capture('Otra carta pendiente');
@@ -485,5 +490,43 @@ test(
       };
     }, firstKey);
     assert.deepEqual(await downloadRecovery(page), displayed);
+
+    // An intervening save failure refreshes the panel while one capture is
+    // unreadable. It must not replace the last complete backup with a subset.
+    rejectSave = true;
+    const save = page.getByRole('button', { name: 'Guardar y continuar después' });
+    await save.click();
+    await page.getByText('No se pudo guardar. Vuelve a intentarlo.', { exact: true }).waitFor();
+    assert.deepEqual(await downloadRecovery(page), displayed);
+    const warning = page.locator('#draft-recovery-read-error');
+    await warning.waitFor();
+    assert.match(await warning.innerText(), /Una copia anterior podría no incluir/);
+    await page.getByRole('combobox', { name: 'Idioma / Language' }).selectOption('en');
+    assert.match(await warning.innerText(), /An earlier copy may not include/);
+    await page.getByRole('combobox', { name: 'Idioma / Language' }).selectOption('es');
+
+    // With no earlier complete read (another tab), a partial copy must not
+    // be offered. Restore access and retry; all original captures return.
+    const unreadable = await context.newPage();
+    await unreadable.addInitScript((blockedKey) => {
+      const original = Storage.prototype.getItem;
+      window.restoreRecoveryRead = () => {
+        Storage.prototype.getItem = original;
+      };
+      Storage.prototype.getItem = function (key) {
+        if (key === blockedKey) throw new DOMException('Read blocked', 'SecurityError');
+        return original.call(this, key);
+      };
+    }, firstKey);
+    await unreadable.goto(origin + importPage);
+    await unreadable.locator('#draft-recovery-read-error').waitFor();
+    assert.equal(await unreadable.getByRole('button', { name: recoveryName }).count(), 0);
+    await unreadable.evaluate(() => window.restoreRecoveryRead());
+    await unreadable.getByRole('button', { name: 'Reintentar lectura' }).click();
+    const latest = await downloadRecovery(unreadable);
+    const values = [latest.capture, ...latest.additionalCaptures];
+    assert.ok(values.some((value) => value.texto === first.texto));
+    assert.ok(values.some((value) => value.texto === second.texto));
+    assert.equal(await unreadable.locator('#draft-recovery-read-error').count(), 0);
   },
 );
