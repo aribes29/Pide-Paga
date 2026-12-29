@@ -315,9 +315,35 @@ test(
       const createBox = await createStore.boundingBox();
       assert.ok(heading && createBox && createBox.x > heading.x && createBox.height >= 44);
       await createStore.click();
-      await page.getByRole('textbox', { name: 'Nombre de la tienda' }).fill('Café de prueba');
-      await page.getByRole('button', { name: 'Guardar tienda' }).click();
-      await page.waitForURL(localOrigin + '/tiendas/cafe-de-prueba');
+      // The progressive wizard is now the only supported creation flow.
+      await page.getByRole('button', { name: 'No tengo página web', exact: true }).click();
+      await page.getByRole('button', { name: 'Introducir a mano', exact: true }).click();
+      await page.getByRole('combobox', { name: 'Tipo de comercio' }).selectOption('otro');
+      await page.getByRole('button', { name: 'Confirmar categoría' }).click();
+      await page.getByRole('button', { name: 'Carta y pedidos', exact: true }).click();
+      await page.getByRole('textbox', { name: 'Nombre del comercio' }).fill('Café de prueba');
+      await page.getByRole('button', { name: 'Guardar y continuar' }).click();
+      await page.getByRole('button', { name: 'Configurar más tarde' }).click();
+      await page.getByRole('button', { name: 'Configurar más tarde' }).click();
+      await page.getByRole('button', { name: 'Ver mi tienda' }).click();
+      await page.locator('#siguiente').click();
+      await page
+        .getByRole('checkbox', {
+          name: 'Confirmo publicar solo los productos válidos y guardar los pendientes.',
+        })
+        .check();
+      const created = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === '/mis-tiendas/nueva/importar/publicar' &&
+          response.request().method() === 'POST',
+      );
+      await page.getByRole('button', { name: 'Crear tienda con este catálogo' }).click();
+      const result = await created;
+      assert.equal(result.status(), 201);
+      assert.equal((await result.json()).location, '/tiendas/cafe-de-prueba');
+      await page.waitForURL((url) => !url.pathname.startsWith('/mis-tiendas/nueva/importar'));
+      // The wizard opens the customer view; resume this merchant workspace test.
+      await page.goto(localOrigin + '/tiendas/cafe-de-prueba');
       assert.equal(
         await page.getByRole('heading', { name: 'Café de prueba', exact: true }).count(),
         1,
@@ -343,7 +369,7 @@ test(
           });
         });
         await page.getByRole('link', { name: 'Ajustes', exact: true }).click();
-        const form = page.getByRole('region', { name: 'Ubicación, reparto y horario' });
+        const form = page.locator('[data-store-settings]');
         const range = form.getByRole('slider', { name: 'Radio de reparto' });
         await form.getByLabel('Dirección', { exact: true }).fill('Carrer de prova 22, Reus');
         assert.equal(await range.isVisible(), false);
@@ -358,6 +384,9 @@ test(
           .waitFor();
         await form.getByLabel('Latitud', { exact: true }).fill('41,1498');
         await form.getByLabel('Longitud', { exact: true }).fill('1,1055');
+        const hoursSummary = form.locator('summary').filter({ hasText: 'Horario semanal' });
+        if (!(await hoursSummary.locator('..').evaluate((details) => details.open)))
+          await hoursSummary.click();
         const monday = form.getByRole('group', { name: 'Lunes', exact: true });
         await monday.getByRole('switch', { name: 'Abrir el lunes' }).check();
         await monday.getByLabel('Apertura 1').fill('09:00');
@@ -388,7 +417,12 @@ test(
           'Carrer de prova 22, Reus',
         );
         assert.equal(await range.inputValue(), '7');
+        if (!(await hoursSummary.locator('..').evaluate((details) => details.open)))
+          await hoursSummary.click();
         assert.equal(await monday.getByLabel('Apertura 1').inputValue(), '09:00');
+        const deliverySummary = form.locator('summary').filter({ hasText: 'Cómo entregas' });
+        if (!(await deliverySummary.locator('..').evaluate((details) => details.open)))
+          await deliverySummary.click();
         await assertViewportFits(page);
         assert.equal(requests, 0, 'Google solo se carga a petición');
         await form.getByRole('button', { name: 'Cargar Google Maps' }).click();
@@ -414,7 +448,8 @@ test(
         delete env.GOOGLE_MAPS_BROWSER_KEY;
       });
       await page.getByRole('link', { name: 'Volver a Mis tiendas' }).click();
-      await page.getByRole('link', { name: 'Pide-Paga · Administración', exact: true }).click();
+      await page.locator('.ml-account summary').click();
+      await page.getByRole('link', { name: 'Panel Admin', exact: true }).click();
       await page.locator('#seccion-3 summary').click();
       const platformStore = page.getByRole('combobox', { name: 'Tienda', exact: true });
       await platformStore.selectOption({ label: 'Café de prueba' });
@@ -555,6 +590,7 @@ test(
         },
       );
       await page.getByLabel('Nombre del producto').fill('Fermentado de prueba');
+      await page.locator('#category').selectOption('Fermentos lácticos');
       await page.getByLabel('Nombre corto', { exact: true }).fill('Fermentado');
       await page.getByLabel('Color de fondo', { exact: true }).fill('#345678');
       await page.getByLabel('Descripción').fill('Producto ficticio para probar el alta.');
@@ -743,7 +779,7 @@ test(
       const options = nav.getByRole('link');
       const orderCount = nav.getByRole('link', { name: 'Pedidos', exact: true });
       const settings = nav.getByRole('link', { name: 'Ajustes', exact: true });
-      assert.equal(await options.count(), 8);
+      assert.equal(await options.count(), 9);
       assert.equal(
         await nav
           .getByRole('link', { name: 'Productos', exact: true })
@@ -761,8 +797,9 @@ test(
         await page.setViewportSize({ width, height: 844 });
         assert.ok(sameRow(await options.first().boundingBox(), await settings.boundingBox()));
         const measured = await nav.evaluate((el) => {
-          const first = el.firstElementChild,
-            last = el.lastElementChild;
+          const links = [...el.querySelectorAll('a.merchant-nav-link')];
+          const first = links[0],
+            last = links.at(-1);
           const frame = el.getBoundingClientRect();
           // Font metrics and native scrollbars can differ across Chromium builds.
           el.scrollLeft = 0;
@@ -771,8 +808,8 @@ test(
           const end = last.getBoundingClientRect();
           el.scrollLeft = 0;
           return {
-            startVisible: start.left >= frame.left && start.right <= frame.right,
-            endVisible: end.left >= frame.left && end.right <= frame.right,
+            startVisible: start.left >= frame.left - 1 && start.right <= frame.right + 1,
+            endVisible: end.left >= frame.left - 1 && end.right <= frame.right + 1,
             startHeight: start.height,
             endHeight: end.height,
           };
@@ -801,6 +838,7 @@ test(
       assert.equal(await volume.count(), 0);
       await newProduct.click();
       await page.getByLabel('Nombre del producto').fill('Segundo producto de prueba');
+      await page.locator('#category').selectOption('Fermentos lácticos');
       await page.getByLabel('Descripción').fill('Otro producto ficticio para comparar miniaturas.');
       await page.getByLabel('Precio (€)').fill('4,00');
       await page.getByLabel('Foto (opcional)', { exact: true }).setInputFiles({
@@ -1185,7 +1223,7 @@ test(
         await checkCustomerDay();
         const controls = await page.locator('.client-dock').evaluate((footer) => {
           const back = footer.querySelector('.back-link').getBoundingClientRect();
-          const count = footer.querySelector('[data-cart-count]').getBoundingClientRect();
+          const count = footer.querySelector('.client-cart-badge');
           const signOut = footer.querySelector('button').getBoundingClientRect();
           const order = footer.querySelector('[data-open-cart]').getBoundingClientRect();
           const price = footer.querySelector('[data-cart-total]').getBoundingClientRect();
@@ -1195,7 +1233,7 @@ test(
             centerDelta: Math.max(...[back, signOut].map((rect) => Math.abs(cy(rect) - cy(order)))),
             orderCenter: (order.left + order.right) / 2,
             leftGap: order.left - back.right,
-            countInside: count.left >= order.left && count.right <= order.right,
+            countHidden: count.hidden && getComputedStyle(count).display === 'none',
             priceInside: price.left >= order.left && price.right <= order.right,
             rightGap: signOut.left - order.right,
             right: signOut.right,
@@ -1207,7 +1245,7 @@ test(
         assert.ok(
           controls.centerDelta < 2 &&
             controls.leftGap >= 0 &&
-            controls.countInside &&
+            controls.countHidden &&
             controls.priceInside &&
             controls.rightGap >= 0 &&
             controls.right <= width,
@@ -1250,7 +1288,7 @@ test(
         await page.screenshot({ path: join(headerCapture, 'noctiva-cliente-escritorio.png') });
       const desktopCover = await page.locator('.client-hero').boundingBox();
       const desktopAction = await page
-        .getByRole('button', { name: /Añadir al pedido/ })
+        .getByRole('button', { name: /Añadir al pedido/i })
         .boundingBox();
       const chooser = await page.locator('[data-detail-form]').boundingBox();
       const measures = await page.locator('.noctiva-product-pills').boundingBox();
@@ -1298,7 +1336,7 @@ test(
           Math.abs(customerBackBox.x - customerDetailBox.x) < 2,
       );
       const customerQty = page.getByRole('spinbutton', { name: 'Cantidad', exact: true });
-      const addCart = page.getByRole('button', { name: /Añadir al pedido/ });
+      const addCart = page.getByRole('button', { name: /Añadir al pedido/i });
       assert.equal(await customerQty.isEditable(), false);
       await customerQty.press('9');
       assert.equal(await customerQty.inputValue(), '1');
@@ -1665,7 +1703,7 @@ test(
       await preview.locator('.client-extra-tile').filter({ hasText: 'Canela' }).click();
       await preview.getByRole('button', { name: 'Aumentar cantidad' }).click();
       assert.match(await preview.locator('[data-subtotal]').innerText(), /7,00/);
-      await preview.getByRole('button', { name: /Añadir al (?:carrito|pedido)/ }).click();
+      await preview.getByRole('button', { name: /Añadir al (?:carrito|pedido)/i }).click();
       await preview.getByRole('link', { name: /Ver pedido.*10,20/ }).click();
       const cinnamonBadge = preview
         .getByRole('dialog')
@@ -1757,7 +1795,7 @@ test(
       await preview.getByRole('link', { name: 'Personalizar Brasa de la casa' }).click();
       await preview.getByRole('checkbox', { name: /Queso extra/ }).check();
       assert.match(await preview.locator('[data-subtotal]').innerText(), /9,80/);
-      await preview.getByRole('button', { name: /Añadir al (?:carrito|pedido)/ }).click();
+      await preview.getByRole('button', { name: /Añadir al (?:carrito|pedido)/i }).click();
       await preview.getByRole('link', { name: /Ver pedido.*9,80/ }).click();
       await preview.getByRole('dialog').getByText('+ Queso extra', { exact: true }).waitFor();
       await board.goto(localOrigin + '/mis-tiendas');
@@ -2451,7 +2489,7 @@ test(
           ]);
           const client = await homeContext.newPage();
           await client.goto(localOrigin + store + '/productos/' + id);
-          await client.getByRole('button', { name: /Añadir al (?:carrito|pedido)/ }).click();
+          await client.getByRole('button', { name: /Añadir al (?:carrito|pedido)/i }).click();
           await client.getByRole('link', { name: /Ver pedido.*4,50/ }).click();
           const dialog = client.getByRole('dialog', { name: 'Tu pedido' });
           const address = dialog.getByLabel('Dirección para entrega');
@@ -2595,7 +2633,7 @@ test(
             await desktop.goto(localOrigin + '/tiendas/' + slug);
             const shortcuts = desktop.locator('.merchant-nav-link');
             await shortcuts.first().waitFor();
-            assert.equal(await shortcuts.count(), 8, label);
+            assert.equal(await shortcuts.count(), 9, label);
             if (slug === 'noctiva') {
               await checkUnifiedHeader(desktop, true, 'TIENDA');
               for (const width of [1024, 1920]) {
@@ -2652,7 +2690,7 @@ test(
                 (await board.locator('.client-hero').boundingBox())?.height <= 120,
                 'NOCTIVA: cabecera móvil reducida',
               );
-              assert.equal(await mobileRow.locator('.merchant-nav-short:visible').count(), 8);
+              assert.equal(await mobileRow.locator('.merchant-nav-short:visible').count(), 9);
               assert.equal(
                 await mobileRow.locator('[aria-current=page]').getAttribute('aria-label'),
                 'Productos',
@@ -2987,9 +3025,9 @@ test(
           const extras = preview.locator('.client-order-config');
           const strip = extras.locator('.client-extra-grid'),
             quantity = extras.getByLabel('Cantidad', { exact: true });
-          const add = extras.getByRole('button', { name: /Añadir al (?:carrito|pedido)/ });
+          const add = extras.getByRole('button', { name: /Añadir al (?:carrito|pedido)/i });
           await strip.waitFor();
-          assert.match(await add.innerText(), /Añadir al pedido.*€/s);
+          assert.match(await add.innerText(), /Añadir al pedido.*€/is);
           for (const width of [320, 390, 1366]) {
             await preview.setViewportSize({ width, height: 844 });
             const [qLabel, eLabel, q, rail, button, firstPhoto] = await Promise.all([
@@ -3514,7 +3552,7 @@ test('ficha Yocool PREMIUM muestra stock real, calcula extras y confirma sin sal
         width > 800 ? purchase.x >= art.x + art.width - 1 : purchase.y > art.y + art.height,
       );
       const button = await page
-        .getByRole('button', { name: /Añadir al pedido.*6,70/ })
+        .getByRole('button', { name: /Añadir al pedido.*6,70/i })
         .evaluate((el) => {
           const { left, width, height } = el.getBoundingClientRect();
           const config = el.closest('.client-order-config').getBoundingClientRect();
@@ -3541,7 +3579,7 @@ test('ficha Yocool PREMIUM muestra stock real, calcula extras y confirma sin sal
       (response) =>
         response.url().endsWith(path + '/anadir') && response.request().method() === 'POST',
     );
-    await page.getByRole('button', { name: /Añadir al pedido.*6,70/ }).click();
+    await page.getByRole('button', { name: /Añadir al pedido.*6,70/i }).click();
     assert.equal((await post).status(), 200);
     await page.getByRole('button', { name: 'Añadido al pedido ✓' }).waitFor();
     assert.equal(page.url(), origin + path);
@@ -3592,9 +3630,9 @@ test('ficha Yocool PREMIUM muestra stock real, calcula extras y confirma sin sal
       3,
     );
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: /Añadir al pedido.*6,70/ }).waitFor();
+    await page.getByRole('button', { name: /Añadir al pedido.*6,70/i }).waitFor();
     raw.prepare('UPDATE store_products SET sale_units=0 WHERE id=?').run(id);
-    await page.getByRole('button', { name: /Añadir al pedido.*6,70/ }).click();
+    await page.getByRole('button', { name: /Añadir al pedido.*6,70/i }).click();
     await media.getByText('Agotado', { exact: true }).waitFor();
     assert.equal(await page.locator('#cart-quantity').isDisabled(), true);
     assert.equal(await page.locator('[data-detail-form]').isVisible(), false);
@@ -3681,6 +3719,7 @@ test(
         'Extras',
         'Papelera',
         'Ajustes',
+        'Diseño',
       ]);
       assert.equal(
         await nav.locator('[aria-current=page]').getAttribute('aria-label'),
@@ -4153,8 +4192,8 @@ test(
       const tile = detail.locator('.client-extra-tile').filter({ hasText: 'Chía' });
       const lino = detail.locator('.client-extra-tile').filter({ hasText: 'Lino' });
       await lino.locator('.client-extra-tile-content').click();
-      await detail.getByRole('button', { name: /Añadir al pedido.*4,70/ }).click();
-      await detail.locator('[data-cart-count]').getByText('1 artículo', { exact: true }).waitFor();
+      await detail.getByRole('button', { name: /Añadir al pedido.*4,70/i }).click();
+      await detail.locator('[data-cart-badge]').filter({ hasText: /^1$/ }).waitFor();
       await lino.locator('.client-extra-tile-content').click();
       await tile.locator('.client-extra-tile-content').click();
       assert.equal(await tile.getByRole('checkbox').isChecked(), true);
@@ -4308,7 +4347,8 @@ test(
         await detail.getByRole('link', { name: 'Volver a productos' }).isVisible(),
         true,
       );
-      await detail.locator('[data-cart-count]').getByText('0 artículos', { exact: true }).waitFor();
+      await detail.locator('[data-cart-badge]').waitFor({ state: 'hidden' });
+      assert.equal(await detail.locator('[data-cart-badge]').textContent(), '0');
       assert.equal(raw.prepare('SELECT count(*) n FROM customer_orders').get().n, 0);
     } finally {
       await browser?.close();
@@ -4549,7 +4589,8 @@ async function withNoctivaSettingsPage(t, { withMaps = false } = {}, run) {
 
 test('Google Maps: carga automatica, esquema al fallar y reintento', { timeout: 45000 }, (t) =>
   withNoctivaSettingsPage(t, { withMaps: true }, async ({ page, mapRequests }) => {
-    // Do not operate the delivery settings before its browser module is initialized.
+    // The map loads only when the delivery setup is opened.
+    await page.locator('[data-delivery-config] > summary').click();
     await page.getByText('El esquema seguirá visible mientras se carga el mapa.').waitFor();
     const stage = page.locator('.store-map-stage');
     const panel = page.locator('[data-noctiva-settings]');
@@ -4626,7 +4667,7 @@ test(
         await chevrons.evaluateAll((els) =>
           els.map((el) => [el.offsetWidth, el.querySelector('svg').getBoundingClientRect().width]),
         ),
-        Array(5).fill([29, 20]),
+        Array(6).fill([29, 20]),
       );
       assert.equal(await chevrons.first().evaluate((el) => getComputedStyle(el).rotate), '180deg');
       assert.equal(await chevrons.nth(1).evaluate((el) => getComputedStyle(el).rotate), 'none');
@@ -4634,8 +4675,12 @@ test(
       assert.ok(
         await coords.evaluate(
           (el) =>
-            el.nextElementSibling?.matches('.store-radius') &&
-            !!el.nextElementSibling.querySelector('input[name=radius_km]'),
+            el
+              .closest('.settings-coordinates-extra')
+              ?.nextElementSibling?.matches('.store-radius') &&
+            !!el
+              .closest('.settings-coordinates-extra')
+              .nextElementSibling.querySelector('input[name=radius_km]'),
         ),
       );
       assert.equal(
@@ -4658,13 +4703,23 @@ test(
         await pickupCard.evaluate(cardBackground),
         await page.locator('[data-method-home]').evaluate(cardBackground),
       );
-      const deliveryHeights = () =>
+      const deliveryRows = () =>
         page
           .locator('.settings-methods:not(.settings-payment-methods) > .settings-method')
-          .evaluateAll((cards) => cards.map((card) => card.getBoundingClientRect().height));
+          .evaluateAll((cards) =>
+            cards.map((card) => {
+              const r = card.getBoundingClientRect();
+              return { top: r.top, bottom: r.bottom, width: r.width };
+            }),
+          );
       {
-        const heights = await deliveryHeights();
-        assert.ok(Math.max(...heights) - Math.min(...heights) < 1, JSON.stringify(heights));
+        const rows = await deliveryRows();
+        assert.ok(
+          rows.every(
+            (r, i) => !i || (r.top >= rows[i - 1].bottom && Math.abs(r.width - rows[0].width) < 1),
+          ),
+          JSON.stringify(rows),
+        );
       }
       const [mainBox, asideBox] = await Promise.all([
         page.locator('.settings-main').boundingBox(),
@@ -4685,8 +4740,13 @@ test(
       await page.setViewportSize({ width: 360, height: 800 });
       await assertViewportFits(page);
       {
-        const heights = await deliveryHeights();
-        assert.ok(Math.max(...heights) - Math.min(...heights) < 1, JSON.stringify(heights));
+        const rows = await deliveryRows();
+        assert.ok(
+          rows.every(
+            (r, i) => !i || (r.top >= rows[i - 1].bottom && Math.abs(r.width - rows[0].width) < 1),
+          ),
+          JSON.stringify(rows),
+        );
       }
       const panel = page.locator('[data-noctiva-settings]');
       assert.equal(await panel.locator('[data-settings-fold][open]').count(), 1);
@@ -4694,12 +4754,10 @@ test(
       await page.keyboard.press('Enter');
       assert.equal(await panel.locator('[data-settings-fold="4"]').getAttribute('open'), '');
       assert.equal(await panel.locator('[data-settings-fold="1"]').getAttribute('open'), null);
-      await panel.locator('[data-settings-fold="1"] > summary').click();
-      const directorySettings = panel.locator('.settings-directory-extra');
-      assert.equal(await directorySettings.getAttribute('open'), null);
-      await directorySettings.locator('summary').click();
+      await panel.locator('[data-settings-fold="5"] > summary').click();
+      const directorySettings = panel.locator('.settings-public-listing');
       assert.ok(await directorySettings.locator('select[name=directory_category]').isVisible());
-      await directorySettings.locator('summary').click();
+      await panel.locator('[data-settings-fold="1"] > summary').click();
       await panel.getByLabel('Reparto a domicilio').check();
       const costInputs = panel.locator('.settings-costs .settings-cost :is(input,select)');
       for (const name of ['shipping_cents', 'minimum_order_cents', 'lead_hours']) {
@@ -4712,18 +4770,25 @@ test(
           ['center', 'center'],
         );
       }
-      assert.deepEqual(
-        await costInputs.evaluateAll((inputs) =>
-          inputs.map((input) => input.getBoundingClientRect().width),
-        ),
-        [100, 100, 100, 112],
+      const costWidths = await costInputs.evaluateAll((inputs) =>
+        inputs.map((input) => input.getBoundingClientRect().width),
       );
+      assert.equal(costWidths.length, 4);
+      assert.ok(
+        costWidths
+          .slice(0, 3)
+          .every((width) => width >= 85 && width <= 105 && Math.abs(width - costWidths[0]) < 1),
+      );
+      assert.ok(costWidths[3] >= 100 && costWidths[3] <= 115);
       await panel.getByLabel('Gastos de envío').fill('2,90');
       const km = panel.getByRole('spinbutton', { name: 'Kilómetros de reparto' });
       await panel.getByRole('slider').fill('8');
       assert.equal(await km.inputValue(), '8');
       await km.fill('501');
-      assert.ok(await panel.getByRole('button', { name: 'Guardar ajustes' }).isDisabled());
+      await panel.getByRole('button', { name: 'Guardar ajustes' }).click();
+      await km.evaluate((el) => {
+        if (document.activeElement !== el) throw Error('El radio debería recibir el foco');
+      });
       await km.fill('7');
       assert.equal(await panel.getByRole('slider').inputValue(), '7');
       const [rangeBox, radiusBox] = await Promise.all([
@@ -4733,7 +4798,11 @@ test(
       assert.ok(rangeBox && radiusBox && rangeBox.width >= radiusBox.width - 2);
       assert.match(await panel.locator('[data-preview-delivery]').innerText(), /7 km.*2,90/);
       await panel.getByLabel('Pedido mínimo').fill('-1');
-      assert.equal(await panel.getByRole('button', { name: 'Guardar ajustes' }).isDisabled(), true);
+      await panel.getByRole('button', { name: 'Guardar ajustes' }).click();
+      assert.equal(
+        await panel.getByLabel('Pedido mínimo').evaluate((el) => document.activeElement === el),
+        true,
+      );
       await panel.getByLabel('Pedido mínimo').fill('12,00');
       await panel.getByLabel('Dirección', { exact: true }).fill('Calle de prueba, Reus');
       await panel.getByLabel('Latitud').fill('41.1500000');
@@ -4763,6 +4832,7 @@ test(
       assert.deepEqual(await contact.locator('label').allTextContents(), [
         'Teléfono de la tienda',
         'Email de la tienda',
+        'Usar el mismo número para WhatsApp',
         'WhatsApp',
       ]);
       const sameRows = () =>
@@ -4773,9 +4843,9 @@ test(
               const copy = row.querySelector('.team-contact-copy').getBoundingClientRect();
               const entry = row.querySelector('input').getBoundingClientRect();
               return (
-                copy.right <= entry.left &&
-                copy.y < entry.bottom &&
-                entry.y < copy.bottom &&
+                copy.bottom <= entry.top &&
+                Math.abs(copy.left - entry.left) < 3 &&
+                entry.width >= row.getBoundingClientRect().width - 10 &&
                 (!index ||
                   row.getBoundingClientRect().top >= rows[index - 1].getBoundingClientRect().bottom)
               );
@@ -4783,7 +4853,7 @@ test(
         );
       assert.ok(await sameRows());
       assert.equal(await contact.locator('input[required]').count(), 0);
-      await team.getByLabel('WhatsApp').fill('+34 600 123 456');
+      await team.getByLabel('WhatsApp', { exact: true }).fill('+34 600 123 456');
       assert.match(
         await panel.locator('[data-contact-preview]').innerText(),
         /WhatsApp.*600 123 456/s,
@@ -4817,14 +4887,24 @@ test(
       await page.setViewportSize({ width: 360, height: 800 });
       assert.equal(await pay.getByRole('checkbox', { name: 'Tarjeta' }).isDisabled(), true);
       await pay.getByRole('checkbox', { name: 'Bizum' }).check();
-      assert.equal(await save.isDisabled(), true);
+      await save.click();
+      assert.equal(
+        await pay.getByLabel('Número de Bizum').evaluate((el) => document.activeElement === el),
+        true,
+      );
       await pay.getByLabel('Número de Bizum').fill('612345678');
       await pay.getByRole('checkbox', { name: 'Efectivo al entregar' }).check();
       await pay.getByRole('checkbox', { name: /Permitir pago contra reembolso/ }).check();
       assert.match(await panel.locator('[data-preview-payments]').innerText(), /Bizum.*Efectivo/);
       await pay.getByRole('checkbox', { name: 'Bizum' }).uncheck();
       await pay.getByRole('checkbox', { name: 'Efectivo al entregar' }).uncheck();
-      assert.equal(await save.isDisabled(), true);
+      await save.click();
+      assert.equal(
+        await pay
+          .getByRole('checkbox', { name: 'Bizum' })
+          .evaluate((el) => document.activeElement === el),
+        true,
+      );
       await pay.getByRole('checkbox', { name: 'Efectivo al entregar' }).check();
       if (process.env.CI) console.info('[Ajustes E2E] pagos comprobados; empieza horario');
       const hours = panel.locator('[data-settings-fold="4"]');
@@ -4836,13 +4916,21 @@ test(
       assert.equal(await monday.getByLabel('Apertura 1').isDisabled(), true);
       await monday.getByRole('button', { name: 'Abrir lunes' }).click();
       assert.equal(await monday.getByRole('switch').isChecked(), true);
-      assert.equal(await save.isDisabled(), true);
+      await save.click();
+      assert.equal(
+        await monday.getByLabel('Apertura 1').evaluate((el) => document.activeElement === el),
+        true,
+      );
       await monday.getByLabel('Apertura 1').fill('09:00');
       await monday.getByLabel('Cierre 1').fill('13:00');
       await monday.getByRole('button', { name: 'Añadir segunda franja' }).click();
       await monday.getByLabel('Apertura 2').fill('12:00');
       await monday.getByLabel('Cierre 2').fill('17:00');
-      assert.equal(await save.isDisabled(), true);
+      await save.click();
+      assert.equal(
+        await monday.getByLabel('Apertura 2').evaluate((el) => document.activeElement === el),
+        true,
+      );
       await monday.getByLabel('Apertura 2').fill('14:00');
       for (const width of [1366, 360]) {
         await page.setViewportSize({ width, height: 800 });

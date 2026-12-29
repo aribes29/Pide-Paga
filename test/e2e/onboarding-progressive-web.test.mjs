@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
+import { assertEditorShell } from './onboarding-shell-assertions.mjs';
 import worker from '../../dist/server/index.js';
 import { combinar } from '../../src/onboarding/catalogo.mjs';
 import { leerTexto } from '../../src/onboarding/texto.mjs';
@@ -89,12 +90,17 @@ test(
           imagenes.push(req.postDataJSON());
           return route.fulfill({
             status: 200,
-            json: {
-              imagen:
-                imagenes.length === 1
-                  ? 'data:image/png;base64,' + photo.toString('base64')
-                  : pngValida,
-            },
+            json:
+              imagenes.length === 3 && imagenes.at(-1).kind === 'logo'
+                ? {
+                    svg: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50" viewBox="0 0 100 50"><path fill="#123456" d="M0 0 L100 50 Z"/></svg>',
+                  }
+                : {
+                    imagen:
+                      imagenes.length === 1
+                        ? 'data:image/png;base64,' + photo.toString('base64')
+                        : pngValida,
+                  },
           });
         }
         const headers = new Headers(await req.allHeaders());
@@ -127,10 +133,10 @@ test(
       });
 
       await page.goto(origin + '/mis-tiendas/nueva/importar?asistente=1');
-      await page.getByRole('button', { name: 'S\u00ed', exact: true }).click();
+      await page.getByRole('button', { name: 'Sí, tengo página web', exact: true }).click();
       let permiso = page.getByRole('checkbox', { name: /Autorizo importar/ });
       await permiso.waitFor();
-      const sitio = page.getByRole('textbox', { name: 'Tu web o carta online' });
+      const sitio = page.getByRole('textbox', { name: 'Dirección web' });
       await sitio.fill('https://fixture.example/menu');
       await permiso.check();
       await page.reload();
@@ -138,16 +144,24 @@ test(
       await permiso.waitFor();
       assert.equal(await sitio.inputValue(), 'https://fixture.example/menu');
       assert.equal(await permiso.isChecked(), false);
-      assert.equal(
-        await page.getByRole('button', { name: 'Continuar', exact: true }).isEnabled(),
-        false,
-      );
+      await page.getByRole('button', { name: 'Continuar', exact: true }).click();
+      assert.equal(await permiso.evaluate((el) => document.activeElement === el), true);
+      await page
+        .locator('#mensaje')
+        .filter({ hasText: 'Confirma el permiso para analizar la web.' })
+        .waitFor();
       assert.deepEqual(consultas, []);
       await permiso.check();
       await page.getByRole('button', { name: 'Continuar', exact: true }).click();
-      await page.getByRole('heading', { name: 'Hemos encontrado' }).waitFor();
-      await page.getByText('1 productos', { exact: true }).waitFor();
-      await page.getByText('0 im\u00e1genes candidatas', { exact: true }).waitFor();
+      await page.getByRole('heading', { name: 'Esto es lo que tenemos' }).waitFor();
+      await page
+        .locator('[data-stat=products] .asistente-summary-value')
+        .filter({ hasText: /^1$/ })
+        .waitFor();
+      await page
+        .locator('[data-stat=images] .asistente-summary-value')
+        .filter({ hasText: /^3$/ })
+        .waitFor();
       assert.deepEqual(consultas, [{ url: 'https://fixture.example/menu', confirmed: true }]);
       await page.getByRole('button', { name: 'Completar informaci\u00f3n' }).click();
       await page.getByRole('button', { name: 'A\u00f1adir archivos' }).click();
@@ -169,7 +183,20 @@ test(
         false,
       );
       await page.reload();
-      await page.getByText(/Vuelve a seleccionar los archivos de tu carta/).waitFor();
+      const restoreNotice = page.locator(
+        '#mensaje.platform-toast[data-platform-toast-tone=success]',
+      );
+      await restoreNotice
+        .filter({ hasText: /Vuelve a seleccionar los archivos de tu carta/ })
+        .waitFor();
+      assert.equal(
+        await page
+          .locator('#asistente-progresivo')
+          .getByText(/Vuelve a seleccionar los archivos de tu carta/)
+          .count(),
+        0,
+      );
+      await restoreNotice.waitFor({ state: 'hidden', timeout: 5000 });
       assert.equal(
         await page
           .locator('#asistente-progresivo input[type=file]')
@@ -177,22 +204,27 @@ test(
         0,
       );
       await page.getByRole('button', { name: 'Pegar texto' }).click();
-      const texto = page.getByRole('textbox', { name: 'Pegar texto' });
+      const texto = page.getByRole('textbox', { name: 'Texto de tu carta' });
       await texto.fill(
         'Nombre: Bar de prueba\nTipo: Bar / cocteleria\n# Bebidas\nZumo - 3,50 \u20ac',
       );
       await page.reload();
       await texto.waitFor();
       assert.match(await texto.inputValue(), /Zumo/);
-      await page.getByRole('button', { name: 'Carta completa' }).click();
-      await page.getByRole('heading', { name: 'Hemos encontrado' }).waitFor();
-      await page.getByText('2 productos', { exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Analizar mi carta' }).click();
+      await page.getByRole('heading', { name: 'Esto es lo que tenemos' }).waitFor();
+      await page
+        .locator('[data-stat=products] .asistente-summary-value')
+        .filter({ hasText: /^2$/ })
+        .waitFor();
       await page.getByRole('button', { name: 'Ver mi tienda' }).click();
       await page
         .getByRole('combobox', { name: 'Tipo de comercio propuesto' })
         .selectOption('cafeteria');
       await page.getByRole('button', { name: 'Confirmar categor\u00eda' }).click();
+      await page.getByRole('button', { name: 'Carta y pedidos', exact: true }).click();
       await page.locator('.vista').getByRole('heading', { name: 'Bar de prueba' }).waitFor();
+      await assertEditorShell(page, 'aspecto');
       assert.equal(await page.locator('#paso input[type=color]').inputValue(), '#123456');
       await page.locator('.vista').getByText('Agua', { exact: false }).first().waitFor();
       await page.locator('.vista').getByText('Zumo', { exact: false }).first().waitFor();
@@ -232,7 +264,7 @@ test(
         0,
       );
       await page.getByRole('button', { name: 'Guardar borrador' }).click();
-      await page.getByText('Borrador guardado en este navegador.').waitFor();
+      await page.getByText('Borrador guardado en tu cuenta.').waitFor();
       await page.reload();
       await page.getByRole('button', { name: 'Continuar borrador guardado' }).click();
       await page.getByRole('heading', { name: 'Revisa tu tienda' }).waitFor();
@@ -241,12 +273,23 @@ test(
       await page.getByRole('button', { name: 'Quitar imagen' }).click();
       assert.equal(await page.locator('.vista img.logo').count(), 0);
       await page.getByRole('button', { name: 'Guardar borrador' }).click();
-      await page.getByText('Borrador guardado en este navegador.').waitFor();
+      await page.getByText('Borrador guardado en tu cuenta.').waitFor();
       await page.reload();
       await page.getByRole('button', { name: 'Continuar borrador guardado' }).click();
       await page.getByRole('button', { name: 'Aspecto y vista previa' }).click();
       assert.equal(await page.locator('.vista img.logo').count(), 0);
       assert.equal(imagenes.length, 2);
+      // The SVG logo is fetched only by express consent, then rasterized,
+      // never inserted as markup or stored in the account draft as SVG.
+      await logoPanel.getByRole('checkbox').check();
+      await importLogo.click();
+      await page.locator('.vista img.logo').waitFor();
+      assert.match(
+        await page.locator('.vista img.logo').getAttribute('src'),
+        /^data:image\/webp;base64,/,
+      );
+      assert.equal(imagenes.length, 3);
+      await page.getByRole('button', { name: 'Quitar imagen' }).click();
       await page.locator('[data-paso="productos"]').click();
       const detalleAgua = page
         .locator('.ficha')
@@ -268,6 +311,31 @@ test(
         await detalleAgua.locator('summary').click();
       await page.locator('.ficha img.miniatura').waitFor();
       assert.equal(await page.locator('.ficha img.miniatura').count(), 1);
+      const thumb = detalleAgua.locator('summary .review-product-thumbnail');
+      const assigned = await detalleAgua.locator('img.miniatura').getAttribute('src');
+      assert.equal(await thumb.getAttribute('src'), assigned);
+      await detalleAgua.locator('summary').click();
+      assert.equal(await detalleAgua.evaluate((el) => el.open), false);
+      assert.equal(await thumb.isVisible(), true);
+      assert.ok(await thumb.evaluate((image) => image.complete && image.naturalWidth > 0));
+      assert.equal(
+        await page.locator('.ficha summary .review-product-thumbnail').count(),
+        1,
+        'Only the product with an assigned photo gets the thumbnail',
+      );
+      await page.locator('[data-paso="aspecto"]').click();
+      await page.locator('#siguiente').click();
+      const confirmation = page.locator('#edicion[data-review-step=confirmacion]');
+      await assertEditorShell(page, 'confirmacion');
+      await confirmation.locator('.confirmation-data summary').click();
+      const list = confirmation.locator('.confirmation-product-list');
+      assert.equal(await list.locator('li').count(), 2);
+      const item = list.locator('li').filter({ hasText: 'Agua' });
+      assert.equal(await item.locator('img').getAttribute('src'), assigned);
+      assert.equal(await item.locator('img').isVisible(), true);
+      assert.equal(await list.locator('img').count(), 1);
+      await confirmation.locator('.confirmation-data summary').click();
+      await page.locator('[data-paso="productos"]').click();
       assert.deepEqual(imagenes.at(-1), {
         kind: 'producto',
         source: 'https://fixture.example/menu',
@@ -283,8 +351,10 @@ test(
       if (!(await detalleAgua.evaluate((el) => el.open)))
         await detalleAgua.locator('summary').click();
       await page.locator('.ficha img.miniatura').waitFor();
+      assert.equal(await thumb.getAttribute('src'), assigned);
       await page.getByRole('button', { name: 'Quitar imagen' }).click();
       assert.equal(await page.locator('.ficha img.miniatura').count(), 0);
+      assert.equal(await thumb.count(), 0);
       assert.deepEqual(externas, []);
       assert.deepEqual(errors, []);
     } finally {
