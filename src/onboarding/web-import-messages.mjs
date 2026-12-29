@@ -141,16 +141,7 @@ const mensajes = {
   },
 };
 export const mensajesImportacionWeb = (lang) => mensajes[lang] ?? mensajes.es;
-const hostNotEnabled = {
-  es: 'Este dominio todavía no está habilitado para la lectura web en este entorno. Puedes aportar tu carta en PDF, foto o texto.',
-  ca: 'Aquest domini encara no està habilitat per a la lectura web en aquest entorn. Pots aportar la carta en PDF, foto o text.',
-  en: 'This domain is not yet enabled for web reading in this environment. You can provide a PDF, photo or text menu.',
-  fr: 'Ce domaine n’est pas encore autorisé pour la lecture web dans cet environnement. Vous pouvez fournir un PDF, une photo ou du texte.',
-  de: 'Diese Domain ist noch nicht für das Weblesen in dieser Umgebung freigegeben. Sie können die Karte als PDF, Foto oder Text bereitstellen.',
-  nl: 'Dit domein is nog niet vrijgegeven voor weblezen in deze omgeving. U kunt de menukaart als PDF, foto of tekst aanleveren.',
-};
 export function avisoImportacionWeb(lang, code) {
-  if (code === 'web-host') return hostNotEnabled[lang] ?? hostNotEnabled.es;
   const i = [
     'web-url',
     'web-dns',

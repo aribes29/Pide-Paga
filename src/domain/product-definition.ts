@@ -47,8 +47,6 @@ export type ProductDraft = Readonly<{
   badge: Readonly<{ shortName: string | null; color: string | null }> | null;
   measure: Readonly<{ quantityMilli: number | undefined; unit: string }> | null;
   priceCents: number | undefined;
-  allowProvisionalPrice?: boolean;
-  allowEmptyDescription?: boolean;
 }>;
 
 export type ProductValidationError =
@@ -76,54 +74,68 @@ export class ProductDefinition {
     this.#details = Object.freeze({ ...details });
   }
 
-  /** Todas las incidencias, en el orden histórico del dominio. */
-  static validationErrors(draft: ProductDraft): ProductValidationError[] {
-    const errors: ProductValidationError[] = [];
-    if (!draft.name.trim() || draft.name.length > 120) errors.push('name');
-    if (
-      (!draft.allowEmptyDescription && !draft.description.trim()) ||
-      draft.description.length > 1000
-    )
-      errors.push('description');
-    if (draft.ingredients.length > 1000) errors.push('ingredients');
+  static create(draft: ProductDraft): DefinitionResult {
+    if (!draft.name.trim() || draft.name.length > 120) {
+      return { error: 'name' };
+    }
+    if (!draft.description.trim() || draft.description.length > 1000) {
+      return { error: 'description' };
+    }
+    if (draft.ingredients.length > 1000) {
+      return { error: 'ingredients' };
+    }
+
+    let shortName: string | null = null;
+    let badgeColor: string | null = null;
+
     if (draft.badge !== null) {
       const { shortName: name, color } = draft.badge;
-      if (name === null || color === null || !/^#[0-9a-f]{6}$/i.test(color))
-        errors.push('badge-color');
-      if (name !== null && (name.length > 24 || /[\x00-\x1f\x7f]/.test(name)))
-        errors.push('short-name');
+      if (name === null || color === null || !/^#[0-9a-f]{6}$/i.test(color)) {
+        return { error: 'badge-color' };
+      }
+      if (name.length > 24 || /[\x00-\x1f\x7f]/.test(name)) {
+        return { error: 'short-name' };
+      }
+
+      shortName = name;
+      badgeColor = color.toUpperCase();
     }
+
+    let quantityMilli: number | null = null;
+    let unit: Unit | null = null;
+
     if (draft.measure !== null) {
       const { quantityMilli: quantity, unit: candidateUnit } = draft.measure;
       const validUnit = units.find((option) => option === candidateUnit);
+
       if (
         !validUnit ||
         !positiveInteger(quantity, maxQuantityMilli) ||
         (validUnit === 'ud' && quantity % 1000 !== 0)
-      )
-        errors.push('quantity');
-    }
-    if (
-      !ProductPrice.create(draft.priceCents) &&
-      !(draft.allowProvisionalPrice && draft.priceCents === 0)
-    )
-      errors.push('price');
-    return errors;
-  }
+      ) {
+        return { error: 'quantity' };
+      }
 
-  static create(draft: ProductDraft): DefinitionResult {
-    const first = ProductDefinition.validationErrors(draft)[0];
-    if (first) return { error: first };
+      quantityMilli = quantity;
+      unit = validUnit;
+    }
+
+    const price = ProductPrice.create(draft.priceCents);
+
+    if (!price) {
+      return { error: 'price' };
+    }
+
     return {
       definition: new ProductDefinition(validated, {
         name: draft.name,
-        shortName: draft.badge?.shortName ?? null,
-        badgeColor: draft.badge?.color?.toUpperCase() ?? null,
+        shortName,
+        badgeColor,
         description: draft.description,
         ingredients: draft.ingredients || null,
-        quantityMilli: draft.measure?.quantityMilli ?? null,
-        unit: draft.measure ? (draft.measure.unit as Unit) : null,
-        priceCents: draft.priceCents!,
+        quantityMilli,
+        unit,
+        priceCents: price.cents,
       }),
     };
   }

@@ -41,7 +41,6 @@ function caja(linea) {
   const alto = Math.max(...palabras.map((p) => p.y + p.height)) - y;
   return {
     texto: linea.text.trim(),
-    palabras,
     y,
     alto,
     centro: y + alto / 2,
@@ -49,163 +48,6 @@ function caja(linea) {
     derecha: Math.max(...palabras.map((p) => p.x + p.width)),
     precios: [...linea.text.matchAll(importe)],
   };
-}
-
-function etiquetaSeccion(texto) {
-  return clave(texto)
-    .replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '')
-    .replace(/[’‘]/g, "'");
-}
-
-// OCR may insert spaces between glyphs ("CHEF S", "Specia L"). Compact
-// matching is only against the existing explicit section vocabulary; we
-// never infer a section from dish names or accept unrelated prose.
-const etiquetasCompactas = new Map(
-  [...secciones].map(([etiqueta, nombre]) => [etiqueta.replace(/[\s']/g, ''), nombre]),
-);
-const compacta = (texto) => etiquetaSeccion(texto).replace(/[\s']/g, '');
-
-function identificarSecciones(cajas) {
-  for (const linea of cajas) {
-    linea.seccion =
-      secciones.get(etiquetaSeccion(linea.texto)) ?? etiquetasCompactas.get(compacta(linea.texto));
-  }
-  for (const linea of cajas) {
-    if (compacta(linea.texto) !== 'chefs') continue;
-    const segunda = cajas
-      .filter(
-        (otra) =>
-          otra.y > linea.y &&
-          otra.y < linea.y + Math.max(linea.alto, otra.alto) * 2.5 &&
-          Math.abs(otra.izquierda - linea.izquierda) <= Math.max(linea.alto, otra.alto) &&
-          /^(?:special|specia[tr]?)$/.test(compacta(otra.texto)),
-      )
-      .sort((a, b) => a.y - b.y)[0];
-    if (segunda) {
-      // A section heading can be split into differently styled lines.
-      linea.seccion = segunda.seccion = "Chef's Special";
-    }
-  }
-}
-
-// A second read above an unclassified row can recover a printed heading
-// missed during automatic page segmentation. If multiple labels or no label
-// are readable, leave the rows unclassified for the merchant to review.
-export function categoriaEnRecorte(lineas) {
-  if (!Array.isArray(lineas)) return null;
-  const cajas = lineas.map(caja).filter(Boolean);
-  identificarSecciones(cajas);
-  const candidatas = [...new Set(cajas.map((l) => l.seccion).filter(Boolean))];
-  return candidatas.length === 1 ? candidatas[0] : null;
-}
-
-// Find bounded heading regions above runs of unclassified, adjacent rows in
-// the same text column. Never cross a previously detected product, another
-// column or a clear vertical break; all assigned categories come from OCR.
-export function regionesCategoria({ ancho, alto, lineas }, productos) {
-  if (!(ancho > 0) || !(alto > 0) || !Array.isArray(productos)) return [];
-  const anclas = productos
-    .flatMap((producto, index) => {
-      const pos = producto.posiciones?.[0];
-      if (!pos || ![pos.x, pos.y, pos.w, pos.h].every(Number.isFinite) || pos.w <= 0 || pos.h <= 0)
-        return [];
-      return [
-        {
-          index,
-          categoria: producto.categoria,
-          x: pos.x * ancho,
-          y: pos.y * alto,
-          w: pos.w * ancho,
-          h: pos.h * alto,
-        },
-      ];
-    })
-    .sort((a, b) => a.y - b.y || a.x - b.x);
-  const posiblesEncabezados = Array.isArray(lineas)
-    ? lineas
-        .map(caja)
-        .filter(Boolean)
-        .filter((l) => !l.precios.length && letras.test(l.texto) && l.texto.length < 70)
-    : [];
-  const regiones = [];
-  const porProducto = new Map();
-  for (const fila of anclas) {
-    if (fila.categoria || fila.h < 4) continue;
-    const anterior = anclas
-      .filter((p) => p.y < fila.y && Math.abs(p.x - fila.x) <= Math.max(p.h, fila.h) * 1.8)
-      .sort((a, b) => b.y - a.y)[0];
-    const previa = anterior && porProducto.get(anterior.index);
-    const corte =
-      anterior &&
-      posiblesEncabezados.some(
-        (l) =>
-          l.y > anterior.y + anterior.h &&
-          l.y < fila.y &&
-          Math.abs(l.izquierda - fila.x) <= Math.max(l.alto, fila.h) * 1.5 &&
-          l.alto >= Math.max(fila.h, anterior.h) * 1.25,
-      );
-    // Adjacent rows of the same block inherit only when no category-sized
-    // heading intervenes and their vertical rhythm is consistent with the menu.
-    if (
-      previa &&
-      !corte &&
-      !anterior.categoria &&
-      fila.y - anterior.y <= Math.max(fila.h, anterior.h) * 7.5 &&
-      previa.indices.length < 20
-    ) {
-      previa.indices.push(fila.index);
-      porProducto.set(fila.index, previa);
-      continue;
-    }
-    const y = Math.max(
-      0,
-      Math.floor(fila.y - fila.h * 12),
-      anterior ? Math.ceil(anterior.y + anterior.h * 1.6) : 0,
-    );
-    const fin = Math.min(alto, Math.floor(fila.y) - 2);
-    const x = Math.max(0, Math.floor(fila.x - fila.h * 0.6));
-    const derecha = Math.min(ancho, Math.ceil(fila.x + fila.w + fila.h * 0.3));
-    if (fin - y < fila.h * 1.3 || derecha - x < fila.h * 2) continue;
-    const region = {
-      index: fila.index,
-      indices: [fila.index],
-      x,
-      y,
-      width: derecha - x,
-      height: fin - y,
-      scale: Math.min(3, Math.max(1.2, 24 / fila.h)),
-    };
-    regiones.push(region);
-    porProducto.set(fila.index, region);
-  }
-  return regiones;
-}
-
-// OCR can combine a menu row with a stray decoration to its right. Accept the
-// existing literal amount only if the residual words are clearly separated
-// in the source image, never a tightly adjacent suffix or a second price.
-function filaSinDecoracion(fila, coincidencia) {
-  const partes = fila.palabras;
-  if (partes.map((p) => p.text).join(' ') !== fila.texto) return null;
-  let offset = 0;
-  let index = -1;
-  const fin = coincidencia.index + coincidencia[0].length;
-  for (let i = 0; i < partes.length; i++) {
-    offset += partes[i].text.length;
-    if (offset >= fin) {
-      if (offset !== fin) return null;
-      index = i;
-      break;
-    }
-    offset++;
-  }
-  if (index < 1 || index >= partes.length - 1) return null;
-  const anterior = partes[index];
-  const siguiente = partes[index + 1];
-  if (siguiente.x - (anterior.x + anterior.width) < Math.max(anterior.height, siguiente.height) * 2)
-    return null;
-  const words = partes.slice(0, index + 1);
-  return caja({ text: words.map((p) => p.text).join(' '), words });
 }
 
 function tituloEnFila(precio, titulos) {
@@ -229,7 +71,9 @@ function descripcionDelPlato(plato, platos, cajas) {
   const mismoBloque = (linea) => Math.abs(linea.izquierda - titulo.izquierda) <= escala * 2.5;
   const barreras = [
     ...platos.filter((otro) => otro !== plato).map((otro) => otro.titulo),
-    ...cajas.filter((linea) => linea.seccion || bloques.test(clave(linea.texto))),
+    ...cajas.filter(
+      (linea) => secciones.has(clave(linea.texto)) || bloques.test(clave(linea.texto)),
+    ),
   ];
   const limite = Math.min(
     titulo.y + escala * 9.5,
@@ -276,9 +120,8 @@ export function interpretarImagen(resultado, nombreArchivo) {
   const alto = resultado?.alto;
   const bruto = { tienda: {}, productos: [], dudas: [] };
   const cajas = Array.isArray(lineas) ? lineas.map(caja).filter(Boolean) : [];
-  identificarSecciones(cajas);
   bruto.tienda.nombre = nombreDeclarado(cajas);
-  const categorias = new Set(cajas.map((l) => l.seccion));
+  const categorias = new Set(cajas.map((l) => secciones.get(clave(l.texto))));
   if (
     (categorias.has('Main courses') &&
       (categorias.has('Appetizers') || categorias.has('Desserts'))) ||
@@ -291,25 +134,17 @@ export function interpretarImagen(resultado, nombreArchivo) {
       'Se propone Bar / coctelería por las secciones de la carta. Confirma el tipo de comercio.',
     );
   }
-  const titulos = cajas.filter((l) => l.precios.length === 0 && letras.test(l.texto) && !l.seccion);
+  const titulos = cajas.filter((l) => l.precios.length === 0 && letras.test(l.texto));
   const originales = [];
   const platos = [];
-  for (const cajaOriginal of cajas.filter((l) => l.precios.length === 1)) {
-    let fila = cajaOriginal;
+  for (const fila of cajas.filter((l) => l.precios.length === 1)) {
     const coincidencia = fila.precios[0];
     const original = coincidencia[0];
     const antes = fila.texto
       .slice(0, coincidencia.index)
       .replace(/[\s.…·–—-]+$/gu, '')
       .trim();
-    let despues = fila.texto.slice(coincidencia.index + original.length).trim();
-    if (letras.test(antes) && despues) {
-      const recortada = filaSinDecoracion(fila, coincidencia);
-      if (recortada) {
-        fila = recortada;
-        despues = '';
-      }
-    }
+    const despues = fila.texto.slice(coincidencia.index + original.length).trim();
     const titulo =
       letras.test(antes) && !despues
         ? fila
@@ -323,12 +158,12 @@ export function interpretarImagen(resultado, nombreArchivo) {
   let otrasMonedas = false;
   for (const plato of platos) {
     const { fila, titulo, nombre, original } = plato;
-    const categoria = cajas
+    const categoria = titulos
       .filter(
         (t) =>
           t.y < titulo.y &&
           Math.abs(t.izquierda - titulo.izquierda) < Math.max(t.alto, titulo.alto) * 2 &&
-          t.seccion,
+          secciones.has(clave(t.texto)),
       )
       .sort((a, b) => b.y - a.y)[0];
     const esEuro = /€|EUR/i.test(original);
@@ -336,7 +171,7 @@ export function interpretarImagen(resultado, nombreArchivo) {
     const descripcion = descripcionDelPlato(plato, platos, cajas);
     bruto.productos.push({
       nombre,
-      categoria: categoria?.seccion ?? null,
+      categoria: categoria ? secciones.get(clave(categoria.texto)) : null,
       precio: original.match(/\d+(?:[.,]\d+)?/)[0],
       descripcion: descripcion.texto,
       cita: nombre + ' · ' + original,
@@ -395,72 +230,4 @@ export function interpretarImagen(resultado, nombreArchivo) {
     };
   }
   return lectura;
-}
-
-// Recover small description text only within a geometrically anchored row.
-// The caller rereads pixels inside these rectangles; no description is inferred.
-export function regionesDescripcion(resultado, productos) {
-  const { ancho, alto, lineas } = resultado;
-  if (!(ancho > 0) || !(alto > 0)) return [];
-  if (!Array.isArray(lineas)) return [];
-  const cajas = lineas.map(caja).filter(Boolean);
-  identificarSecciones(cajas);
-  const monedas = lineas
-    .flatMap((l) => l.words ?? [])
-    .filter((p) => [...String(p.text).matchAll(importe)].length && p.height >= 4);
-  const anclas = productos.flatMap((producto, index) => {
-    const pos = producto.posiciones?.[0];
-    if (!pos || ![pos.x, pos.y, pos.w, pos.h].every(Number.isFinite) || pos.w <= 0 || pos.h <= 0)
-      return [];
-    return [
-      { producto, index, x: pos.x * ancho, y: pos.y * alto, w: pos.w * ancho, h: pos.h * alto },
-    ];
-  });
-  return anclas.flatMap(({ producto, index, x, y, w, h }) => {
-    if (producto.descripcion || h < 4 || w < h * 2) return [];
-    // A word box may cover part of the next line. The price on that same row
-    // provides a tighter baseline when available.
-    const candidatasMoneda = monedas
-      .filter(
-        (p) =>
-          Math.abs(p.y + p.height / 2 - (y + h / 2)) <= Math.max(h, p.height) * 0.6 &&
-          p.x >= x &&
-          p.x + p.width <= x + w + h &&
-          p.height >= 4,
-      )
-      .sort((a, b) => b.x - a.x);
-    const moneda = candidatasMoneda[0];
-    const escala = moneda ? Math.min(h, moneda.height) : h;
-    const comienzo = Math.ceil(moneda ? Math.min(y + h, moneda.y + moneda.height) : y + h) + 1;
-    const limites = [
-      ...anclas
-        .filter(
-          (otra) =>
-            otra.index !== index && otra.y > y && Math.abs(otra.x - x) < Math.max(h, otra.h) * 2,
-        )
-        .map((otra) => otra.y),
-      ...cajas
-        .filter(
-          (l) =>
-            (l.seccion || bloques.test(clave(l.texto))) &&
-            l.y > y + h * 0.5 &&
-            Math.abs(l.izquierda - x) < Math.max(escala, l.alto) * 2,
-        )
-        .map((l) => l.y),
-    ];
-    const fin = Math.floor(Math.min(alto, comienzo + escala * 4.5, ...limites.map((v) => v - 2)));
-    const izquierda = Math.max(0, Math.floor(x - escala * 0.3));
-    const derecha = Math.min(ancho, Math.ceil(x + w + escala * 0.25));
-    if (fin - comienzo < escala * 0.6 || derecha - izquierda < escala * 2) return [];
-    return [
-      {
-        index,
-        x: izquierda,
-        y: comienzo,
-        width: derecha - izquierda,
-        height: fin - comienzo,
-        scale: Math.min(4, Math.max(1, 32 / escala)),
-      },
-    ];
-  });
 }

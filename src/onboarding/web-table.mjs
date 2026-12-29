@@ -643,17 +643,14 @@ export function htmlSemantico(html, candidato = () => '', fuente = '') {
         times = slots.map((s) =>
           /^((?:[01]\d|2[0-3]):[0-5]\d)-((?:[01]\d|2[0-3]):[0-5]\d)$/u.exec(s),
         );
-      const valid =
-        slots.length <= 2 &&
-        times.every((t) => t && t[1] !== t[2]) &&
-        (times.length < 2 || (times[0][1] < times[0][2] && times[0][2] <= times[1][1]));
+      const valid = slots.length <= 2 && times.every((t) => t && t[1] < t[2]);
       for (let i = start; i <= end; i++) {
         horarioFuente.push({ day: i, value });
         if (valid) found[i].push(slots.join(', '));
       }
       if (!valid && !/^(?:cerrado|tancat|closed|ferme|geschlossen|gesloten)$/i.test(clave(value)))
         dudas.push(
-          'Horario declarado pendiente de revisar (franjas inválidas o solapadas): ' +
+          'Horario declarado pendiente de revisar (no admite cierre al día siguiente): ' +
             label +
             ' ' +
             value +
@@ -670,28 +667,6 @@ export function htmlSemantico(html, candidato = () => '', fuente = '') {
       }
       return anterior || values[0] || '';
     });
-  // Read only CSS declarations attached to one typed CMS dish record and its
-  // explicit photo container. No stylesheets are fetched or executed.
-  const backgroundPhotos = new Map();
-  for (const block of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)) {
-    for (const rule of block[1].matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      const photos = [
-        ...rule[2].matchAll(/(?:^|;)\s*background-image\s*:\s*url\(\s*["']([^"']+)["']\s*\)/gi),
-      ];
-      if (photos.length !== 1) continue;
-      const selectors = [
-        ...rule[1].matchAll(
-          /\.e-loop-item-(\d+)\s+\.elementor-element\.elementor-element-([a-f0-9]+)/gi,
-        ),
-      ];
-      for (const match of selectors) {
-        const key = match[1] + ':' + match[2];
-        const urls = backgroundPhotos.get(key) || new Set();
-        urls.add(candidato(photos[0][1]) || '');
-        backgroundPhotos.set(key, urls);
-      }
-    }
-  }
   // Explicit CMS menu taxonomy, not generic H2/H3 scraping. A real catalogue
   // section owns typed dish records, each with a separate heading and text.
   function menuLoop(section) {
@@ -746,14 +721,6 @@ export function htmlSemantico(html, candidato = () => '', fuente = '') {
       const etiqueta = one(within(body, (n) => cls(n, /^plato-etiqueta$/i)));
       const label = etiqueta ? text(etiqueta) : '';
       const valid = centimos(precio) !== null;
-      const photoContainer = one(within(card, (n) => cls(n, /^lp-plato-foto$/i)));
-      const recordId = /(?:^|\s)e-loop-item-(\d+)(?:\s|$)/.exec(card.a.class || '')?.[1];
-      const photoId = photoContainer?.a['data-id'];
-      const candidates =
-        recordId && photoId && cls(card, /^has-post-thumbnail$/i)
-          ? backgroundPhotos.get(recordId + ':' + photoId)
-          : null;
-      const webFotoUrl = candidates?.size === 1 ? [...candidates][0] : '';
       productos.push({
         nombre,
         categoria,
@@ -761,7 +728,6 @@ export function htmlSemantico(html, candidato = () => '', fuente = '') {
         precio: valid ? precio : '',
         precioOriginal: raw,
         sinPrecioWeb: !evidence,
-        ...(webFotoUrl ? { webFotoUrl } : {}),
         ...(evidence && !raw ? { precioConflicto: true } : {}),
         ingredientes: '',
         extras: [],

@@ -8,7 +8,7 @@ export const tipos = {
   kebab: 'Kebab',
   bebidas: 'Licores y bebidas',
   fermentos: 'Tienda de fermentos',
-  otro: 'Otros comercios',
+  otro: 'Otro comercio',
 };
 
 export const plantillas = {
@@ -194,12 +194,6 @@ export function combinar(lecturas) {
       }
     }
     for (let i = 0; i < dias.length; i++) {
-      // A blank caused by contradictory text is not an unspecified day.
-      if (Array.isArray(lectura.horarioConflictos) && lectura.horarioConflictos.includes(i)) {
-        salida.horario[i] = '';
-        ambiguos.add(dias[i]);
-        continue;
-      }
       const dato = lectura.horario[i];
       if (!dato || ambiguos.has(dias[i])) continue;
       const previo = salida.horario[i];
@@ -331,29 +325,6 @@ export function combinar(lecturas) {
               : referencia.precioOriginal || ficha.precioOriginal,
           sinPrecioWeb: ausenciaA && ausenciaB && !conflicto,
           precioConflicto: conflicto,
-          ...(conflicto
-            ? {
-                preciosCandidatos: [
-                  ...new Map(
-                    [anterior, ficha]
-                      .flatMap((p) =>
-                        p.preciosCandidatos?.length
-                          ? p.preciosCandidatos
-                          : [
-                              {
-                                precio: p.precio || p.precioOriginal || '',
-                                original: p.precioOriginal || '',
-                                fuente: p.fuente || '',
-                                cita: p.cita || '',
-                              },
-                            ],
-                      )
-                      .filter((p) => p.precio)
-                      .map((p) => [p.precio + '|' + p.fuente, p]),
-                  ).values(),
-                ].slice(0, 12),
-              }
-            : {}),
           verificar: anterior.verificar || ficha.verificar || conflicto || diferencias.length > 0,
           cita: mezclarFuentes
             ? acotar([anterior.cita, ficha.cita].join(' / '), 250)
@@ -377,8 +348,6 @@ export function combinar(lecturas) {
   if (salida.productos.length > 200)
     salida.dudas.push('Se muestran los primeros 200 productos. Importa el resto por separado.');
   salida.productos = salida.productos.slice(0, 200);
-  const horarioConflictos = dias.flatMap((dia, i) => (ambiguos.has(dia) ? [i] : []));
-  if (horarioConflictos.length) salida.horarioConflictos = horarioConflictos;
   salida.dudas = [...new Set(salida.dudas)];
   salida.plantilla = plantillaPara(salida.tienda.tipo);
   return salida;
@@ -399,73 +368,6 @@ function unirExtras(valores) {
   return [...resultado.values()].slice(0, 24);
 }
 
-export function estadosPublicacion(productos) {
-  const counts = new Map();
-  for (const p of productos) {
-    const id = clave(p.categoria) + '|' + clave(p.nombre);
-    counts.set(id, (counts.get(id) || 0) + 1);
-  }
-  return productos.map((p) => {
-    const category = clave(p.categoria);
-    const duplicate = (counts.get(category + '|' + clave(p.nombre)) || 0) > 1;
-    const valid = Boolean(
-      clave(p.nombre) &&
-        category &&
-        category !== 'sin categoria' &&
-        centimos(p.precio) !== null &&
-        !duplicate &&
-        (!p.precioConflicto || p.precioConfirmado === true) &&
-        (!p.verificar || p.precioConfirmado === true) &&
-        Array.isArray(p.extras) &&
-        p.extras.length <= 8 &&
-        p.extras.every((e) => clave(e.nombre) && centimos(e.precio, true) !== null),
-    );
-    return { valid, duplicate };
-  });
-}
-// The progressive alta creates a catalog, not saleable stock. A blank or
-// ambiguous price is zero until the merchant enters a confirmed EUR amount.
-export function precioAlta(producto) {
-  const count = centimos(producto.precio, true);
-  if (count === null || (producto.precioConflicto && !producto.precioConfirmado)) return 0;
-  const original = acotar(producto.precioOriginal, 80);
-  if (!producto.precioConfirmado && original) {
-    if (/[$£¥]|\b(?:USD|GBP|JPY|CHF|CAD|AUD|MXN|COP|ARS|BRL)\b/iu.test(original)) return 0;
-    // Unlabelled numeric values are EUR candidates by the merchant's new
-    // policy; an explicit but unknown money marker is not a conversion.
-    if (!/€|\bEUR\b/iu.test(original) && centimos(original, true) === null) return 0;
-  }
-  return count;
-}
-
-export const categoriaAlta = (producto) => acotar(producto.categoria, 100) || 'Sin categoría';
-
-export function estadosAlta(productos) {
-  const counts = new Map();
-  for (const p of productos) {
-    const id = clave(categoriaAlta(p)) + '|' + clave(p.nombre);
-    counts.set(id, (counts.get(id) || 0) + 1);
-  }
-  return productos.map((p) => {
-    const duplicate = (counts.get(clave(categoriaAlta(p)) + '|' + clave(p.nombre)) || 0) > 1;
-    const valid = Boolean(
-      clave(p.nombre) &&
-        !duplicate &&
-        (!p.precioConflicto || p.precioConfirmado === true) &&
-        Array.isArray(p.extras) &&
-        p.extras.length <= 8 &&
-        p.extras.every((e) => clave(e.nombre) && centimos(e.precio, true) !== null),
-    );
-    const price = precioAlta(p);
-    return {
-      valid,
-      duplicate,
-      price,
-      pricePending: price === 0,
-      needsReview: !valid || price === 0,
-    };
-  });
-}
 export function validarPublicacion(borrador) {
   const errores = [];
   if (!borrador.tienda.nombre.trim()) errores.push('Indica el nombre de la tienda.');
@@ -478,15 +380,13 @@ export function validarPublicacion(borrador) {
       'hamburgueseria',
       'fermentos',
       'cocteleria',
-      'otro',
     ].includes(borrador.tienda.tipo)
   )
     errores.push('Selecciona uno de los tipos de tienda disponibles.');
-  if (!borrador.progressive && !borrador.productos.length)
-    errores.push('Añade al menos un producto.');
+  if (!borrador.productos.length) errores.push('Añade al menos un producto.');
   const usados = new Set();
   let preciosOtraMoneda = 0;
-  for (const p of borrador.progressive ? [] : borrador.productos) {
+  for (const p of borrador.productos) {
     if (!p.categoria?.trim() || p.categoria.trim().toLocaleLowerCase('es') === 'sin categoría')
       errores.push('Confirma la categoría de «' + (p.nombre || 'Producto sin nombre') + '».');
     const id = clave(p.categoria) + '|' + clave(p.nombre);

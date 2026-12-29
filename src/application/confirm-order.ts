@@ -20,9 +20,6 @@ export type ConfirmOrderInput<P extends Point> = Scope &
     shipping: string;
     paymentValues: readonly string[];
     pickupAvailable: boolean;
-    takeawayPointId?: string;
-    expectedTakeawayPointId?: string | null;
-    viaPickupQr?: boolean;
     rules: DeliveryRules | null;
     payments?: PaymentState;
   }>;
@@ -35,8 +32,6 @@ export type PlaceOrder = Scope &
     homeAddress: string | null;
     payment: PaymentSelection | null;
     quote: DeliveryQuote | null;
-    requireTakeaway?: boolean;
-    viaPickupQr?: boolean;
   }>;
 
 /**
@@ -118,15 +113,6 @@ export class ConfirmCustomerOrder<P extends Point> {
       if (!address || address.length > 240 || /[\x00-\x1f\x7f]/.test(address))
         return reject({ reason: address ? 'address-invalid' : 'address-empty' });
       point = null;
-    } else if (chosen === 'para-llevar') {
-      const expected = input.expectedTakeawayPointId;
-      const selected =
-        expected && expected === input.takeawayPointId && validOrderId.test(expected)
-          ? await ports.publicPoint(slug, expected)
-          : null;
-      if (!selected || selected.kind !== 'pickup' || point?.kind === 'table')
-        return reject({ reason: 'point-unavailable' });
-      point = selected;
     } else if (chosen) {
       const selected = validOrderId.test(chosen) ? await ports.publicPoint(slug, chosen) : null;
       if (!selected || selected.kind !== 'pickup' || point?.kind === 'table')
@@ -171,13 +157,6 @@ export class ConfirmCustomerOrder<P extends Point> {
       homeAddress: homeAddress ?? null,
       payment,
       quote,
-      ...(point && point.id === input.takeawayPointId ? { requireTakeaway: true } : {}),
-      ...(input.viaPickupQr &&
-      point?.kind === 'pickup' &&
-      point.id === input.point?.id &&
-      point.id !== input.takeawayPointId
-        ? { viaPickupQr: true }
-        : {}),
     });
     if (order) return { status: 'confirmed', orderId: order.id, point };
 
