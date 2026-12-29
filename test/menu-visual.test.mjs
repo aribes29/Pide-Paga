@@ -119,7 +119,11 @@ test('master previews are protected, live catalog opts in by snapshot and uses r
     insert.run('prod-visual-b', 'Producto real B', 'Cebolla', 0, 0, 'Bebidas');
     raw
       .prepare('UPDATE store_products SET name=?, description=? WHERE id=?')
-      .run('Producto real A CAFÉ A\u0301RBOL', 'Tomate fresco ÁCIDO Crème Noël', 'prod-visual-a');
+      .run(
+        'Producto real A CAFÉ A\u0301RBOL čaj',
+        'Tomate fresco ÁCIDO Crème Noël şirin',
+        'prod-visual-a',
+      );
     const merchant = await login(request),
       customer = await login(request, true);
     for (const id of ['brasa', 'cafe', 'cocktail']) {
@@ -146,7 +150,18 @@ test('master previews are protected, live catalog opts in by snapshot and uses r
     assert.match(result, /Producto real A/);
     assert.doesNotMatch(result, /Producto real B/);
     assert.match(result, /q=tomate/);
-    for (const q of ['café', 'CAFE', 'ácido', 'ACIDO', 'árbol', 'creme', 'noel', 'NOËL']) {
+    for (const q of [
+      'café',
+      'CAFE',
+      'ácido',
+      'ACIDO',
+      'árbol',
+      'creme',
+      'noel',
+      'NOËL',
+      'čaj',
+      'şirin',
+    ]) {
       const match = await request('/comprar/new-burger?q=' + encodeURIComponent(q), {
         headers: customer,
       });

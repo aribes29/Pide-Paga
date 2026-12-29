@@ -26,6 +26,16 @@ const normalize = (value: string) =>
     .replace(/\p{M}/gu, '')
     .replace(/[^a-z0-9]/g, '');
 
+// Preserve the punctuation that distinguishes an internal comma from a
+// parenthesized name, while still accepting accents and incidental spacing.
+const punctuatedName = (value: string) =>
+  value
+    .normalize('NFD')
+    .toLowerCase()
+    .replace(/\p{M}/gu, '')
+    .replace(/’/g, "'")
+    .replace(/[^a-z0-9,()'\/]/g, '');
+
 export function directoryPlaces(input: string) {
   const query = input.trim();
   if (!query || query.length > 80 || !/^[\p{L}\p{M}\p{N}\s.,'’()/\-]+$/u.test(query)) return null;
@@ -34,7 +44,13 @@ export function directoryPlaces(input: string) {
   // A comma can be part of a name in the static index. Match the entire
   // name first, then interpret a final comma as a province qualifier.
   const separator = query.lastIndexOf(',');
-  const known = cityMatches(full).length > 0;
+  const exactCommaNames =
+    separator >= 0
+      ? cityMatches(full).filter(([name]) =>
+          [name, ...name.split('/')].some((part) => punctuatedName(part) === punctuatedName(query)),
+        )
+      : [];
+  const known = exactCommaNames.length > 0;
   const place = separator >= 0 && !known ? query.slice(0, separator).trim() : query;
   const province = separator >= 0 && !known ? normalize(query.slice(separator + 1)) : '';
   const isPostcode = /^\d{5}$/.test(place);
@@ -42,7 +58,13 @@ export function directoryPlaces(input: string) {
   if (!key || (separator >= 0 && !known && !province)) return null;
   const source = isPostcode ? index.postcodes : index.cities;
   const matches = (
-    isPostcode ? (Object.hasOwn(source, key) ? source[key] : []) : cityMatches(key)
+    isPostcode
+      ? Object.hasOwn(source, key)
+        ? source[key]
+        : []
+      : known
+        ? exactCommaNames
+        : cityMatches(key)
   ).filter((row) => !province || normalize(row[1]) === province);
   // Bounded by the installed immutable index (maximum 95 postcode entries).
   const places = matches.map(([name, province, lat, lng]) => ({

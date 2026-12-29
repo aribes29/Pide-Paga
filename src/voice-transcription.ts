@@ -197,11 +197,16 @@ export async function transcribeVoice(
     }
     // Recheck immediately before the provider call; no request may consume an expired quota window.
     if (clock() >= day + VOICE_DAY_MS - REQUEST_TIMEOUT_MS - 1000) {
-      await db
-        .prepare('DELETE FROM voice_transcription_reservations WHERE id=? RETURNING id')
-        .bind(reservation.id)
-        .first();
-      if (spendId) await spending.release(spendId);
+      try {
+        await db
+          .prepare('DELETE FROM voice_transcription_reservations WHERE id=? RETURNING id')
+          .bind(reservation.id)
+          .first();
+      } finally {
+        // No provider call occurred. Release the independent monetary reservation
+        // even if the quota reservation could not be removed.
+        if (spendId) await spending.release(spendId);
+      }
       return { ok: false, code: 'quota' };
     }
   } catch {

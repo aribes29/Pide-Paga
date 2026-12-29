@@ -176,9 +176,21 @@ export const customerCatalog = (db: Database) => ({
         `SELECT id,name,short_name,badge_color,description,ingredients,quantity_milli,unit,price_cents,sale_units,digital_orderable,(photo_type IS NOT NULL) AS has_photo,
         EXISTS(SELECT 1 FROM store_available_product_extras e WHERE e.store_slug=store_products.store_slug AND e.product_id=store_products.id) AS has_extras
       FROM store_products WHERE store_slug=? AND ${available} AND (? IS NULL OR catalog_category=?)
-      AND (?='' OR instr(${catalogFoldSql('name')},?)>0 OR instr(${catalogFoldSql('description')},?)>0) ORDER BY created_at DESC,id DESC LIMIT 25 OFFSET ?`,
+      AND (?='' OR instr(lower(name),lower(?))>0 OR instr(lower(description),lower(?))>0
+      OR (?<>'' AND (instr(${catalogFoldSql('name')},?)>0 OR instr(${catalogFoldSql('description')},?)>0))) ORDER BY created_at DESC,id DESC LIMIT 25 OFFSET ?`,
       )
-      .bind(slug, category, category, normalized, normalized, normalized, (page - 1) * 24)
+      .bind(
+        slug,
+        category,
+        category,
+        search,
+        search,
+        search,
+        normalized,
+        normalized,
+        normalized,
+        (page - 1) * 24,
+      )
       .all<CustomerProduct>();
     return { products: results.slice(0, 24), next: results.length > 24 };
   },

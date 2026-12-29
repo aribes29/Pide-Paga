@@ -247,3 +247,51 @@ test('voice quota does not contact the provider across a reserved day boundary',
     raw.close();
   }
 });
+
+test('unused voice spend is released even when deleting voice quota fails', async () => {
+  const { raw, env } = setup();
+  const boundary = Date.UTC(2026, 11, 25);
+  let calls = 0;
+  let clockReads = 0;
+  let failedDelete = false;
+  const paid = {
+    ...config,
+    CLOUDFLARE_WHISPER_FREE_VERIFIED: '0',
+    CLOUDFLARE_WHISPER_PAID_VERIFIED: '1',
+    CLOUDFLARE_WHISPER_PAID_MICROS_PER_CLIP: '10000',
+  };
+  const fetcher = async () => {
+    calls++;
+    return ok();
+  };
+  const db = {
+    ...env.DB,
+    prepare(sql) {
+      if (!failedDelete && sql.startsWith('DELETE FROM voice_transcription_reservations')) {
+        failedDelete = true;
+        throw Error('Injected delete failure');
+      }
+      return env.DB.prepare(sql);
+    },
+  };
+  try {
+    raw.prepare('UPDATE platform_api_budget SET monthly_cents=1').run();
+    const result = await transcribeVoice(
+      db,
+      paid,
+      wav(46),
+      'actor',
+      boundary - 60000,
+      fetcher,
+      () => (clockReads++ === 0 ? boundary - 60000 : boundary),
+    );
+    assert.deepEqual(result, { ok: false, code: 'unavailable' });
+    assert.equal(failedDelete, true);
+    assert.equal(calls, 0);
+    assert.equal(raw.prepare('SELECT COUNT(*) n FROM platform_api_spend').get().n, 0);
+    assert.equal((await transcribeVoice(db, paid, wav(46), 'actor', boundary, fetcher)).ok, true);
+    assert.equal(calls, 1);
+  } finally {
+    raw.close();
+  }
+});

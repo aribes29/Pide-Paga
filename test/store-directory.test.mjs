@@ -164,6 +164,18 @@ test('locality search preserves internal commas, bilingual aliases and all postc
       const result = await post(locality);
       assert.ok(result.place || result.places?.length, locality);
     }
+    raw.exec(`INSERT INTO stores(slug,name) VALUES ('ribera-fixture','Ribera'),('pazos-fixture','Pazos');
+      INSERT INTO store_operating_settings(store_slug,latitude,longitude) VALUES
+      ('ribera-fixture',37.4034,-4.7845),('pazos-fixture',42.3998,-8.1502)`);
+    for (const [query, slug] of [
+      ['Ribera Baja, Córdoba', 'ribera-fixture'],
+      ['Pazos, Ourense', 'pazos-fixture'],
+    ]) {
+      const result = await post(query);
+      assert.equal(result.distances.find((d) => d.slug === slug).km, 0, query);
+    }
+    const literal = await post('Ribera Baja (Cordoba)');
+    assert.ok(literal.distances.find((d) => d.slug === 'ribera-fixture').km > 10);
     const many = await post('01129, Álava');
     assert.equal(many.truncated, false);
     assert.ok(many.places.some((p) => p.label.includes('Korres')));
