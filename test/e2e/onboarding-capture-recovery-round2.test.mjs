@@ -28,10 +28,11 @@ test(
       browser = await chromium.launch({
         executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,
       });
-      const page = await browser.newPage({
+      const context = await browser.newContext({
         locale: 'es-ES',
         viewport: { width: 390, height: 844 },
       });
+      const page = await context.newPage();
       let signalB, releaseB;
       const arrived = new Promise((resolve) => {
         signalB = resolve;
@@ -48,7 +49,15 @@ test(
       const waitA = new Promise((resolve) => {
         releaseA = resolve;
       });
-      await page.route(origin + '/**', async (route) => {
+      let signalCrossTab, releaseCrossTab;
+      const arrivedCrossTab = new Promise((resolve) => {
+        signalCrossTab = resolve;
+      });
+      const waitCrossTab = new Promise((resolve) => {
+        releaseCrossTab = resolve;
+      });
+      let rejectCrossTabReturn = false;
+      await context.route(origin + '/**', async (route) => {
         const req = route.request(),
           url = new URL(req.url()),
           method = req.method();
@@ -73,6 +82,15 @@ test(
               });
             }
           }
+          if (capture?.texto === 'Captura entre pestanas') {
+            signalCrossTab();
+            await waitCrossTab;
+          }
+          if (capture?.texto === 'Captura intermedia' && rejectCrossTabReturn)
+            return route.fulfill({
+              status: 503,
+              json: { error: 'Captura entre pestanas no sincronizada' },
+            });
           if (capture?.texto === 'Captura C' && rejectC)
             return route.fulfill({
               status: 503,
@@ -146,7 +164,66 @@ test(
       const intermediate = await request('/mis-tiendas/nueva/importar/borrador', {
         headers: { Cookie: cookie },
       });
-      assert.equal((await intermediate.json()).value.capture.texto, 'Captura intermedia');
+      const remoteCapture = (await intermediate.json()).value.capture;
+      assert.equal(remoteCapture.texto, 'Captura intermedia');
+
+      // Another tab reads the same content as the last queued generation
+      // before the intervening edit is accepted. Equality is not an ACK.
+      await input.fill('Captura entre pestanas');
+      await save.click();
+      await arrivedCrossTab;
+      await input.fill('Captura intermedia');
+      rejectCrossTabReturn = true;
+      await save.click();
+      const pendingCapture = (target) =>
+        target.evaluate(() => {
+          const key = Object.keys(localStorage).find((key) =>
+            key.startsWith('pide-paga:alta-captura-pending:'),
+          );
+          return key ? JSON.parse(localStorage.getItem(key)) : null;
+        });
+      const pending = await pendingCapture(page);
+      assert.ok(pending.generation);
+      assert.deepEqual(pending.value, remoteCapture);
+      const secondTab = await context.newPage();
+      try {
+        await secondTab.goto(origin + '/mis-tiendas/nueva/importar');
+        assert.equal(
+          await secondTab.getByRole('textbox', { name: 'Texto de tu carta' }).inputValue(),
+          'Captura intermedia',
+        );
+        await secondTab.locator('#draft-recovery').waitFor({ timeout: 5000 });
+        assert.deepEqual(await pendingCapture(secondTab), pending);
+      } finally {
+        releaseCrossTab();
+        await secondTab.close();
+      }
+      await page
+        .getByText('Captura entre pestanas no sincronizada', { exact: true })
+        .first()
+        .waitFor();
+      await page.reload();
+      await download.waitFor();
+      const crossTabDownload = page.waitForEvent('download');
+      await download.click();
+      assert.deepEqual(
+        JSON.parse(readFileSync(await (await crossTabDownload).path(), 'utf8')).capture,
+        remoteCapture,
+      );
+      const crossTabRemote = await request('/mis-tiendas/nueva/importar/borrador', {
+        headers: { Cookie: cookie },
+      });
+      assert.equal((await crossTabRemote.json()).value.capture.texto, 'Captura entre pestanas');
+
+      // The exact generation is acknowledged by a successful retry.
+      rejectCrossTabReturn = false;
+      await input.fill('Captura intermedia');
+      await save.click();
+      await page.locator('#draft-recovery').waitFor({ state: 'detached' });
+      await page.reload();
+      assert.equal(await input.inputValue(), 'Captura intermedia');
+      assert.equal(await pendingCapture(page), null);
+      assert.equal(await page.locator('#draft-recovery').count(), 0);
     } finally {
       await browser?.close();
       raw.close();

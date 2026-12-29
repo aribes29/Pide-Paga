@@ -2339,7 +2339,7 @@ function conectarDB() {
 // may not replace a more recent, still unsent edit.
 const sameRecoveryValue = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 
-async function mostrarRecuperacion({ acceptedCaptureGeneration, checkRemoteCapture = false } = {}) {
+async function mostrarRecuperacion({ acceptedCaptureGeneration } = {}) {
   if (!claveBorrador) return;
   let copia;
   try {
@@ -2372,13 +2372,14 @@ async function mostrarRecuperacion({ acceptedCaptureGeneration, checkRemoteCaptu
   try {
     const key = 'pide-paga:alta-captura-pending:' + claveBorrador;
     captura = JSON.parse(localStorage.getItem(key) || 'null');
-    // A previous response may contain identical text to a later edit after
-    // an intervening queued change; confirm the specific capture generation.
+    // An identical remote value is not proof of acknowledgement: another tab
+    // may still have an intervening save in flight. Only the response to the
+    // specific pending generation may remove its recovery copy.
     if (
       serverReady &&
       captura &&
-      ((checkRemoteCapture && captureGeneration === null) ||
-        (acceptedCaptureGeneration && captura.generation === acceptedCaptureGeneration)) &&
+      acceptedCaptureGeneration &&
+      captura.generation === acceptedCaptureGeneration &&
       sameRecoveryValue(captura.value, syncedCapture)
     ) {
       localStorage.removeItem(key);
@@ -2724,7 +2725,7 @@ fetch('/mis-tiendas/nueva/importar/modo')
       guardado = anterior.value;
       $('reanudar').hidden = false;
     }
-    void mostrarRecuperacion({ checkRemoteCapture: true }).catch(() => {});
+    void mostrarRecuperacion().catch(() => {});
     if (asistente) {
       const captura = capturaLocal();
       if (captura?.web && guardado?.webBase) borradorWeb = structuredClone(guardado.webBase);
