@@ -43,6 +43,7 @@ test(
       let rejectC = true;
       let firstA, releaseA;
       let aCount = 0;
+      let rejectLaterA = true;
       const arrivedA = new Promise((resolve) => {
         firstA = resolve;
       });
@@ -75,7 +76,7 @@ test(
             if (aCount === 1) {
               firstA();
               await waitA;
-            } else {
+            } else if (rejectLaterA) {
               return route.fulfill({
                 status: 503,
                 json: { error: 'Última captura no sincronizada' },
@@ -175,14 +176,14 @@ test(
       await input.fill('Captura intermedia');
       rejectCrossTabReturn = true;
       await save.click();
-      const pendingCapture = (target) =>
-        target.evaluate(() => {
-          const key = Object.keys(localStorage).find((key) =>
-            key.startsWith('pide-paga:alta-captura-pending:'),
-          );
-          return key ? JSON.parse(localStorage.getItem(key)) : null;
-        });
-      const pending = await pendingCapture(page);
+      const pendingCapture = (target, text) =>
+        target.evaluate((text) => {
+          const entries = Object.keys(localStorage)
+            .filter((key) => key.startsWith('pide-paga:alta-captura-pending:'))
+            .map((key) => JSON.parse(localStorage.getItem(key)));
+          return entries.find((entry) => entry?.value?.texto === text) ?? null;
+        }, text);
+      const pending = await pendingCapture(page, 'Captura intermedia');
       assert.ok(pending.generation);
       assert.deepEqual(pending.value, remoteCapture);
       const secondTab = await context.newPage();
@@ -193,7 +194,7 @@ test(
           'Captura intermedia',
         );
         await secondTab.locator('#draft-recovery').waitFor({ timeout: 5000 });
-        assert.deepEqual(await pendingCapture(secondTab), pending);
+        assert.deepEqual(await pendingCapture(secondTab, 'Captura intermedia'), pending);
       } finally {
         releaseCrossTab();
         await secondTab.close();
@@ -219,11 +220,23 @@ test(
       rejectCrossTabReturn = false;
       await input.fill('Captura intermedia');
       await save.click();
-      await page.locator('#draft-recovery').waitFor({ state: 'detached' });
+      await page.getByText('Sincronizado', { exact: true }).first().waitFor();
       await page.reload();
       assert.equal(await input.inputValue(), 'Captura intermedia');
-      assert.equal(await pendingCapture(page), null);
-      assert.equal(await page.locator('#draft-recovery').count(), 0);
+      assert.equal(await pendingCapture(page, 'Captura intermedia'), null);
+      // The earlier A from before the reload remains independent; a user must
+      // explicitly retry it to retire it instead of discarding it on edit.
+      const previous = page.waitForEvent('download');
+      await download.click();
+      assert.equal(
+        JSON.parse(readFileSync(await (await previous).path(), 'utf8')).capture.texto,
+        'Captura A',
+      );
+      rejectLaterA = false;
+      await input.fill('Captura A');
+      await save.click();
+      await page.locator('#draft-recovery').waitFor({ state: 'detached' });
+      assert.equal(await pendingCapture(page, 'Captura A'), null);
     } finally {
       await browser?.close();
       raw.close();

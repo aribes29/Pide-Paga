@@ -91,6 +91,7 @@ function identificarSecciones(cajas) {
     if (segunda) {
       // A section heading can be split into differently styled lines.
       linea.seccion = segunda.seccion = "Chef's Special";
+      linea.partesSeccion = segunda.partesSeccion = [linea, segunda];
     }
   }
 }
@@ -232,7 +233,7 @@ function tituloEnFila(precio, titulos) {
 function descripcionDelPlato(plato, platos, cajas) {
   const { titulo, fila } = plato;
   const escala = titulo.alto;
-  if (escala <= 0) return { texto: '', legibilidad: 0 };
+  if (escala <= 0) return { texto: '', legibilidad: 0, lineas: [] };
   const mismoBloque = (linea) => Math.abs(linea.izquierda - titulo.izquierda) <= escala * 2.5;
   const barreras = [
     ...platos.filter((otro) => otro !== plato).map((otro) => otro.titulo),
@@ -270,19 +271,27 @@ function descripcionDelPlato(plato, platos, cajas) {
     .map((linea) => linea.texto.replace(/[\x00-\x1F]/g, '').trim())
     .join(' ')
     .replace(/(\p{L})[-\u00ad•]\s+(\p{Ll})/gu, '$1$2');
-  if (!texto) return { texto, legibilidad: 0 };
+  if (!texto) return { texto, legibilidad: 0, lineas: [] };
   const alturaMedia = seleccionadas.reduce((total, x) => total + x.alto, 0) / seleccionadas.length;
   const ruido = (texto.match(/[\p{So}\uFFFD]|[|;)](?=\p{L})/gu) ?? []).length;
   const legibilidad = alturaMedia + Math.min(3, seleccionadas.length) * 2 - ruido * 3;
-  return { texto, legibilidad };
+  return { texto, legibilidad, lineas: seleccionadas };
 }
 
-export function interpretarImagen(resultado, nombreArchivo) {
+export function interpretarImagen(resultado, nombreArchivo, lineasConsumidas) {
   const lineas = Array.isArray(resultado) ? resultado : resultado?.lineas;
   const ancho = resultado?.ancho;
   const alto = resultado?.alto;
   const bruto = { tienda: {}, productos: [], dudas: [] };
-  const cajas = Array.isArray(lineas) ? lineas.map(caja).filter(Boolean) : [];
+  const cajas = Array.isArray(lineas)
+    ? lineas
+        .map((linea, indice) => {
+          const datos = caja(linea);
+          if (datos) datos.indice = indice;
+          return datos;
+        })
+        .filter(Boolean)
+    : [];
   identificarSecciones(cajas);
   bruto.tienda.nombre = nombreDeclarado(cajas);
   const categorias = new Set(cajas.map((l) => l.seccion));
@@ -300,6 +309,7 @@ export function interpretarImagen(resultado, nombreArchivo) {
   }
   const titulos = cajas.filter((l) => l.precios.length === 0 && letras.test(l.texto));
   const originales = [];
+  const asociaciones = [];
   const platos = [];
   for (const cajaOriginal of cajas.filter((l) => l.precios.length === 1)) {
     let fila = cajaOriginal;
@@ -342,6 +352,7 @@ export function interpretarImagen(resultado, nombreArchivo) {
     const esEuro = /€|EUR/i.test(original);
     otrasMonedas ||= !esEuro;
     const descripcion = descripcionDelPlato(plato, platos, cajas);
+    if (lineasConsumidas) asociaciones.push({ titulo, fila, nombre, descripcion, categoria });
     bruto.productos.push({
       nombre,
       categoria: categoria?.seccion ?? null,
@@ -384,6 +395,19 @@ export function interpretarImagen(resultado, nombreArchivo) {
   lectura.productos.forEach((ficha, i) => {
     ficha.origenImagen = true;
     Object.assign(ficha, originales[i]);
+    if (lineasConsumidas) {
+      // Only count lines represented in a retained, non-truncated product.
+      // A cropped row containing decoration has no original line index.
+      const { titulo, fila, nombre, descripcion, categoria } = asociaciones[i];
+      const asociadas = [];
+      if (ficha.nombre === nombre) asociadas.push(titulo, fila);
+      if (ficha.descripcion === descripcion.texto) asociadas.push(...descripcion.lineas);
+      if (categoria && ficha.categoria === categoria.seccion)
+        asociadas.push(...(categoria.partesSeccion ?? [categoria]));
+      for (const linea of asociadas) {
+        if (Number.isSafeInteger(linea.indice)) lineasConsumidas.add(linea.indice);
+      }
+    }
   });
   if (ancho > 0 && alto > 0) {
     const lineasAuxiliares = cajas.filter(

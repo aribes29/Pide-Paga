@@ -64,8 +64,7 @@ let guardado;
 let serverRevision = 0;
 let serverCapture = null;
 let serverDraft = null;
-let syncedDraft = null;
-let syncedCapture = null;
+const draftRecoveryTab = crypto.randomUUID();
 let captureGeneration = null;
 let serverReady = false;
 let selectedTemplate = null;
@@ -85,7 +84,7 @@ function localizedStatus(node, source) {
   node.textContent = v2(source);
 }
 
-function saveServerDraft() {
+function saveServerDraft({ recoverDraft = false } = {}) {
   const status =
     document.getElementById('draft-save-status') ||
     (
@@ -105,21 +104,46 @@ function saveServerDraft() {
   saveQueue = saveQueue
     .catch(() => {})
     .then(async () => {
-      if (!serverReady || serverConflict)
-        throw new Error('Borrador no sincronizado. Recarga para revisar la versión guardada.');
-      const response = await fetch('/mis-tiendas/nueva/importar/borrador', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ revision: serverRevision, value: snapshot }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (response.status === 409) serverConflict = true;
-      if (!response.ok) throw new Error(data.error || 'No se pudo guardar en tu cuenta.');
-      serverRevision = data.revision;
-      guardado = snapshot.draft;
-      syncedDraft = snapshot.draft;
-      syncedCapture = snapshot.capture;
-      await mostrarRecuperacion({ acceptedCaptureGeneration: snapshotGeneration }).catch(() => {});
+      // Capture the exact recovery generations before the request. A later
+      // failure (including in another tab) must never be treated as accepted.
+      const draftGenerations = snapshot.draft
+        ? (await actualizarRecuperacionesBorrador().catch(() => []))
+            .filter((entry) => sameRecoveryValue(entry.draft, snapshot.draft))
+            .map((entry) => entry.generation)
+        : [];
+      const captureKeys = snapshotGeneration
+        ? leerCapturasRecuperacion()
+            .filter((entry) => entry.key && sameRecoveryValue(entry.value, snapshot.capture))
+            .map((entry) => entry.key)
+        : [];
+      try {
+        if (!serverReady || serverConflict)
+          throw new Error('Borrador no sincronizado. Recarga para revisar la versión guardada.');
+        const response = await fetch('/mis-tiendas/nueva/importar/borrador', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ revision: serverRevision, value: snapshot }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (response.status === 409) serverConflict = true;
+        if (!response.ok) throw new Error(data.error || 'No se pudo guardar en tu cuenta.');
+        serverRevision = data.revision;
+        guardado = snapshot.draft;
+      } catch (error) {
+        if (recoverDraft && snapshot.draft)
+          await recordarBorradorFallido(snapshot.draft).catch(() => {});
+        throw error;
+      }
+      if (draftGenerations.length)
+        await actualizarRecuperacionesBorrador((entries) =>
+          entries.filter(
+            (entry) =>
+              !draftGenerations.includes(entry.generation) ||
+              !sameRecoveryValue(entry.draft, snapshot.draft),
+          ),
+        ).catch(() => {});
+      confirmarCaptura(snapshotGeneration, snapshot.capture, captureKeys);
+      await mostrarRecuperacion().catch(() => {});
     });
   return saveQueue
     .then(() => {
@@ -686,7 +710,11 @@ function formularioComercio() {
             const parsed = parseReviewedHourStrings(datos.horario);
             if (!parsed.ok) {
               datos.horarioRevision = 'pendiente';
-              mensaje(v2('Revisa el horario de apertura.') + ' ' + dias[parsed.day], true);
+              const day = new Intl.DateTimeFormat(previewLang(), {
+                weekday: 'long',
+                timeZone: 'UTC',
+              }).format(new Date(Date.UTC(2024, 0, 1 + parsed.day)));
+              mensaje(v2('Revisa el horario de apertura.') + ' ' + day, true);
               return;
             }
             datos.horarioRevision = 'confirmado';
@@ -2295,12 +2323,22 @@ function capturaLocal(valor) {
   if (progressive && serverReady) {
     if (valor !== undefined) {
       serverCapture = valor;
+      const previousGeneration = captureGeneration;
       captureGeneration = crypto.randomUUID();
       try {
+        const prefix = 'pide-paga:alta-captura-pending:' + claveBorrador + ':';
         localStorage.setItem(
-          'pide-paga:alta-captura-pending:' + claveBorrador,
-          JSON.stringify({ revision: serverRevision, generation: captureGeneration, value: valor }),
+          prefix + captureGeneration,
+          JSON.stringify({
+            revision: serverRevision,
+            generation: captureGeneration,
+            updatedAt: Date.now(),
+            value: valor,
+          }),
         );
+        // A newer edit supersedes only this tab's earlier capture. Each
+        // immutable key is independent, so ACK cannot race with a new write.
+        if (previousGeneration) localStorage.removeItem(prefix + previousGeneration);
       } catch {}
       clearTimeout(captureTimer);
       captureTimer = setTimeout(() => {
@@ -2339,59 +2377,149 @@ function conectarDB() {
 // may not replace a more recent, still unsent edit.
 const sameRecoveryValue = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 
-async function mostrarRecuperacion({ acceptedCaptureGeneration } = {}) {
+// A read is not an acknowledgement: only the generation observed before a
+// successful POST may be deleted. Keep a distinct failed draft per editing tab.
+async function actualizarRecuperacionesBorrador(update = (entries) => entries) {
+  if (!claveBorrador) return [];
+  const db = await conectarDB();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction('tienda', 'readwrite');
+      const store = tx.objectStore('tienda');
+      const key = claveBorrador + ':recoveries';
+      const legacyKey = claveBorrador + ':recovery';
+      const current = store.get(key);
+      const legacy = store.get(legacyKey);
+      let entries;
+      // Requests in one IndexedDB transaction complete in request order.
+      legacy.onsuccess = () => {
+        const previous = Array.isArray(current.result) ? current.result : [];
+        const old = legacy.result;
+        entries = previous;
+        if (old?.localRecovery) {
+          const { localRecovery, ...draft } = old;
+          entries = [{ generation: crypto.randomUUID(), tab: null, draft }, ...entries];
+          store.delete(legacyKey);
+        }
+        entries = update(entries);
+        if (entries !== previous) {
+          if (entries.length) store.put(entries, key);
+          else store.delete(key);
+        }
+      };
+      tx.oncomplete = () => resolve(entries);
+      tx.onerror = tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+function recordarBorradorFallido(draft) {
+  // Save failures are recorded inside the same queue as the request. A later
+  // edit can replace this tab's recovery, never a different tab's copy.
+  return actualizarRecuperacionesBorrador((entries) => [
+    ...entries.filter((entry) => entry.tab !== draftRecoveryTab),
+    { generation: crypto.randomUUID(), tab: draftRecoveryTab, draft },
+  ]);
+}
+
+function leerRegistroCaptura(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    const record = JSON.parse(raw || 'null');
+    return record && Object.hasOwn(record, 'value') ? { raw, record } : null;
+  } catch {
+    // Invalid local data must not hide a different, valid recovery.
+    return null;
+  }
+}
+
+function leerCapturasRecuperacion() {
+  const recovered = [];
+  if (!claveBorrador) return recovered;
+  const sharedPending = 'pide-paga:alta-captura-pending:' + claveBorrador;
+  const pendingPrefix = sharedPending + ':';
+  const legacyKey = 'pide-paga:alta-captura-sync:' + claveBorrador;
+  const recoveredPrefix = 'pide-paga:alta-captura-recovered:' + claveBorrador + ':';
+  try {
+    // Older versions used shared keys. Migrate each into an immutable entry
+    // even if its value equals the remote, never replacing another edit.
+    for (const [source, prefix] of [
+      [sharedPending, pendingPrefix],
+      [legacyKey, recoveredPrefix],
+    ]) {
+      const legacy = leerRegistroCaptura(source);
+      if (!legacy) continue;
+      const { raw, record: old } = legacy;
+      const generation = crypto.randomUUID();
+      try {
+        localStorage.setItem(
+          prefix + generation,
+          JSON.stringify({ ...old, generation, updatedAt: old.updatedAt || 0 }),
+        );
+        // An older version may have written a new value in the meantime.
+        if (localStorage.getItem(source) === raw) localStorage.removeItem(source);
+      } catch {
+        // If migration fails (e.g. quota), keep the original recoverable.
+        recovered.push({ key: null, value: old.value, pending: source === sharedPending });
+      }
+    }
+    for (const key of Object.keys(localStorage)) {
+      const pending = key.startsWith(pendingPrefix);
+      if (!pending && !key.startsWith(recoveredPrefix)) continue;
+      const entry = leerRegistroCaptura(key);
+      if (entry)
+        recovered.push({
+          key,
+          pending,
+          value: entry.record.value,
+          updatedAt: entry.record.updatedAt || 0,
+        });
+    }
+  } catch {}
+  // Prefer the newest known pending capture, then independent older copies.
+  return recovered.sort(
+    (a, b) => Number(b.pending) - Number(a.pending) || (b.updatedAt || 0) - (a.updatedAt || 0),
+  );
+}
+
+function confirmarCaptura(generation, value, keys) {
+  if (!generation || !claveBorrador) return;
+  try {
+    // Each copy has an immutable storage key. Only the matching generations
+    // observed before this acknowledged POST can be removed; a later writer
+    // uses a different key, even when the new content is identical.
+    for (const key of keys) {
+      const entry = leerRegistroCaptura(key);
+      if (entry && sameRecoveryValue(entry.record.value, value)) localStorage.removeItem(key);
+    }
+  } catch {}
+}
+
+async function copiaRecuperacion({ strict = false } = {}) {
+  const drafts = await actualizarRecuperacionesBorrador().catch((error) => {
+    if (strict) throw error;
+    return [];
+  });
+  const captures = leerCapturasRecuperacion()
+    .map((entry) => entry.value)
+    .filter((value, i, all) => all.findIndex((other) => sameRecoveryValue(value, other)) === i);
+  if (!drafts.length && !captures.length) return null;
+  const copia = { ...(drafts.at(-1)?.draft ?? {}), localRecovery: true };
+  if (drafts.length > 1) copia.additionalDrafts = drafts.slice(0, -1).map((entry) => entry.draft);
+  if (captures.length) copia.capture = captures[0];
+  if (captures.length > 1) copia.additionalCaptures = captures.slice(1);
+  return copia;
+}
+
+async function mostrarRecuperacion() {
   if (!claveBorrador) return;
-  let copia;
-  try {
-    const db = await conectarDB();
-    try {
-      copia = await new Promise((resolve, reject) => {
-        const tx = db.transaction('tienda', 'readwrite');
-        const store = tx.objectStore('tienda');
-        const key = claveBorrador + ':recovery';
-        const req = store.get(key);
-        let value;
-        req.onsuccess = () => {
-          value = req.result;
-          if (serverReady && value?.localRecovery) {
-            const { localRecovery, ...draft } = value;
-            if (sameRecoveryValue(draft, syncedDraft)) {
-              store.delete(key);
-              value = null;
-            }
-          }
-        };
-        tx.oncomplete = () => resolve(value);
-        tx.onerror = tx.onabort = () => reject(tx.error);
-      });
-    } finally {
-      db.close();
-    }
-  } catch {}
-  let captura;
-  try {
-    const key = 'pide-paga:alta-captura-pending:' + claveBorrador;
-    captura = JSON.parse(localStorage.getItem(key) || 'null');
-    // An identical remote value is not proof of acknowledgement: another tab
-    // may still have an intervening save in flight. Only the response to the
-    // specific pending generation may remove its recovery copy.
-    if (
-      serverReady &&
-      captura &&
-      acceptedCaptureGeneration &&
-      captura.generation === acceptedCaptureGeneration &&
-      sameRecoveryValue(captura.value, syncedCapture)
-    ) {
-      localStorage.removeItem(key);
-      captura = null;
-    }
-  } catch {}
-  if (!copia?.localRecovery && !captura) {
+  const copia = await copiaRecuperacion();
+  if (!copia) {
     $('draft-recovery')?.remove();
     return;
   }
-  copia = { ...(copia?.localRecovery ? copia : {}), localRecovery: true };
-  if (captura) copia.capture = captura.value;
   let section = $('draft-recovery');
   if (!section) {
     section = nodo('div', '', 'panel');
@@ -2405,10 +2533,12 @@ async function mostrarRecuperacion({ acceptedCaptureGeneration } = {}) {
   );
   const download = boton(
     '',
-    () => {
-      // The file is generated entirely in this browser; no additional network request.
+    async () => {
+      // Read the latest local recoveries, including edits in other tabs.
+      // Keep the displayed copy as a fallback if reading is unavailable.
+      const latest = (await copiaRecuperacion({ strict: true }).catch(() => null)) ?? copia;
       const url = URL.createObjectURL(
-        new Blob([JSON.stringify(copia, null, 2)], { type: 'application/json' }),
+        new Blob([JSON.stringify(latest, null, 2)], { type: 'application/json' }),
       );
       const link = document.createElement('a');
       link.href = url;
@@ -2432,52 +2562,15 @@ async function persistir(valor, editorTarget = paso) {
       serverRevision = remote.revision;
       serverDraft = remote.value?.draft || null;
       serverCapture = remote.value?.capture || null;
-      syncedDraft = serverDraft;
-      syncedCapture = serverCapture;
       selectedTemplate = selectableTemplateId(remote.value?.templateChoice)
         ? remote.value.templateChoice
         : null;
-      try {
-        // Older versions used the same storage key for acknowledged and
-        // pending captures. Preserve a differing value as recovery, never
-        // replace the authoritative account snapshot automatically.
-        const legacyKey = 'pide-paga:alta-captura-sync:' + claveBorrador;
-        const pendingKey = 'pide-paga:alta-captura-pending:' + claveBorrador;
-        const local = JSON.parse(localStorage.getItem(legacyKey) || 'null');
-        if (
-          local &&
-          !sameRecoveryValue(local.value, syncedCapture) &&
-          !localStorage.getItem(pendingKey)
-        ) {
-          localStorage.setItem(pendingKey, JSON.stringify(local));
-        }
-        localStorage.removeItem(legacyKey);
-      } catch {}
       serverReady = true;
     }
     if (valor !== undefined) {
       const draftToSave = { ...valor, idPublicacion, editorPaso: editorTarget };
       serverDraft = draftToSave;
-      try {
-        await saveServerDraft();
-      } catch (error) {
-        const db = await conectarDB();
-        try {
-          await new Promise((resolve, reject) => {
-            const tx = db.transaction('tienda', 'readwrite');
-            tx.objectStore('tienda').put(
-              { ...draftToSave, localRecovery: true },
-              claveBorrador + ':recovery',
-            );
-            tx.oncomplete = resolve;
-            tx.onerror = tx.onabort = reject;
-          });
-        } finally {
-          db.close();
-        }
-        await mostrarRecuperacion().catch(() => {});
-        throw error;
-      }
+      await saveServerDraft({ recoverDraft: true });
       return draftToSave;
     }
     // A browser-only legacy draft is not silently uploaded or overwritten.

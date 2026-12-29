@@ -38,6 +38,7 @@ jobs:
         run: >-
           node --test --test-force-exit --test-concurrency=2
           test/e2e/onboarding-capture-recovery-round2.test.mjs
+          test/e2e/onboarding-recovery-round4.test.mjs
           test/e2e/onboarding-revision.test.mjs
           test/e2e/onboarding-browser-ocr.test.mjs
           test/e2e/onboarding-import.test.mjs

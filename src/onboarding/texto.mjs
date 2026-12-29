@@ -34,7 +34,7 @@ Extra: Salsa de chocolate — 0,70 €
 Sorbete de limón — 3,90 € — Agua, limón y azúcar
 Sorbete de mango — 4,10 € — Agua, mango y azúcar`;
 
-export function leerTexto(texto, fuente) {
+export function leerTexto(texto, fuente, { lineaYaAsociada = () => false } = {}) {
   const bruto = {
     tienda: { horario: Array(7).fill(null) },
     servicio: {},
@@ -211,15 +211,15 @@ export function leerTexto(texto, fuente) {
           (/\d(?:[,.]\d{1,2})?(?:\s*(?:€|EUR))?\s*$/iu.test(fila[1]) &&
             /^\s*[—–-]/.test(linea.slice(fila[1].length))))) ||
         /^\s*(?:€\s*)?\d{1,5}(?:[,.]\d{1,2})?(?:\s*(?:€|EUR))?\s*$/iu.test(fila[3] ?? ''));
-    if (
-      !fila ||
-      !fila[1].trim() ||
-      !/\p{L}/u.test(fila[1]) ||
-      /(?:[$£¥]|\b(?:USD|GBP|CHF|JPY|CAD|AUD|MXN|COP|ARS|BRL)\b)/iu.test(fila[1]) ||
+    const precioDudoso =
       posibleRango ||
-      /(?:^|\s)[-−]\d/.test(linea)
-    ) {
-      bruto.dudas.push(acotar(linea, 250));
+      /(?:^|\s)[-−]\d/.test(linea) ||
+      (fila && /(?:[$£¥]|\b(?:USD|GBP|CHF|JPY|CAD|AUD|MXN|COP|ARS|BRL)\b)/iu.test(fila[1]));
+    if (!fila || !fila[1].trim() || !/\p{L}/u.test(fila[1]) || precioDudoso) {
+      // OCR may have associated a fragment that the plain-text reader cannot
+      // resolve alone. Never hide a labelled field or a price validation doubt.
+      if (propiedad || precioDudoso || !lineaYaAsociada(linea))
+        bruto.dudas.push(acotar(linea, 250));
       continue;
     }
     const [, nombre, precioOriginal, ingredientes] = fila;
