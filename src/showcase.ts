@@ -38,7 +38,7 @@ function merchantBrandedPage(
   const themeCss = brasa ? '/panel-tienda.css' : base + '/portada.css';
   const themeScript = brasa ? '' : `<script type="module" src="${base}/portada.js"></script>`;
   const lead = true;
-  const settingsLanguage = !brasa;
+  const settingsLanguage = !brasa && nav.active === 'settings';
   const scope = '/tiendas/' + encodeURIComponent(nav.slug);
   const cover = brasa
     ? commerceCover(
@@ -57,7 +57,7 @@ function merchantBrandedPage(
         lead ? 'Yocool · Fermentos lácteos artesanos' : undefined,
       );
   return `<!doctype html><html lang="es"><head><meta charset="utf-8">${brasa ? '' : '<meta name="color-scheme" content="dark" data-preserve-palette>'}<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>${faviconLink}${noticeAssets}
-  <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="${themeCss}">${themeScript}${merchantAssets}${settingsLanguage ? languageAssets : ''}${brasa ? '' : appearanceLink}</head>
+  <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="${themeCss}">${themeScript}${merchantAssets}${brasa ? '' : languageAssets}${brasa ? '' : appearanceLink}</head>
   <body class="commerce-ui ${brasa ? 'brasa-ui' : 'noctiva-ui'} merchant-ui${lead ? ' merchant-home' : ''}${nav ? ' merchant-workspace' : ''}"><a class="client-skip" href="#merchant-main">Saltar al contenido</a>
   ${commerceHeader('tienda', '/mis-tiendas', !brasa, cover, settingsLanguage)}<main class="client-shell has-shop-actions" id="merchant-main" data-workspace="${scope}" tabindex="-1">
   ${merchantNav(nav)}${dashboard ? '' : `<h2 class="merchant-title${quietHeading ? ' sr-only' : ''}">${escape(title)}</h2>`}${body}</main>${shopActions(!brasa)}</body></html>`;

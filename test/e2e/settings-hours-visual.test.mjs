@@ -48,7 +48,30 @@ test(
           body: Buffer.from(await response.arrayBuffer()),
         });
       });
+      // The product view must keep the original unified header. Settings
+      // adds the translated picker without replacing the document or theme.
+      await page.goto(origin + '/tiendas/noctiva');
+      assert.equal(await page.locator('[data-language-picker]').count(), 0);
+      await page.evaluate(() => {
+        window.__settingsNavigationFixture = true;
+      });
+      await page.locator('.merchant-nav-settings').click();
+      await page.locator('[data-store-settings]').waitFor();
+      assert.equal(await page.locator('header [data-language-picker]').count(), 1);
+      assert.equal(await page.evaluate(() => window.__settingsNavigationFixture), true);
+      await page.locator('[data-language-picker]').selectOption('en');
+      await page.waitForFunction(() => document.documentElement.lang === 'en');
+      await page.locator('[data-language-picker]').selectOption('es');
+      await page.locator('.merchant-nav-link[href="/tiendas/noctiva"]').first().click();
+      await page.waitForFunction(() => !document.querySelector('[data-store-settings]'));
+      assert.equal(await page.locator('[data-language-picker]').count(), 0);
+      assert.equal(await page.evaluate(() => window.__settingsNavigationFixture), true);
+      await page.locator('.merchant-nav-settings').click();
+      await page.locator('[data-store-settings]').waitFor();
+      assert.equal(await page.locator('[data-language-picker]').count(), 1);
+      assert.equal(await page.evaluate(() => window.__settingsNavigationFixture), true);
       await page.goto(origin + '/tiendas/noctiva?vista=ajustes');
+      assert.equal(await page.locator('[data-language-picker]').count(), 1);
       const form = page.locator('[data-store-settings]');
       const fold = form.locator('[data-settings-fold="4"]');
       await fold.locator('summary').click();

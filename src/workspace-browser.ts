@@ -112,6 +112,18 @@ function renderView(doc: Document, next: HTMLElement, previous: HTMLElement | nu
   const cover = document.querySelector('.commerce-masthead > .client-hero');
   const nextCover = doc.querySelector('.commerce-masthead > .client-hero');
   if (cover && nextCover && !cover.isEqualNode(nextCover)) cover.replaceWith(nextCover);
+  // Noctiva only shows the language control in Ajustes. Internal navigation
+  // keeps the header mounted, so mirror just that control from the new view.
+  if (scope === '/tiendas/noctiva') {
+    const header = document.querySelector('.commerce-masthead .client-top-inner');
+    const nextHeader = doc.querySelector('.commerce-masthead .client-top-inner');
+    const currentPicker = header?.querySelector('[data-language-picker]')?.closest('label');
+    const nextPicker = nextHeader?.querySelector('[data-language-picker]')?.closest('label');
+    if (header && nextHeader) {
+      if (!nextPicker) currentPicker?.remove();
+      else if (!currentPicker) header.insertBefore(nextPicker, header.querySelector('#theme'));
+    }
+  }
   next.querySelectorAll('script').forEach((node) => node.remove());
   main.replaceChildren(...next.childNodes);
   const currentTitle = document.querySelector('title');
