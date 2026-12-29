@@ -1,3 +1,4 @@
+import { focusSettingsField } from './settings-focus.js';
 import { prepareHeaderPhoto } from './photo-resize.js';
 import {
   defaultAppearance,
@@ -7,6 +8,7 @@ import {
   themeModes,
   colorKeys,
   warnings,
+  shapes,
 } from './noctiva-theme-model.js';
 import type { Appearance, ThemeMode, ThemeColor, ThemeProfile } from './noctiva-theme-model.js';
 
@@ -175,6 +177,7 @@ export function bindAppearance() {
       () => {
         const key = (field.dataset.palettePicker ?? field.dataset.paletteText) as ThemeColor;
         draft[mode].colors[key] = field.value.toUpperCase();
+        field.removeAttribute('aria-invalid');
         acknowledged.delete(mode);
         if (field.dataset.palettePicker)
           el<HTMLInputElement>('[data-palette-text="' + key + '"]').value = draft[mode].colors[key];
@@ -208,6 +211,7 @@ export function bindAppearance() {
       'input',
       () => {
         draft[identity.dataset.appearanceIdentity === 'name' ? 'name' : 'tagline'] = identity.value;
+        identity.removeAttribute('aria-invalid');
         render(false);
       },
       opt,
@@ -243,8 +247,12 @@ export function bindAppearance() {
         picks.set(editing, { file: processed, bitmap });
         draft[editing].image = 'custom';
       } catch (e) {
-        if (!ctl.signal.aborted && pending.get(editing) === ticket)
+        if (!ctl.signal.aborted && pending.get(editing) === ticket) {
+          mode = editing;
+          render();
           fail(e instanceof Error ? e.message : 'No se pudo preparar la imagen.');
+          focusSettingsField(file);
+        }
       } finally {
         if (pending.get(editing) === ticket) pending.delete(editing);
         if (!ctl.signal.aborted) render();
@@ -302,7 +310,39 @@ export function bindAppearance() {
       }
       const valid = normalizeAppearance(draft);
       if (!valid) {
+        let field: HTMLElement | undefined;
+        if (!draft.name.trim() || draft.name.length > 64 || /[\x00-\x1f\x7f]/.test(draft.name))
+          field = el('[data-appearance-identity="name"]');
+        else if (draft.tagline.length > 100 || /[\x00-\x1f\x7f]/.test(draft.tagline))
+          field = el('[data-appearance-identity="tagline"]');
+        else {
+          for (const candidate of themeModes) {
+            const profile = draft[candidate];
+            const color = colorKeys.find((key) => !isHex(profile.colors[key]));
+            const key = !shapes.includes(profile.buttons)
+              ? 'buttons'
+              : !shapes.includes(profile.cards)
+                ? 'cards'
+                : !Number.isInteger(profile.x) || profile.x < 0 || profile.x > 100
+                  ? 'x'
+                  : !Number.isInteger(profile.y) || profile.y < 0 || profile.y > 100
+                    ? 'y'
+                    : '';
+            if (color || key) {
+              mode = candidate;
+              render();
+              field = color
+                ? el('[data-palette-text="' + color + '"]')
+                : el('[data-theme-value="' + key + '"]');
+              break;
+            }
+          }
+        }
         fail('Comprueba el nombre de la tienda y todos los colores hexadecimales.');
+        if (field) {
+          field.setAttribute('aria-invalid', 'true');
+          focusSettingsField(field);
+        }
         return;
       }
       const confirm = themeModes.filter(
@@ -315,6 +355,7 @@ export function bindAppearance() {
         mode = confirm[0];
         render();
         fail('Corrige el contraste o confirma expresamente el aviso antes de guardar.');
+        focusSettingsField(consent);
         return;
       }
       const response = new FormData();
@@ -329,6 +370,7 @@ export function bindAppearance() {
       save.disabled = true;
       root!.setAttribute('inert', '');
       fail('');
+      let failedField: HTMLElement | undefined;
       try {
         const result = await fetch('/tiendas/noctiva/ajustes/apariencia', {
           method: 'POST',
@@ -339,12 +381,25 @@ export function bindAppearance() {
           headers: { Accept: 'application/json' },
         });
         const data: unknown = await result.json().catch(() => null);
-        if (!result.ok)
+        if (!result.ok) {
+          if (
+            data &&
+            typeof data === 'object' &&
+            'mode' in data &&
+            (data.mode === 'day' || data.mode === 'night') &&
+            'field' in data
+          ) {
+            mode = data.mode;
+            render();
+            failedField =
+              data.field === 'photo' ? file : data.field === 'contrast' ? consent : undefined;
+          }
           throw new Error(
             data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
               ? data.error
               : 'No se pudo guardar la apariencia. Comprueba tu sesión.',
           );
+        }
         if (
           !data ||
           typeof data !== 'object' ||
@@ -384,6 +439,7 @@ export function bindAppearance() {
           root!.removeAttribute('inert');
           save.disabled = false;
           form.dispatchEvent(new Event('input', { bubbles: true }));
+          if (failedField) focusSettingsField(failedField);
         }
       }
     },

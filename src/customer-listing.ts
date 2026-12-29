@@ -5,6 +5,8 @@ import {
   categories,
   categoryLabel,
   categoryOptions,
+  directoryRadiusChoices,
+  directoryDefaultRadiusIndex,
   escape,
   type DirectoryCard,
 } from './store-directory.js';
@@ -107,7 +109,8 @@ export function customerDirectoryDock(logout: string, orders = false) {
   </nav>`;
 }
 export function customerDirectory(stores: readonly DirectoryCard[], title: string) {
-  const ticks = ['0,5', '1', '2', '5', '10'];
+  const ticks = directoryRadiusChoices.map((km) => km.toLocaleString('es-ES'));
+  const initialRadius = ticks[directoryDefaultRadiusIndex];
   return `<section class="directory cd-directory" data-directory data-customer-directory data-directory-page-size="6" id="buscar-tiendas">
   <div class="cd-intro">
   <div class="cd-head"><h1 data-i18n="${escape(title)}">${escape(title)}</h1><p data-i18n="Encuentra tus lugares favoritos y pide en minutos.">Encuentra tus lugares favoritos y pide en minutos.</p></div>
@@ -116,11 +119,11 @@ export function customerDirectory(stores: readonly DirectoryCard[], title: strin
     <div class="cd-select">${icons.grid}<label for="cd-category" data-i18n="Categoría">Categoría</label><select id="cd-category" data-directory-category aria-controls="cd-stores"><option value="" data-i18n="Todas">Todas</option><option value="@favoritas" selected data-i18n="Favoritas">Favoritas</option>${categoryOptions()}</select></div>
     <button type="button" class="cd-geo" data-directory-geo>${icons.target}<span data-i18n="Usar mi ubicación">Usar mi ubicación</span></button>
     <div class="cd-radius">
-      <div class="cd-radius-head"><span class="cd-radius-pin">${icons.pin}</span><label for="cd-radio"><span data-i18n="Radio">Radio</span> <output for="cd-radio" data-directory-radius-output>0,5 km</output></label>
-        <details class="cd-locality"><summary data-i18n="A tu alrededor">A tu alrededor</summary><div class="cd-popover"><label for="cd-city" data-i18n="Ciudad o código postal">Ciudad o código postal</label><input id="cd-city" type="search" data-directory-locality autocomplete="off" placeholder="Ciudad o CP" data-i18n-placeholder="Ciudad o CP"></div></details>
+      <div class="cd-radius-head"><span class="cd-radius-pin">${icons.pin}</span><label for="cd-radio"><span data-i18n="Radio">Radio</span> <output for="cd-radio" data-directory-radius-output>${initialRadius} km</output></label>
+        <details class="cd-locality"><summary><span data-directory-location-label data-i18n="A tu alrededor">A tu alrededor</span></summary><div class="cd-popover"><form class="cd-place-form" data-directory-place-form><label for="cd-city" data-i18n="Ciudad o código postal">Ciudad o código postal</label><div class="cd-place-search"><input id="cd-city" type="search" data-directory-locality autocomplete="off" maxlength="80" required placeholder="Ciudad o CP" data-i18n-placeholder="Ciudad o CP"><button type="submit" data-i18n="Buscar">Buscar</button></div><p data-directory-place-status role="status" data-inline-only></p><div data-directory-place-options></div><small><span data-i18n="Coordenadas aproximadas.">Coordenadas aproximadas.</span> <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames</a></small></form></div></details>
       </div>
-      <div class="cd-range"><input id="cd-radio" type="range" min="0" max="4" step="1" value="0" data-directory-radius aria-label="Radio de búsqueda" data-i18n-aria-label="Radio de búsqueda" aria-valuetext="0,5 km">
-      <div class="cd-ticks" aria-hidden="true">${ticks.map((tick, i) => `<span data-radius-tick="${i}"${i === 0 ? ' data-current' : ''}>${tick}</span>`).join('')}</div></div>
+      <div class="cd-range"><input id="cd-radio" type="range" min="0" max="${ticks.length - 1}" step="1" value="${directoryDefaultRadiusIndex}" data-directory-radius aria-label="Radio de búsqueda" data-i18n-aria-label="Radio de búsqueda" aria-valuetext="${initialRadius} km">
+      <div class="cd-ticks" aria-hidden="true">${ticks.map((tick, i) => `<span data-radius-tick="${i}"${i === directoryDefaultRadiusIndex ? ' data-current' : ''}${[0, 1, 5, 15, 25, 35, 50].includes(directoryRadiusChoices[i]) ? ' data-major' : ''}${i === 0 || i === ticks.length - 1 ? ' data-endpoint' : ''}>${tick}</span>`).join('')}</div></div>
       <p data-directory-geo-status aria-live="polite"></p>
     </div>
   </div>

@@ -271,3 +271,5 @@ export {
 
 export { D1ApiSpend } from './adapters/d1-api-spending.js';
 export { executeMeteredApi, ApiSpendLimit } from './application/api-spending.js';
+
+export { transcribeVoice, voiceAudioMs } from './voice-transcription.js';

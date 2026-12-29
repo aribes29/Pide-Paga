@@ -185,6 +185,16 @@ body.commerce-ui:has(.client-cart:modal){overflow:hidden}
 .client-extra-grid{grid-area:extras;display:flex;align-items:flex-start;gap:2px;min-width:0;padding:2px 0 3px;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin}
 .commerce-ui .client-extra-tile{position:relative;flex:0 0 var(--extra-tile-width);margin:0;cursor:pointer;text-align:center}
 .client-cart-icon{width:1.15em;height:1.15em;flex:none}
+.commerce-ui .client-add-copy{text-transform:uppercase}
+.commerce-ui :is(.client-quick button,.client-add-item) .client-cart-icon{width:1.75em;height:1.75em;flex:none;vertical-align:middle}
+/* The cart rim is drawn over the red disc, while the number remains legible above both. */
+.client-cart-sprite{position:absolute;overflow:hidden}
+.commerce-ui .client-cart-mark{isolation:isolate}
+.commerce-ui .client-cart-mark>.client-cart-icon{position:relative;z-index:1}
+.commerce-ui .client-cart-badge{position:absolute;top:-.42rem;left:15%;right:0;margin-inline:auto;width:max-content;display:flex;align-items:center;justify-content:center;min-width:1.22rem;height:1.22rem;box-sizing:border-box;padding:0 .2rem;color:#fff;font:750 .72rem/1 system-ui,sans-serif;white-space:nowrap}
+.commerce-ui .client-cart-badge[hidden]{display:none}
+.commerce-ui .client-cart-badge::before{content:'';position:absolute;inset:0;border-radius:999px;background:#d51127;box-shadow:0 0 0 1px #fff3;z-index:0}
+.commerce-ui .client-cart-badge>span{position:relative;z-index:2;text-shadow:0 0 2px #9f0c1b,0 1px 1px #9f0c1b}
 .commerce-ui .client-quick button,.commerce-ui .client-order-actions button,.commerce-ui .client-add-item{display:inline-flex;align-items:center;justify-content:center;gap:.4em}
 .commerce-ui .client-add-item{grid-area:submit;justify-self:start;min-height:44px;padding:.3rem .6rem;white-space:nowrap;margin:0}
 .commerce-ui .client-extra-tile input{position:absolute;width:1px;height:1px;min-height:0;opacity:0}
@@ -471,8 +481,8 @@ export const customerCartCss = `
 .commerce-ui .client-dock .back-link,.commerce-ui .client-dock button{background:transparent;border-color:transparent;box-shadow:none;color:var(--ink);font-weight:550}
 .commerce-ui .client-dock .client-order-link{display:flex;justify-content:center;flex-wrap:wrap;column-gap:.38rem;row-gap:0;font-weight:700}
 .noctiva-ui .client-dock .client-order-link{background:#d9903f;color:#291a15}
-.commerce-ui .client-dock .client-order-link>[data-cart-count],.commerce-ui .client-dock .client-order-link>[data-cart-total]{font-size:inherit;white-space:nowrap}
-.commerce-ui .client-order-link :is([data-cart-count],[data-cart-total])::before{content:'·';display:inline-block;margin-inline-end:.36rem;font-weight:650}
+.commerce-ui .client-dock .client-order-link>[data-cart-total]{font-size:inherit;white-space:nowrap}
+ .commerce-ui .client-order-link [data-cart-total]::before{content:'·';display:inline-block;margin-inline-end:.36rem;font-weight:650}
 @media(max-width:620px){
   .commerce-ui .client-dock-inner{grid-template-columns:44px minmax(0,1fr) minmax(48px,72px);gap:.18rem}
   .commerce-ui .client-dock .back-link{width:44px}
@@ -483,6 +493,10 @@ export const customerCartCss = `
 @media(max-width:375px){
   .commerce-ui .client-order-link>[data-cart-total]::before{display:none}
 }
+.commerce-ui .client-order-link .client-cart-mark{display:inline-flex;position:relative;flex:none;align-items:center;margin-inline:.25rem;padding-block-start:.25rem}
+.commerce-ui .client-dock .client-order-link .client-cart-icon{width:30px;height:30px}
+.commerce-ui .client-dock .client-cart-count-sr{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip-path:inset(50%);white-space:nowrap;border:0}
+@media(max-width:620px){.commerce-ui .client-dock .client-order-link .client-cart-icon{width:25px;height:25px}}
 .commerce-ui .client-cart .cart-line-info>small{margin:.16rem 0;color:var(--muted)}
 .commerce-ui .client-cart .cart-line-quantity{display:inline-grid;grid-template-columns:44px minmax(1.7rem,max-content) 44px;align-items:center;text-align:center;gap:.12rem;margin:.25rem 0 0;padding:0;border:0;background:transparent;font-variant-numeric:tabular-nums}
 .commerce-ui .client-cart .cart-line-quantity button{min-width:44px;min-height:44px;margin:0;padding:0;border:1px solid var(--line);border-radius:.55rem;background:var(--soft);color:var(--ink)}

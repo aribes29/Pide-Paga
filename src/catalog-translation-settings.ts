@@ -61,7 +61,7 @@ export async function automaticTranslationSettings(
     );
   }
   const state = (status: string) => counts.find((x) => x.status === status)?.n ?? 0;
-  const render = (error = '', status = 200) =>
+  const render = (error = '', status = 200, focus?: string, draft?: URLSearchParams) =>
     reply(
       wrap(`<section class="extras-manager"><h3>Traducción automática de la carta</h3>
     <p>${configured ? 'Servicio de traducción disponible.' : 'Servicio desactivado por la plataforma; no se enviarán textos a Google.'}</p>
@@ -69,13 +69,13 @@ export async function automaticTranslationSettings(
     ${error ? '<p role="alert" class="notice error">' + e(error) + '</p>' : ''}
     ${url.searchParams.get('guardado') === '1' ? '<p class="notice success" role="status">Preferencias guardadas.</p>' : ''}
     <form method="post" class="extras-editor">
-    <label>Idioma de los textos originales <select name="source_language">${catalogLanguages.map((l) => `<option value="${l}"${(settings?.source_language ?? 'es') === l ? ' selected' : ''}>${languageNames[l]}</option>`).join('')}</select></label>
-    <label>Marcas y nombres que no deben traducirse (uno por línea)<textarea name="protected_terms" rows="5" maxlength="1600">${e((JSON.parse(settings?.protected_terms ?? '[]') as string[]).join('\n'))}</textarea></label>
-    <label><input type="checkbox" name="enabled" value="1"${settings?.enabled ? ' checked' : ''}> Autorizo enviar los textos de mi carta que preparo para publicar, incluidos los borradores a Google Cloud Translation para traducirlos cuando la plataforma habilite el servicio.</label>
+    <label>Idioma de los textos originales <select name="source_language"${focus === 'source_language' ? ' autofocus aria-invalid="true"' : ''}>${catalogLanguages.map((l) => `<option value="${l}"${(draft?.get('source_language') ?? settings?.source_language ?? 'es') === l ? ' selected' : ''}>${languageNames[l]}</option>`).join('')}</select></label>
+    <label>Marcas y nombres que no deben traducirse (uno por línea)<textarea name="protected_terms" rows="5" maxlength="1600"${focus === 'protected_terms' ? ' autofocus aria-invalid="true"' : ''}>${e(draft?.get('protected_terms')?.slice(0, 1600) ?? (JSON.parse(settings?.protected_terms ?? '[]') as string[]).join('\n'))}</textarea></label>
+    <label><input type="checkbox" name="enabled" value="1"${(draft ? draft.get('enabled') === '1' : settings?.enabled) ? ' checked' : ''}> Autorizo enviar los textos de mi carta que preparo para publicar, incluidos los borradores a Google Cloud Translation para traducirlos cuando la plataforma habilite el servicio.</label>
     <button type="submit" name="accion" value="guardar">Guardar preferencias</button>
     </form>
     <p>Cola: ${state('pending')} pendientes · ${state('processing')} en proceso · ${state('done')} resueltas · ${state('failed')} con incidencias.</p>
-    ${settings?.enabled && state('failed') ? `<form method="post" class="extras-editor"><p>Las solicitudes inciertas no se repiten automáticamente: podrían haber generado coste.</p><label><input type="checkbox" name="confirm_retry" value="1" required> Autorizo reintentar las solicitudes con incidencias, incluso si una anterior pudo generar coste.</label><button name="accion" value="reintentar" type="submit">Reintentar incidencias</button></form>` : ''}
+    ${settings?.enabled && state('failed') ? `<form method="post" class="extras-editor"><p>Las solicitudes inciertas no se repiten automáticamente: podrían haber generado coste.</p><label><input type="checkbox" name="confirm_retry" value="1" required${focus === 'confirm_retry' ? ' autofocus aria-invalid="true"' : ''}> Autorizo reintentar las solicitudes con incidencias, incluso si una anterior pudo generar coste.</label><button name="accion" value="reintentar" type="submit">Reintentar incidencias</button></form>` : ''}
     <a href="/tiendas/${e(slug)}?vista=ajustes">Volver a ajustes</a></section>`),
       status,
       html,
@@ -100,7 +100,11 @@ export async function automaticTranslationSettings(
       form.get('confirm_retry') !== '1' ||
       !settings?.enabled
     )
-      return render('Debes confirmar el reintento.', 422);
+      return render(
+        'Debes confirmar el reintento.',
+        422,
+        settings?.enabled ? 'confirm_retry' : undefined,
+      );
     await db
       .prepare(
         `UPDATE store_catalog_translation_jobs SET status='pending',reason=NULL,next_at=0,attempts=0 WHERE store_slug=?1 AND status='failed' AND ${owned}
@@ -132,7 +136,12 @@ export async function automaticTranslationSettings(
       terms.length > 25 ||
       terms.some((x) => x.length > 80)
     )
-      return render('Elige un idioma válido y hasta 25 términos de 80 caracteres.', 422);
+      return render(
+        'Elige un idioma válido y hasta 25 términos de 80 caracteres.',
+        422,
+        !catalogLanguages.includes(lang) ? 'source_language' : 'protected_terms',
+        form,
+      );
     const enabled = Number(form.get('enabled') === '1');
     const changed = await db
       .prepare(
