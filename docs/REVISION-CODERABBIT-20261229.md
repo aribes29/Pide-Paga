@@ -36,3 +36,11 @@ CodeRabbit omitió `src/data/es-localities.json` por tamaño. Se comprobó de fo
 - `npm test`: 313/313 pruebas unitarias y de integración superadas, sin saltos.
 - Formato: todos los archivos TS/MJS editados pasan Prettier; la comprobación global ya señalaba un fichero E2E de OCR sin formato en el commit de partida. No se reformatea ese fichero para evitar ruido ajeno a esta revisión.
 - Pruebas de regresión añadidas para cambio de cuenta, conflicto del editor, cruce de cuota, búsquedas, horarios, sesiones, recuperación de borradores y HTML/SVG seguro. Las pruebas utilizan fixtures; no se consultan proveedores de pago ni datos de comercios reales.
+
+### Batería de navegador ampliada
+
+Se ejecutaron los archivos E2E también fuera del conjunto habitual de CI, con Chromium de pruebas. En la primera ejecución: 84 casos, 74 aprobados, 8 fallidos, 1 cancelado por tiempo y 1 omitido por configuración. Se reprodujeron siete problemas en el commit de partida con el mismo navegador: navegación HTTPS local del fixture de fotos, detalle de producto, contador desactualizado de plantillas, posición inicial del puntero sobre un tooltip, precio provisional esperado incorrectamente como vacío, flujo de foco de Ajustes y geometría tipográfica de la portada.
+
+Dos defectos detectados durante la integración se corrigieron antes de la entrega: el contador accesible del catálogo se convertía indebidamente en una notificación transitoria, y la revisión de productos pendientes de NOCTIVA mostraba dos selectores de idioma. Las nuevas regresiones E2E prueban retirada/reaparición de un producto con otro disponible para consulta y selección de idioma única. También se actualizaron las comprobaciones obsoletas de ocho plantillas (incluido el filtro conjunto de Restaurante V1/V2) y de precio pendiente 0 €, y la prueba del tooltip comienza con el puntero fuera de la zona activadora: las cuatro pruebas de esos tres archivos pasaron al repetirlas.
+
+Los cuatro problemas preexistentes restantes no se ocultan ni se eliminan de la batería. Deben contrastarse con el navegador local y GitHub Actions antes de cualquier fusión. No se presenta la ejecución ampliada como íntegramente aprobada ni se cambia la interfaz solo para satisfacer selectores históricos.
