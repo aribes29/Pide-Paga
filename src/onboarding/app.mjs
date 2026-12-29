@@ -64,6 +64,8 @@ let guardado;
 let serverRevision = 0;
 let serverCapture = null;
 let serverDraft = null;
+let syncedDraft = null;
+let syncedCapture = null;
 let serverReady = false;
 let selectedTemplate = null;
 let pendingTemplate = null;
@@ -113,19 +115,17 @@ function saveServerDraft() {
       if (!response.ok) throw new Error(data.error || 'No se pudo guardar en tu cuenta.');
       serverRevision = data.revision;
       guardado = snapshot.draft;
-      try {
-        localStorage.setItem(
-          'pide-paga:alta-captura-sync:' + claveBorrador,
-          JSON.stringify({ revision: serverRevision, value: snapshot.capture }),
-        );
-      } catch {}
+      syncedDraft = snapshot.draft;
+      syncedCapture = snapshot.capture;
+      await mostrarRecuperacion().catch(() => {});
     });
   return saveQueue
     .then(() => {
       localizedStatus(status, 'Sincronizado');
     })
-    .catch((e) => {
+    .catch(async (e) => {
       localizedStatus(status, e.message);
+      await mostrarRecuperacion().catch(() => {});
       throw e;
     });
 }
@@ -2295,7 +2295,7 @@ function capturaLocal(valor) {
       serverCapture = valor;
       try {
         localStorage.setItem(
-          'pide-paga:alta-captura-sync:' + claveBorrador,
+          'pide-paga:alta-captura-pending:' + claveBorrador,
           JSON.stringify({ revision: serverRevision, value: valor }),
         );
       } catch {}
@@ -2332,50 +2332,82 @@ function conectarDB() {
   });
 }
 
+// Capture and draft recovery are independent: a response to an earlier save
+// may not replace a more recent, still unsent edit.
+const sameRecoveryValue = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+
 async function mostrarRecuperacion() {
   if (!claveBorrador) return;
-  const db = await conectarDB();
   let copia;
   try {
-    copia = await new Promise((resolve, reject) => {
-      const tx = db.transaction('tienda', 'readonly');
-      const req = tx.objectStore('tienda').get(claveBorrador + ':recovery');
-      tx.oncomplete = () => resolve(req.result);
-      tx.onerror = tx.onabort = () => reject(tx.error);
-    });
-  } finally {
-    db.close();
+    const db = await conectarDB();
+    try {
+      copia = await new Promise((resolve, reject) => {
+        const tx = db.transaction('tienda', 'readwrite');
+        const store = tx.objectStore('tienda');
+        const key = claveBorrador + ':recovery';
+        const req = store.get(key);
+        let value;
+        req.onsuccess = () => {
+          value = req.result;
+          if (serverReady && value?.localRecovery) {
+            const { localRecovery, ...draft } = value;
+            if (sameRecoveryValue(draft, syncedDraft)) {
+              store.delete(key);
+              value = null;
+            }
+          }
+        };
+        tx.oncomplete = () => resolve(value);
+        tx.onerror = tx.onabort = () => reject(tx.error);
+      });
+    } finally {
+      db.close();
+    }
+  } catch {}
+  let captura;
+  try {
+    const key = 'pide-paga:alta-captura-pending:' + claveBorrador;
+    captura = JSON.parse(localStorage.getItem(key) || 'null');
+    if (serverReady && captura && sameRecoveryValue(captura.value, syncedCapture)) {
+      localStorage.removeItem(key);
+      captura = null;
+    }
+  } catch {}
+  if (!copia?.localRecovery && !captura) {
+    $('draft-recovery')?.remove();
+    return;
   }
-  if (!copia?.localRecovery) return;
+  copia = { ...(copia?.localRecovery ? copia : {}), localRecovery: true };
+  if (captura) copia.capture = captura.value;
   let section = $('draft-recovery');
   if (!section) {
     section = nodo('div', '', 'panel');
     section.id = 'draft-recovery';
     $('mensaje').after(section);
   }
-  section.replaceChildren(
-    nodo(
-      'p',
-      v2(
-        'Hay una copia local de cambios no sincronizados. Descárgala para recuperar tus datos sin sustituir el borrador de tu cuenta.',
-      ),
-    ),
-    boton(
-      v2('Descargar copia de recuperación'),
-      () => {
-        // The file is generated entirely in this browser; no additional network request.
-        const url = URL.createObjectURL(
-          new Blob([JSON.stringify(copia, null, 2)], { type: 'application/json' }),
-        );
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = 'pide-paga-borrador-recuperacion.json';
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-      },
-      'secundario',
-    ),
+  const notice = nodo('p', '');
+  localizedStatus(
+    notice,
+    'Hay una copia local de cambios no sincronizados. Descárgala para recuperar tus datos sin sustituir el borrador de tu cuenta.',
   );
+  const download = boton(
+    '',
+    () => {
+      // The file is generated entirely in this browser; no additional network request.
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(copia, null, 2)], { type: 'application/json' }),
+      );
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'pide-paga-borrador-recuperacion.json';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
+    'secundario',
+  );
+  localizedStatus(download, 'Descargar copia de recuperación');
+  section.replaceChildren(notice, download);
 }
 
 async function persistir(valor, editorTarget = paso) {
@@ -2388,14 +2420,26 @@ async function persistir(valor, editorTarget = paso) {
       serverRevision = remote.revision;
       serverDraft = remote.value?.draft || null;
       serverCapture = remote.value?.capture || null;
+      syncedDraft = serverDraft;
+      syncedCapture = serverCapture;
       selectedTemplate = selectableTemplateId(remote.value?.templateChoice)
         ? remote.value.templateChoice
         : null;
       try {
-        const local = JSON.parse(
-          localStorage.getItem('pide-paga:alta-captura-sync:' + claveBorrador) || 'null',
-        );
-        if (local?.revision === serverRevision) serverCapture = local.value;
+        // Older versions used the same storage key for acknowledged and
+        // pending captures. Preserve a differing value as recovery, never
+        // replace the authoritative account snapshot automatically.
+        const legacyKey = 'pide-paga:alta-captura-sync:' + claveBorrador;
+        const pendingKey = 'pide-paga:alta-captura-pending:' + claveBorrador;
+        const local = JSON.parse(localStorage.getItem(legacyKey) || 'null');
+        if (
+          local?.revision === serverRevision &&
+          !sameRecoveryValue(local.value, syncedCapture) &&
+          !localStorage.getItem(pendingKey)
+        ) {
+          localStorage.setItem(pendingKey, JSON.stringify(local));
+        }
+        localStorage.removeItem(legacyKey);
       } catch {}
       serverReady = true;
     }

@@ -35,6 +35,7 @@ test(
       });
       const errors = [];
       let rejectDraft = false;
+      let transientDraftFailure = false;
       page.on('pageerror', (err) => errors.push(err.message));
       await page.route(origin + '/**', async (route) => {
         const req = route.request(),
@@ -43,6 +44,14 @@ test(
         const headers = new Headers(await req.allHeaders());
         headers.set('Cookie', cookie);
         if (method === 'POST') headers.set('Origin', origin);
+        if (
+          transientDraftFailure &&
+          method === 'POST' &&
+          url.pathname.endsWith('/importar/borrador') &&
+          req.postDataJSON()?.value?.draft?.tienda?.nombre === 'Guardado tras reintento'
+        ) {
+          return route.fulfill({ status: 503, json: { error: 'Fallo transitorio simulado' } });
+        }
         if (
           rejectDraft &&
           method === 'POST' &&
@@ -174,6 +183,23 @@ test(
       assert.equal(value.draft.horarioRevision, 'confirmado');
       assert.equal(value.draft.horario[0], '11:00-14:00');
       await page.locator('details[data-commerce-section="identity"] summary').click();
+      transientDraftFailure = true;
+      const name = page.getByLabel('Nombre del comercio', { exact: true });
+      await name.fill('Guardado tras reintento');
+      await page.getByRole('button', { name: 'Descargar copia de recuperación' }).waitFor();
+      transientDraftFailure = false;
+      await page.getByRole('button', { name: 'Guardar borrador' }).click();
+      await page.locator('#draft-recovery').waitFor({ state: 'detached' });
+      await name.fill('Bar corregido');
+      const restoredName = page.waitForResponse(
+        (r) =>
+          r.url().endsWith('/importar/borrador') &&
+          r.request().method() === 'POST' &&
+          r.ok() &&
+          r.request().postDataJSON().value?.draft?.tienda?.nombre === 'Bar corregido',
+      );
+      await page.getByRole('button', { name: 'Guardar borrador' }).click();
+      await restoredName;
       rejectDraft = true;
       await page
         .getByLabel('Nombre del comercio', { exact: true })

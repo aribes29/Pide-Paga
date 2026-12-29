@@ -375,7 +375,7 @@ export async function pendingProducts(
                     ' ' +
                     (i + 1) +
                     '</div>' +
-                    input('extra-name-' + i, 4, x.nombre, 'maxlength="80"') +
+                    input('extra-name-' + i, 4, x.nombre, 'maxlength="100"') +
                     input('extra-price-' + i, 11, x.precio, 'inputmode="decimal"') +
                     '<label><input type="checkbox" name="extra-remove-' +
                     i +
@@ -478,8 +478,8 @@ export async function pendingProducts(
     const name = values.get('extra-name-' + i)?.trim() || '';
     const raw = values.get('extra-price-' + i)?.trim() || '';
     const m = /^(\d{1,5})(?:[,.](\d{1,2}))?$/.exec(raw);
-    if (!name || name.length > 80 || !m)
-      return page(24, 422, !name || name.length > 80 ? 'extra-name-' + i : 'extra-price-' + i);
+    if (!name || name.length > 100 || !m)
+      return page(24, 422, !name || name.length > 100 ? 'extra-name-' + i : 'extra-price-' + i);
     checked.push({ name, price: Number(m[1]) * 100 + Number((m[2] || '').padEnd(2, '0')) });
   }
   if (checked.length > 8) return page(25, 422, 'extra-remove-' + (extras.length - 1));
