@@ -110,7 +110,32 @@ test('master versions and drafts affect new shops only; store ownership, stale r
       raw.prepare("SELECT version FROM design_templates WHERE id='noctiva'").get().version,
       1,
     );
-    assert.equal((await post(master, 'publish', '1')).status, 409);
+    const original = raw
+      .prepare("SELECT draft_json,draft_revision FROM design_templates WHERE id='noctiva'")
+      .get();
+    const conflict = await request(master, {
+      method: 'POST',
+      headers,
+      body: new URLSearchParams({
+        action: 'publish',
+        revision: '1',
+        layout: JSON.stringify({ ...layout, subtitle: 'NOT SAVED & <test>' }),
+      }),
+    });
+
+    assert.equal(conflict.status, 409);
+    const recovery = await conflict.text();
+    assert.match(recovery, /Copia recuperable del diseño/);
+    assert.match(recovery, /name="revision" value="2"/);
+    assert.match(recovery, /textarea readonly/);
+    assert.match(recovery, /data-download-recovery/);
+    assert.match(recovery, /NOT SAVED &amp; &lt;test&gt;/);
+    assert.deepEqual(
+      raw
+        .prepare("SELECT draft_json,draft_revision FROM design_templates WHERE id='noctiva'")
+        .get(),
+      original,
+    );
     assert.equal((await post(master, 'publish', '2')).status, 200);
     assert.equal(
       raw.prepare("SELECT version FROM design_templates WHERE id='noctiva'").get().version,

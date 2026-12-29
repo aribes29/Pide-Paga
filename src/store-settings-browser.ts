@@ -272,6 +272,13 @@ function setup() {
       const paymentGroup = field.closest<HTMLElement>('[data-payment-fields]');
       if (paymentGroup) paymentGroup.hidden = false;
       field.setAttribute('aria-invalid', 'true');
+      if (document.getElementById('settings-server-error'))
+        field.setAttribute(
+          'aria-describedby',
+          [field.getAttribute('aria-describedby'), 'settings-server-error']
+            .filter(Boolean)
+            .join(' '),
+        );
       focusSettingsField(field);
     });
 }
@@ -464,7 +471,7 @@ function settingsHoursValidator(form: HTMLFormElement, options: AddEventListener
             input.removeAttribute('aria-describedby');
           }
         }
-        output.textContent = msg;
+        output.textContent = hoursText(msg, currentHoursLanguage());
         output.hidden = !msg;
         firstError ??= bad;
       }
@@ -541,7 +548,7 @@ function settingsHoursValidator(form: HTMLFormElement, options: AddEventListener
           bad.setAttribute('aria-describedby', output.id);
           firstError ??= bad;
         }
-        output.textContent = msg;
+        output.textContent = hoursText(msg, currentHoursLanguage());
         output.hidden = !msg;
       }
       add.disabled = rows.length >= 20;
@@ -742,6 +749,7 @@ function setupNoctivaSettings(form: HTMLFormElement, options: AddEventListenerOp
       chunks.push('fin de semana cerrado');
     hours.textContent = chunks.join(' · ') || 'Sin horario de apertura indicado';
     form.querySelector('[data-hours-heading]')!.textContent = hours.textContent;
+    form.dispatchEvent(new Event('pide-paga:hours-validated'));
     dirty.hidden =
       new URLSearchParams(
         [...new FormData(form)].map(([key, value]) => [key, String(value)]),

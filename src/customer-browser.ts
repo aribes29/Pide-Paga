@@ -61,6 +61,7 @@ function patchProduct(node: HTMLElement, units: number | null) {
       return;
     }
   }
+  if (node.dataset.orderModeEnabled === '0') return;
   const action = node.querySelector<HTMLElement>('[data-live-buy]');
   const lostFocus = unavailable && action?.contains(document.activeElement);
   if (action) action.hidden = unavailable;
@@ -255,6 +256,7 @@ function trackAvailability(
       const qty = node.querySelector<HTMLInputElement>('[name=quantity]')?.valueAsNumber ?? 0;
       patchProduct(node, units);
       if (units === null) message(key, { name, entity: 'producto', kind: 'removed' });
+      else if (node.dataset.orderModeEnabled === '0') continue;
       else if (units === 0 && Number(before) > 0) {
         announced.add(key);
         message(key, { name, entity: 'producto', kind: 'soldOut' });

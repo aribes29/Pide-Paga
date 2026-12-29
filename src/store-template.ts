@@ -144,7 +144,7 @@ export const templateStructureCss = `
 /* An independent editorial master; only shops whose own snapshot selects V2 use it. */
 html:has(body.template-restaurantv2.menu-style-v1){background:#fff4e5;color-scheme:only light}
 html[data-platform-theme="night"]:has(body.template-restaurantv2.menu-style-v1){background:#261a2a}
-.template-restaurantv2.menu-style-v1.commerce-ui{color-scheme:only light;--menu-bg:#fff4e5;--menu-ink:#43283d;--menu-muted:#58454c;--menu-card:#fffaf0;--menu-card-ink:#43283d;--menu-card-muted:#58454c;--menu-line:#bda797;--menu-action:#526b45;--menu-action-ink:#fff}
+.template-restaurantv2.menu-style-v1.commerce-ui:not([data-menu-palette="olive"]):not([data-menu-palette="woodland"]){--menu-action:#526b45}.template-restaurantv2.menu-style-v1.commerce-ui{color-scheme:only light;--menu-bg:#fff4e5;--menu-ink:#43283d;--menu-muted:#58454c;--menu-card:#fffaf0;--menu-card-ink:#43283d;--menu-card-muted:#58454c;--menu-line:#bda797;--menu-action-ink:#fff}
 html[data-platform-theme="night"] .template-restaurantv2.menu-style-v1.commerce-ui,.asistente-noche .template-restaurantv2.menu-style-v1.commerce-ui{--menu-bg:#261a2a;--menu-ink:#fff4e5;--menu-muted:#e0c3ac;--menu-card:#f8ead9;--menu-line:#a88980}
 @media(prefers-color-scheme:dark){html:not([data-platform-theme="day"]) body.template-restaurantv2.menu-style-v1.commerce-ui{--menu-bg:#261a2a;--menu-ink:#fff4e5;--menu-muted:#e0c3ac;--menu-card:#f8ead9;--menu-line:#a88980}}
 .template-restaurantv2.menu-style-v1.commerce-ui .client-hero,.template-restaurantv2.menu-style-v1.commerce-ui .commerce-masthead .client-hero{min-height:clamp(170px,24vw,280px);background:#43283d;color:#fff4e5;isolation:isolate;border-radius:0}

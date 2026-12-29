@@ -83,6 +83,7 @@ test('catalog, mixed ordering, owner settings, cross-shop isolation and stale ca
     const mixed = await (await get(base)).text();
     assert.match(mixed, /Pedir al camarero/);
     assert.match(mixed, /data-live-buy/);
+    assert.match(mixed, new RegExp('data-order-mode-enabled="0" data-live-product="' + meal + '"'));
     assert.doesNotMatch(
       await (await get(base + '/productos/' + meal)).text(),
       /Agotado|data-detail-form/,

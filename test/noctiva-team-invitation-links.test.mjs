@@ -30,8 +30,12 @@ async function login(request, subject, email, at = now, query = '') {
     proof: cookie(response, '__Host-noctiva-equipo-invitacion'),
   };
 }
-const post = (request, path, c, data, at = now, headers = {}) =>
-  request(
+const post = async (request, path, c, data, at = now, headers = {}) => {
+  if (path === recipient && !Object.hasOwn(data, 'context')) {
+    const page = await request(path, { headers: { Cookie: c ?? '' } }, at);
+    data = { ...data, context: /data-context="([^"]*)"/.exec(await page.text())?.[1] ?? '' };
+  }
+  return request(
     path,
     {
       method: 'POST',
@@ -40,6 +44,7 @@ const post = (request, path, c, data, at = now, headers = {}) =>
     },
     at,
   );
+};
 const membership = (db, subject) =>
   db
     .prepare(
@@ -156,6 +161,22 @@ test('enlace de equipo: propietario, OAuth aislado y consumo atómico de un solo
     assert.deepEqual(await inspected.json(), { role: 'waiter', expiresAt: now + day });
     assert.equal(membership(raw, 'recipient-one'), undefined);
 
+    const pageA = await get(recipient, first.proof);
+    const staleContext = /data-context="([^"]+)"/.exec(await pageA.text())[1];
+    const switchedInspect = await post(request, recipient, second.proof, {
+      action: 'inspect',
+      token,
+      context: staleContext,
+    });
+    assert.equal(switchedInspect.status, 409);
+    const switched = await post(request, recipient, second.proof, {
+      action: 'accept',
+      token,
+      confirm: '1',
+      context: staleContext,
+    });
+    assert.equal(switched.status, 409);
+    assert.equal(membership(raw, 'recipient-two'), undefined);
     const attempts = await Promise.all(
       [first, second].map((result) =>
         post(request, recipient, result.proof, { action: 'accept', token, confirm: '1' }),

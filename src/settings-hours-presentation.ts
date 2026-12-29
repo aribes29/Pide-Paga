@@ -630,5 +630,6 @@ export function setupHoursVisual(form: HTMLFormElement, options: AddEventListene
     },
     { ...options, capture: true },
   );
+  form.addEventListener('pide-paga:hours-validated', refresh, options);
   refresh();
 }

@@ -572,10 +572,10 @@ document.addEventListener(
     const link = event.target.closest?.("a[href]");
     if (
       !link ||
-      link.href === location.href ||
+      link.href.split("#")[0] === location.href.split("#")[0] ||
       link.target === "_blank" ||
       event.ctrlKey ||
-      event.metaKey
+      event.metaKey || event.shiftKey || event.altKey || event.button !== 0
     )
       return;
     if (!confirm(text("leave"))) {

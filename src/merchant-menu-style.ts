@@ -19,6 +19,7 @@ body.merchant-category-shop{
 }
 @media(prefers-color-scheme:dark){
   html:not([data-platform-theme="day"]) body.merchant-category-shop{--merchant-bg:#211426;--merchant-paper:#f6ead5;--soft:#fff5e4}
+  html:not([data-platform-theme="day"]) body.merchant-category-shop :is(.catalog,.inventory,.merchant-settings,.point-panel,.product-editor,.extras-list-layout)>h2{color:#fff3dc}
 }
 html[data-platform-theme="night"] body.merchant-category-shop{--merchant-bg:#211426;--merchant-paper:#f6ead5;--soft:#fff5e4}
 body.merchant-category-shop>main{width:min(100%,1180px);padding:clamp(10px,2.5vw,26px)}

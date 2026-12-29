@@ -39,7 +39,7 @@ html.platform-skin body.commerce-ui.menu-style-v1>main.client-shell{background:t
 .menu-style-v1.commerce-ui .client-description{grid-row:2;display:block;font-weight:450;color:var(--menu-card-muted);overflow-wrap:anywhere;line-height:1.35;overflow:visible}
 .menu-style-v1.commerce-ui .client-quick{padding:6px 0 0;margin-inline-start:calc(30% + 12px);min-width:0;display:flex;justify-content:flex-end}
 .menu-style-v1.commerce-ui .client-quick .compact-form{padding:0;min-width:0;margin:0}
-.menu-style-v1.commerce-ui .client-quick :is(button,.brasa-personalize),.menu-style-v1.commerce-ui .client-order-link{border-radius:999px;background:var(--menu-action);color:var(--menu-action-ink);border-color:var(--menu-action);min-height:44px;min-width:94px;font-weight:750}
+.menu-style-v1.commerce-ui .client-quick :is(button,.brasa-personalize),.menu-style-v1.commerce-ui.imported-shop .client-quick button:not([disabled]),.menu-style-v1.commerce-ui.imported-shop.template-noctiva .client-quick button:not([disabled]),.menu-style-v1.commerce-ui.imported-shop.template-noctiva .client-add-item,.menu-style-v1.commerce-ui .client-order-link{border-radius:999px;background:var(--menu-action);color:var(--menu-action-ink);border-color:var(--menu-action);min-height:44px;min-width:94px;font-weight:750}
 .menu-style-v1.commerce-ui .catalog-grid>li.noctiva-unavailable{opacity:.63}
 .menu-style-v1.commerce-ui .client-sold-out{background:#e5d7c3;border-radius:999px;color:#604831;padding:8px 16px}
 .menu-style-v1.commerce-ui .client-dock{background:var(--menu-bg);color:var(--menu-ink);border-color:var(--menu-line);box-shadow:none}

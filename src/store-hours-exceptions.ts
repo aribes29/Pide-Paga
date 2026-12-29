@@ -203,7 +203,36 @@ export function describeHours(hours: StoreHours, exceptions: Exception[], now: n
           closeTime: slot.end,
           closeDate: date,
         });
-  const open = intervals.find((slot) => slot.begin <= currentMinute && currentMinute < slot.until);
+  // Continue across the day boundary when an adjacent opening starts
+  // immediately at the end of today's overnight range.
+  for (let offset = 1; offset <= 42; offset++) {
+    const openingDate = addDay(date, offset);
+    const nextDate = addDay(openingDate, 1);
+    for (const slot of openings(openingDate)) {
+      const cut = overnight(slot) && !tailAllowed(openingDate, nextDate);
+      intervals.push({
+        begin: offset * minutesPerDay + clockMinutes(slot.start),
+        until: offset * minutesPerDay + (cut ? minutesPerDay : rangeEndMinutes(slot)),
+        closeTime: cut ? '00:00' : slot.end,
+        closeDate: overnight(slot) ? nextDate : openingDate,
+      });
+    }
+  }
+  intervals.sort((a, b) => a.begin - b.begin);
+  const merged: typeof intervals = [];
+  for (const interval of intervals) {
+    const previous = merged.at(-1);
+    if (previous && interval.begin <= previous.until) {
+      if (interval.until > previous.until)
+        Object.assign(previous, {
+          until: interval.until,
+          closeTime: interval.closeTime,
+          closeDate: interval.closeDate,
+        });
+    } else merged.push({ ...interval });
+  }
+  const open = merged.find((slot) => slot.begin <= currentMinute && currentMinute < slot.until);
+  const knownClose = open && open.until < 43 * minutesPerDay ? open : undefined;
   let upcoming: string | undefined;
   let nextOpening: { date: string; time: string } | undefined;
   if (!open) {
@@ -260,14 +289,23 @@ export function describeHours(hours: StoreHours, exceptions: Exception[], now: n
     open: !!open,
     weekly,
     caption: open
-      ? 'Abierto hasta las ' + open.closeTime + (open.closeDate !== date ? ' de mañana' : '')
+      ? knownClose
+        ? 'Abierto hasta las ' +
+          knownClose.closeTime +
+          (knownClose.closeDate === date
+            ? ''
+            : knownClose.closeDate === tomorrow
+              ? ' de mañana'
+              : ' del ' + knownClose.closeDate.split('-').reverse().join('/'))
+        : 'Abierto ahora.'
       : upcoming
         ? 'Cerrado ahora. Abre ' + upcoming + '.'
         : 'Cerrado ahora. Sin próxima apertura indicada.',
     exception: exceptionAt(date, exceptions),
     today: date,
-    closesAt: open?.closeTime,
-    closesTomorrow: !!open && open.closeDate !== date,
+    closesAt: knownClose?.closeTime,
+    closesDate: knownClose?.closeDate,
+    closesTomorrow: knownClose?.closeDate === tomorrow,
     nextOpening,
     weeklyGroups,
     weekendClosed,

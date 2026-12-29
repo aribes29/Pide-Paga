@@ -213,3 +213,37 @@ test('paid transcription requires explicit tariff verification and reserves glob
     raw.close();
   }
 });
+
+test('voice quota does not contact the provider across a reserved day boundary', async () => {
+  const { raw, env } = setup();
+  const boundary = Date.UTC(2027, 0, 1);
+  let calls = 0,
+    clocks = 0;
+  try {
+    const paid = {
+      ...config,
+      CLOUDFLARE_WHISPER_FREE_VERIFIED: '0',
+      CLOUDFLARE_WHISPER_PAID_VERIFIED: '1',
+      CLOUDFLARE_WHISPER_PAID_MICROS_PER_CLIP: '1000',
+    };
+    raw.prepare('UPDATE platform_api_budget SET monthly_cents=100 WHERE id=1').run();
+    const result = await transcribeVoice(
+      env.DB,
+      paid,
+      wav(46),
+      'actor',
+      boundary - 60000,
+      async () => {
+        calls++;
+        return ok();
+      },
+      () => (clocks++ === 0 ? boundary - 60000 : boundary),
+    );
+    assert.deepEqual(result, { ok: false, code: 'quota' });
+    assert.equal(calls, 0);
+    assert.equal(raw.prepare('SELECT COUNT(*) n FROM voice_transcription_reservations').get().n, 0);
+    assert.equal(raw.prepare('SELECT COUNT(*) n FROM platform_api_spend').get().n, 0);
+  } finally {
+    raw.close();
+  }
+});

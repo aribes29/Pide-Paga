@@ -9,7 +9,7 @@ test('la vista agrupada de pagos distingue métodos manuales, online no disponib
   assert.match(html, /Pago online/);
   assert.match(html, /Pago al entregar/);
   assert.match(html, /value="card" aria-label="Tarjeta" disabled/);
-  assert.match(html, /data-payment-fields="bizum" hidden/);
+  assert.doesNotMatch(html, /data-payment-fields="bizum" hidden/);
   assert.match(html, /data-payment-preview-method="bizum" hidden/);
   assert.match(html, /data-payment-preview-method="cash" hidden/);
   assert.match(html, /data-payment-preview-method="transfer" hidden/);

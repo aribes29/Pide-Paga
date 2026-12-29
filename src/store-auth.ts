@@ -466,6 +466,7 @@ async function merchantRouteInternal(
   now: number,
   exchange: Exchange,
 ): Promise<Response | null> {
+  const wallStart = Date.now();
   const url = new URL(req.url),
     path = url.pathname,
     db = env.DB;
@@ -734,9 +735,18 @@ async function merchantRouteInternal(
     const identity =
       !testOnly && configured && proofHash ? await readInvitationProof(db, proofHash, now) : null;
     if (req.method === 'GET')
-      return respond(invitationRecipientPage(identity?.email ?? '', testOnly, !configured), 200, {
-        'Content-Type': 'text/html; charset=utf-8',
-      });
+      return respond(
+        invitationRecipientPage(
+          identity?.email ?? '',
+          testOnly,
+          !configured,
+          identity ? await hash('invitation-page:' + proofHash) : '',
+        ),
+        200,
+        {
+          'Content-Type': 'text/html; charset=utf-8',
+        },
+      );
     if (req.method !== 'POST') return respond(null, 405, { Allow: 'GET, POST' });
     if (testOnly || !configured) return respond(null, 503);
     const result = await invitationRedemption(req, db, proofHash, now);
@@ -1253,6 +1263,8 @@ async function merchantRouteInternal(
         await audio.arrayBuffer(),
         actor.google_subject,
         now,
+        fetch,
+        () => now + (Date.now() - wallStart),
       );
       const status = result.ok
         ? 200
@@ -1679,6 +1691,12 @@ async function merchantRouteInternal(
             {
               field: 'session-' + rawKind + '-' + field,
               draft: (form.get(field) ?? '').slice(0, 8),
+              rowDraft: Object.fromEntries(
+                ['idle_minutes', 'absolute_minutes', 'poll_seconds'].map((key) => [
+                  'session-' + rawKind + '-' + key,
+                  (form.get(key) ?? '').slice(0, 8),
+                ]),
+              ),
             },
           );
         }

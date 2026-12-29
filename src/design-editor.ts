@@ -92,7 +92,14 @@ export async function designLibrary(db: Database, reply: Reply) {
     html,
   );
 }
-function editor(row: DesignRow, name: string, endpoint: string, master: boolean, message = '') {
+function editor(
+  row: DesignRow,
+  name: string,
+  endpoint: string,
+  master: boolean,
+  message = '',
+  recovery?: string,
+) {
   const layout = readDesign(row.draft_json);
   const motif =
     motifProfile(row.template_id, categories[row.template_id]) ??
@@ -139,7 +146,7 @@ function editor(row: DesignRow, name: string, endpoint: string, master: boolean,
   return page(
     'Editor de diseño',
     `<a href="${master ? '/mis-tiendas?vista=plantillas' : '/tiendas/' + endpoint.split('/')[2]}">← ${tr('Volver')}</a><h1>${master ? tr(name) : esc(name)}</h1><p>${tr('Plantilla')} ${tr(labels[row.template_id])} · ${tr('versión')} ${row.template_version}</p>
-  <form method="post" action="${esc(endpoint)}" data-design-form><input type="hidden" name="revision" value="${row.draft_revision}"><input type="hidden" name="layout" value="${data}">
+  ${recovery ? `<details><summary><span data-design-copy="Copia de cambios sin guardar">Copia de cambios sin guardar</span></summary><p><span data-design-copy="El diseño actual no se ha sobrescrito. Descarga o copia tus cambios antes de revisarlo.">El diseño actual no se ha sobrescrito. Descarga o copia tus cambios antes de revisarlo.</span></p><label><span data-design-copy="Copia recuperable del diseño">Copia recuperable del diseño</span><textarea readonly rows="6" data-recovery-layout>${esc(recovery)}</textarea></label><button type="button" data-download-recovery><span data-design-copy="Descargar copia JSON">Descargar copia JSON</span></button></details>` : ''}<form method="post" action="${esc(endpoint)}" data-design-form><input type="hidden" name="revision" value="${row.draft_revision}"><input type="hidden" name="layout" value="${data}">
   <div class="editor-toolbar">${master ? `<a class="action-link" href="/mis-tiendas/nueva/importar?plantilla=${row.template_id}">${tr('Usar plantilla')}</a>` : ''}<button type="button" data-pin aria-pressed="true" aria-label="Desanclar diseño" data-i18n-aria-label="Desanclar diseño"><span data-pin-icon aria-hidden="true">📌</span> ${tr('Desanclar')}</button><button type="button" data-toolbox-toggle disabled aria-expanded="false" aria-controls="design-toolbox">🛠 ${tr('Herramientas')}</button><label>${tr('Vista')} <select data-viewport><option value="desktop" data-i18n="Escritorio">Escritorio</option><option value="mobile" data-i18n="Móvil">Móvil</option></select></label><button name="action" value="draft">${tr('Guardar borrador')}</button><button name="action" value="publish">${tr('Publicar diseño')}</button></div><p class="pin-edit-hint">${menuText(menuCopies.pin)}</p>
   <section id="design-toolbox" class="design-toolbox" data-toolbox hidden><h2>${tr('Herramientas')}</h2><p>${tr('Añade elementos y arrástralos. Redimensiona desde las esquinas.')}</p><div class="element-tools">
 <button type="button" data-add-element="button">${tr('Botón')}</button><button type="button" data-add-element="text">${tr('Texto')}</button><button type="button" data-add-element="input">${tr('Campo de entrada')}</button><button type="button" data-add-element="image">${tr('Imagen')}</button><button type="button" data-add-element="select">${tr('Desplegable')}</button><button type="button" data-add-element="checkbox">${tr('Casilla de verificación')}</button><button type="button" data-add-element="radio">${tr('Selección única')}</button><button type="button" data-add-element="date">${tr('Fecha')}</button><button type="button" data-element-duplicate disabled>${tr('Duplicar elemento')}</button><button type="button" data-element-undo disabled>↶ ${tr('Deshacer')}</button></div><div class="element-tools"><label>${tr('Elemento')} <select data-element-select></select></label><label>${tr('Etiqueta')} <input data-element-label maxlength="120" disabled></label><button type="button" data-custom-layer="-1">${tr('Enviar atrás')}</button><button type="button" data-custom-layer="1">${tr('Traer delante')}</button></div><div class="element-tools"><label><input type="checkbox" data-design-guides checked> ${tr('Guías de alineación')}</label><label><input type="checkbox" data-design-snap> ${tr('Ajustar a guías')}</label></div><div class="element-tools" data-placement-tools hidden><button type="button" data-place-element>${tr('Colocar elemento')}</button><button type="button" data-cancel-placement>${tr('Cancelar colocación')}</button></div><p role="status" data-toolbox-status></p><p role="status" data-overlap-status></p><small>${tr('Controles de muestra: no guardan ni envían datos.')}</small><small>${tr('Los botones sin acción y las imágenes sin archivo son marcadores de posición.')}</small></section>
@@ -199,6 +206,7 @@ export async function designEndpoint(
         path,
         master,
         'El diseño cambió en otro dispositivo. Revisa la versión actual antes de volver a guardar.',
+        JSON.stringify(layout),
       ),
       409,
       html,
@@ -232,7 +240,7 @@ export const designEditorStyles =
   templateStructureCss +
   designElementsCss +
   `
-.design-editor{max-width:1180px;margin:auto;padding:16px;font:16px system-ui;color:var(--platform-page-ink,#222);background:var(--platform-background,#fff)}.design-preferences{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}.design-editor button,.design-editor select,.design-editor input{font:inherit;padding:8px;min-height:44px}.editor-toolbar,[data-edit-controls]{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}.editor-preview{border:2px solid #ccc;position:relative;overflow:hidden;margin:auto;min-height:580px}.editor-preview.mobile{max-width:390px}.editor-preview{--surface:#fffdf8;--ink:#202a24;--muted:#526157;--line:#dcded4;--shadow:0 12px 30px #23352812;--gap:clamp(14px,4vw,36px);background:var(--bg);color:var(--ink)}.editor-preview.unlocked [data-drag]{outline:2px dashed #008578;cursor:grab;touch-action:none}.editor-preview.unlocked [data-selected]{outline:3px solid #b05d36}.editor-preview .client-layout{display:grid;grid-template-columns: minmax(100px,174px) 1fr}.editor-preview.mobile .client-layout{grid-template-columns:100px 1fr}.editor-preview.mobile .catalog-grid{grid-template-columns:1fr}.editor-preview .client-top{pointer-events:none}.template-library li{margin:12px;padding:8px}.editor-preview .client-hero .store-identity{position:relative}.editor-preview .client-catalog-sidebar{position:relative;top:auto}.editor-preview .client-layout>section{position:relative}
+.design-editor{max-width:1180px;margin:auto;padding:16px;font:16px system-ui;color:var(--platform-page-ink,#222);background:var(--platform-background,#fff)}.design-preferences{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}.design-editor button,.design-editor select,.design-editor input{font:inherit;padding:8px;min-height:44px}.editor-toolbar,[data-edit-controls]{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}.editor-preview{border:2px solid #ccc;position:relative;overflow:hidden;margin:auto;min-height:580px}.editor-preview.mobile{max-width:390px}.editor-preview{--surface:#fffdf8;--ink:#202a24;--muted:#526157;--line:#dcded4;--shadow:0 12px 30px #23352812;--gap:clamp(14px,4vw,36px);background:var(--bg);color:var(--ink)}.editor-preview.unlocked [data-drag]{outline:2px dashed #008578;cursor:grab;touch-action:none}.editor-preview.unlocked [data-selected]{outline:3px solid #b05d36}.editor-preview .client-layout{display:grid;grid-template-columns: minmax(100px,174px) 1fr}.editor-preview.mobile .client-layout{grid-template-columns:100px 1fr}.editor-preview.mobile .catalog-grid{grid-template-columns:1fr}.editor-preview .client-top{pointer-events:none}.editor-preview.unlocked .client-top .store-identity{pointer-events:auto}.template-library li{margin:12px;padding:8px}.editor-preview .client-hero .store-identity{position:relative}.editor-preview .client-catalog-sidebar{position:relative;top:auto}.editor-preview .client-layout>section{position:relative}
 
 main.design-editor{width:min(1440px,100%);max-width:1440px;box-sizing:border-box}
 .design-editor [data-design-form]{width:100%;max-width:none;box-sizing:border-box;padding:12px}
@@ -263,6 +271,38 @@ main.design-editor{width:min(1440px,100%);max-width:1440px;box-sizing:border-box
 ` +
   menuStyleCss;
 const designNavCopies = {
+  'Copia de cambios sin guardar': {
+    es: 'Copia de cambios sin guardar',
+    ca: 'Còpia de canvis sense desar',
+    en: 'Copy of unsaved changes',
+    fr: 'Copie des modifications non enregistrées',
+    de: 'Kopie ungespeicherter Änderungen',
+    nl: 'Kopie van niet-opgeslagen wijzigingen',
+  },
+  'El diseño actual no se ha sobrescrito. Descarga o copia tus cambios antes de revisarlo.': {
+    es: 'El diseño actual no se ha sobrescrito. Descarga o copia tus cambios antes de revisarlo.',
+    ca: 'El disseny actual no s’ha sobreescrit. Descarrega o copia els canvis abans de revisar-lo.',
+    en: 'The current design was not overwritten. Download or copy your changes before reviewing it.',
+    fr: 'Le design actuel n’a pas été écrasé. Téléchargez ou copiez vos modifications avant de le revoir.',
+    de: 'Das aktuelle Design wurde nicht überschrieben. Laden Sie Ihre Änderungen herunter oder kopieren Sie sie vor der Prüfung.',
+    nl: 'Het huidige ontwerp is niet overschreven. Download of kopieer je wijzigingen voordat je het bekijkt.',
+  },
+  'Copia recuperable del diseño': {
+    es: 'Copia recuperable del diseño',
+    ca: 'Còpia recuperable del disseny',
+    en: 'Recoverable design copy',
+    fr: 'Copie récupérable du design',
+    de: 'Wiederherstellbare Designkopie',
+    nl: 'Herstelbare ontwerpkopie',
+  },
+  'Descargar copia JSON': {
+    es: 'Descargar copia JSON',
+    ca: 'Descarrega una còpia JSON',
+    en: 'Download JSON copy',
+    fr: 'Télécharger la copie JSON',
+    de: 'JSON-Kopie herunterladen',
+    nl: 'JSON-kopie downloaden',
+  },
   Diseño: { ...translations.Diseño, ...extraTranslations.Diseño },
   Plantillas: { ...translations.Plantillas, ...extraTranslations.Plantillas },
 };
@@ -285,6 +325,14 @@ document.addEventListener('pide-paga:workspace-changed',translateDesignNavigatio
 const form=document.querySelector('[data-design-form]');
 if(form){
 const field=form.elements.layout, canvas=form.querySelector('[data-layout-canvas]'), pin=form.querySelector('[data-pin]'), controls=form.querySelector('[data-edit-controls]'), block=form.querySelector('[data-block]'), viewport=form.querySelector('[data-viewport]'), status=form.querySelector('[data-editor-status]');
+const recoveryDownload=document.querySelector('[data-download-recovery]');
+if(recoveryDownload)recoveryDownload.onclick=()=>{
+ const recovery=document.querySelector('[data-recovery-layout]');
+ if(!recovery)return;
+ const url=URL.createObjectURL(new Blob([recovery.value],{type:'application/json'}));
+ const link=document.createElement('a');link.href=url;link.download='pide-paga-diseno-recuperacion.json';link.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
 const layout=JSON.parse(field.value), nodes={identity:canvas.querySelector('.store-identity'),categories:canvas.querySelector('.client-catalog-sidebar'),catalog:canvas.querySelector('.client-layout>section')};
 const neutral=()=>({x:0,y:0,layer:1});
 let unlocked=false, drag=null;

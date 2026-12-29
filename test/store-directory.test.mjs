@@ -134,3 +134,40 @@ test('la ciudad y el código postal son centros de radio distintos de la ubicaci
     raw.close();
   }
 });
+
+test('locality search preserves internal commas, bilingual aliases and all postcode results', async () => {
+  const { request, raw } = setup();
+  try {
+    const cookie = await login(request, 'place-alias', 'alias@example.test', true);
+    let at = 1_000_000;
+    const post = async (locality) => {
+      const response = await request(
+        '/comprar',
+        {
+          method: 'POST',
+          headers: { Cookie: cookie, Origin: origin },
+          body: new URLSearchParams({ locality }),
+        },
+        at,
+      );
+      at += 65000;
+      assert.equal(response.status, 200, locality);
+      return response.json();
+    };
+    for (const locality of [
+      'Pamplona/Iruña',
+      'Pamplona',
+      'Iruña',
+      "Escala, L'",
+      "Escala, L', Girona",
+    ]) {
+      const result = await post(locality);
+      assert.ok(result.place || result.places?.length, locality);
+    }
+    const many = await post('01129, Álava');
+    assert.equal(many.truncated, false);
+    assert.ok(many.places.some((p) => p.label.includes('Korres')));
+  } finally {
+    raw.close();
+  }
+});

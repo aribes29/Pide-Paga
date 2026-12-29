@@ -145,3 +145,11 @@ test('onboarding review understands overnight, rejects cross-week collisions and
   assert.equal(parseReviewedHourStrings(['20:00-20:00']).ok, false);
   assert.equal(parseReviewedHourStrings(['09:00-12:00, 20:00-02:00']).ok, true);
 });
+
+test('contiguous overnight and morning intervals report the actual continuous closure', () => {
+  const hours = { ...defaultStoreHours(), sun: overnight, mon: range('02:00', '09:00') };
+  assert.equal(at(hours, '2026-12-28T00:00:00Z').caption, 'Abierto hasta las 09:00');
+  assert.equal(at(hours, '2026-12-27T22:30:00Z').caption, 'Abierto hasta las 09:00 de mañana');
+  const gap = { ...hours, mon: range('02:01', '09:00') };
+  assert.equal(at(gap, '2026-12-28T00:00:00Z').caption, 'Abierto hasta las 02:00');
+});

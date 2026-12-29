@@ -38,7 +38,7 @@ function merchantBrandedPage(
   const themeCss = brasa ? '/panel-tienda.css' : base + '/portada.css';
   const themeScript = brasa ? '' : `<script type="module" src="${base}/portada.js"></script>`;
   const lead = true;
-  const settingsLanguage = !brasa && nav.active === 'settings';
+  const settingsLanguage = !brasa;
   const scope = '/tiendas/' + encodeURIComponent(nav.slug);
   const cover = brasa
     ? commerceCover(

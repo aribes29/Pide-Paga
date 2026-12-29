@@ -50,7 +50,12 @@ export const invitationLinkOwnerCss = `
 .noctiva-settings .team-link-row button{margin-left:auto;font-size:.8rem}
 @media(max-width:420px){.noctiva-settings .team-link-create{grid-template-columns:minmax(0,1fr)}}
 `;
-export function invitationRecipientPage(email: string, testOnly: boolean, unconfigured: boolean) {
+export function invitationRecipientPage(
+  email: string,
+  testOnly: boolean,
+  unconfigured: boolean,
+  context = '',
+) {
   const ready = !!email && !testOnly && !unconfigured;
   const notice = testOnly
     ? privateTestMessage
@@ -64,7 +69,7 @@ export function invitationRecipientPage(email: string, testOnly: boolean, unconf
     languageAssets +
     `<link rel="stylesheet" href="${invitationRecipientStylePath}"><script src="${invitationRecipientScriptPath}" defer></script>
     <header class="invite-header"><a href="/">Pide-Paga</a>${languageSelector}</header>
-    <main class="invite-card" data-invitation-recipient data-verified="${Number(ready)}" data-disabled="${Number(!!notice)}">
+    <main class="invite-card" data-invitation-recipient data-verified="${Number(ready)}" data-context="${escapeTeam(context)}" data-disabled="${Number(!!notice)}">
       <h1 data-i18n="Invitación al equipo de NOCTIVA">Invitación al equipo de NOCTIVA</h1>
       <p>${copy('Entra con tu cuenta de Google y confirma la invitación. El enlace solo puede utilizarse una vez.')}</p>
       ${notice ? `<p class="invite-info" role="status">${copy(notice)}</p>` : ready ? `<p><strong>${copy('Cuenta verificada')}:</strong> ${escapeTeam(email)}</p>` : ''}
@@ -128,7 +133,7 @@ export const invitationRecipientScript = `
   let role='', expires=0, busy=false;
   const updateDate=()=>{select('[data-invitation-expiry]').textContent=new Intl.DateTimeFormat(locale(),{dateStyle:'medium',timeStyle:'short'}).format(new Date(expires));};
   const request=async(action)=>{
-    const data=new URLSearchParams({action,token:value});
+    const data=new URLSearchParams({action,token:value,context:root.dataset.context||''});
     if(action==='accept')data.set('confirm','1');
     const response=await fetch(${JSON.stringify(invitationRecipientPath)},{method:'POST',credentials:'same-origin',mode:'same-origin',headers:{Accept:'application/json'},body:data,cache:'no-store'});
     const reply=await response.json().catch(()=>({}));

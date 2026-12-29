@@ -9,15 +9,18 @@ const recordButton=requestDialog.querySelector('[data-voice-record]');
 const stopButton=requestDialog.querySelector('[data-voice-stop]');
 const transcribeButton=requestDialog.querySelector('[data-voice-transcribe]');
 const sendRequest=requestDialog.querySelector('[data-improvement-send]');
-let targetElement=null, recorder=null, microphone=null, audioBlob=null, recordingTimer=null, requestEpoch=0, voiceBusy=false, chunks=[], audioRequest=null;
+let targetElement=null, recorder=null, microphone=null, audioBlob=null, recordingTimer=null, requestEpoch=0, voiceBusy=false, sending=false, chunks=[], audioRequest=null;
 const voiceMessage=(message)=>paintCopy(requestStatus,message);
 function stopTracks(){microphone?.getTracks().forEach(track=>track.stop());microphone=null;}
 function voiceControls(){
  const recording=recorder?.state==='recording';
- recordButton.disabled=voiceBusy||recording||!requestConsent.checked||!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder;
+ recordButton.disabled=sending||voiceBusy||recording||!requestConsent.checked||!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder;
  stopButton.disabled=!recording;
- transcribeButton.disabled=voiceBusy||recording||!audioBlob||!requestConsent.checked;
- sendRequest.disabled=voiceBusy||recording;
+ transcribeButton.disabled=sending||voiceBusy||recording||!audioBlob||!requestConsent.checked;
+ sendRequest.disabled=sending||voiceBusy||recording;
+ requestText.disabled=sending;
+ requestDialog.querySelector('[data-improvement-close]').disabled=sending;
+ requestConsent.disabled=sending;
 }
 function clearVoice(){
  requestEpoch++;
@@ -37,6 +40,7 @@ document.addEventListener('pide-paga:design-request',event=>{
  voiceControls();requestDialog.showModal();requestText.focus();
 });
 requestDialog.querySelector('[data-improvement-close]').onclick=()=>requestDialog.close();
+requestDialog.addEventListener('cancel',e=>{if(sending)e.preventDefault();});
 requestDialog.addEventListener('close',finishVoice);
 requestConsent.onchange=()=>{
  if(!requestConsent.checked){clearVoice();voiceMessage('También puedes escribir la solicitud.');}
@@ -109,18 +113,16 @@ transcribeButton.onclick=async()=>{
  finally{if(epoch===requestEpoch){audioRequest=null;voiceBusy=false;voiceControls();}}
 };
 sendRequest.onclick=async()=>{
- if(!targetElement||voiceBusy)return;
+ if(!targetElement||voiceBusy||sending)return;
  const text=requestText.value.trim();
  if(!text){voiceMessage('Escribe la solicitud antes de enviarla.');requestText.focus();return;}
- const epoch=requestEpoch;
- voiceBusy=true;voiceControls();
+ sending=true;voiceControls();
  try{
   const response=await fetch(form.getAttribute('action')+'/solicitud',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({...targetElement,text})});
-  if(epoch!==requestEpoch)return;
   if(!response.ok){voiceMessage(response.status===429?'Demasiadas solicitudes. Inténtalo más tarde.':'No se pudo enviar. Conservamos el texto para que puedas reintentar.');return;}
   requestDialog.close();paintCopy(status,'Solicitud de mejora enviada.');
- }catch{if(epoch===requestEpoch)voiceMessage('No se pudo enviar. Conservamos el texto para que puedas reintentar.');}
- finally{if(epoch===requestEpoch){voiceBusy=false;voiceControls();}}
+ }catch{voiceMessage('No se pudo enviar. Conservamos el texto para que puedas reintentar.');}
+ finally{sending=false;voiceControls();}
 };
 requestText.addEventListener('keydown',event=>event.stopPropagation());
 window.addEventListener('pagehide',clearVoice);
