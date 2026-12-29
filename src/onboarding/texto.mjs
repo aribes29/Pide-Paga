@@ -197,12 +197,26 @@ export function leerTexto(texto, fuente) {
       /^(.*?)\s+((?:€\s*\d{1,5}(?:[,.]\d{1,2})?|\d{1,5}(?:[,.]\d{1,2})?\s*(?:€|EUR)|\d{1,5}[,.]\d{1,2}))$/iu.exec(
         linea,
       );
+    // A numeric suffix before a dash may be a price range, not part of
+    // the product name. Keep the explicit zero-alcohol label exception.
+    const etiquetaSinAlcohol =
+      fila &&
+      /(?:^|\s)0[,.]0\s*$/.test(fila[1]) &&
+      /^\s+[—–]\s+/.test(linea.slice(fila[1].length)) &&
+      /€|EUR/iu.test(fila[2]);
+    const posibleRango =
+      fila &&
+      ((!etiquetaSinAlcohol &&
+        (/\d[,.]\d{1,2}\s*$/.test(fila[1]) ||
+          (/\d(?:[,.]\d{1,2})?(?:\s*(?:€|EUR))?\s*$/iu.test(fila[1]) &&
+            /^\s*[—–-]/.test(linea.slice(fila[1].length))))) ||
+        /^\s*(?:€\s*)?\d{1,5}(?:[,.]\d{1,2})?(?:\s*(?:€|EUR))?\s*$/iu.test(fila[3] ?? ''));
     if (
       !fila ||
       !fila[1].trim() ||
       !/\p{L}/u.test(fila[1]) ||
       /(?:[$£¥]|\b(?:USD|GBP|CHF|JPY|CAD|AUD|MXN|COP|ARS|BRL)\b)/iu.test(fila[1]) ||
-      (/\d[,.]\d{1,2}\s*$/.test(fila[1]) && !(/\s[—–]\s/.test(linea) && /€|EUR/iu.test(fila[2]))) ||
+      posibleRango ||
       /(?:^|\s)[-−]\d/.test(linea)
     ) {
       bruto.dudas.push(acotar(linea, 250));

@@ -1,4 +1,8 @@
 import { clave, normalizar } from './catalogo.mjs';
+
+export const noProductsDiagnostic = (source) =>
+  source +
+  ' · El lector local no ha podido asociar platos y precios. Prueba con una foto frontal y nítida.';
 const importe =
   /(?:[€$£]\s*\d{1,5}(?:[.,]\d{1,2})?|\d{1,5}(?:[.,]\d{1,2})?\s*(?:[€$£]|EUR\b|USD\b|GBP\b))/gi;
 const letras = /\p{L}{2}/u;
@@ -375,11 +379,7 @@ export function interpretarImagen(resultado, nombreArchivo) {
     bruto.dudas.push(
       'Revisa los nombres y los precios de ' + nombreArchivo + ' comparándolos con la foto.',
     );
-  else
-    bruto.dudas.push(
-      nombreArchivo +
-        ' · El lector local no ha podido asociar platos y precios. Prueba con una foto frontal y nítida.',
-    );
+  else bruto.dudas.push(noProductsDiagnostic(nombreArchivo));
   const lectura = normalizar(bruto, nombreArchivo);
   lectura.productos.forEach((ficha, i) => {
     ficha.origenImagen = true;

@@ -40,6 +40,59 @@ function hidden(a) {
     )
   );
 }
+// Keep literal strings intact; CSS comments only have meaning outside strings.
+function withoutCssComments(block) {
+  let css = '';
+  let start = 0;
+  let quote = '';
+  for (let i = 0; i < block.length; i++) {
+    const ch = block[i];
+    if (ch === '\\') {
+      i++;
+    } else if (quote) {
+      if (ch === quote) quote = '';
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === '/' && block[i + 1] === '*') {
+      css += block.slice(start, i) + ' ';
+      const end = block.indexOf('*/', i + 2);
+      if (end < 0) return css;
+      start = end + 2;
+      i = end + 1;
+    }
+  }
+  return css + block.slice(start);
+}
+
+// Yield structural characters only, ignoring quoted and parenthesized values.
+// A semicolon inside url(...) or a quoted content value is not a separator.
+function* cssStructuralCharacters(css) {
+  let quote = '';
+  let parentheses = 0;
+  for (let i = 0; i < css.length; i++) {
+    const ch = css[i];
+    if (ch === '\\') i++;
+    else if (quote) {
+      if (ch === quote) quote = '';
+    } else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === '(') parentheses++;
+    else if (ch === ')' && parentheses) parentheses--;
+    else if (!parentheses && '{};'.includes(ch)) yield [i, ch];
+  }
+}
+
+function cssDeclarations(css) {
+  const declarations = [];
+  let start = 0;
+  for (const [i, ch] of cssStructuralCharacters(css)) {
+    if (ch !== ';') continue;
+    declarations.push(css.slice(start, i));
+    start = i + 1;
+  }
+  declarations.push(css.slice(start));
+  return declarations;
+}
+
 function parse(html, links = false, styles = []) {
   const root = { tag: 'root', hide: false, children: [] },
     stack = [root];
@@ -682,32 +735,25 @@ export function htmlSemantico(html, candidato = () => '', fuente = '') {
   // explicit photo container. No stylesheets are fetched or executed.
   const backgroundPhotos = new Map();
   for (const block of styles) {
-    // Drop CSS comments without repeatedly searching an unterminated suffix.
-    let css = '',
-      pos = 0;
-    while (pos < block.length) {
-      const start = block.indexOf('/*', pos);
-      if (start < 0) {
-        css += block.slice(pos);
-        break;
-      }
-      css += block.slice(pos, start) + ' ';
-      const end = block.indexOf('*/', start + 2);
-      if (end < 0) break;
-      pos = end + 2;
-    }
+    const css = withoutCssComments(block);
     const frames = [];
-    let ruleStart = 0,
-      quote = '';
-    for (let i = 0; i < css.length; i++) {
-      const ch = css[i];
-      if (quote) {
-        if (ch === '\\') i++;
-        else if (ch === quote) quote = '';
-        continue;
-      }
-      if (ch === '"' || ch === "'") {
-        quote = ch;
+    let ruleStart = 0;
+    let statementPossible = true;
+    for (const [i, ch] of cssStructuralCharacters(css)) {
+      if (
+        ch === ';' &&
+        statementPossible &&
+        (!frames.length || /^@(?:media|supports)\b/i.test(frames.at(-1).selector))
+      ) {
+        const statement = css.slice(ruleStart, i).trim();
+        if (!statement || statement.startsWith('@')) {
+          // Standalone at-rules do not own any later selector. No external
+          // stylesheet is fetched, even when @import appears.
+          ruleStart = i + 1;
+        } else {
+          // A malformed prelude remains invalid. Do not repeatedly scan it.
+          statementPossible = false;
+        }
         continue;
       }
       if (ch === '{') {
@@ -725,15 +771,20 @@ export function htmlSemantico(html, candidato = () => '', fuente = '') {
           allowed: !parent || (parent.allowed && /^@(?:media|supports)\b/i.test(parent.selector)),
         });
         ruleStart = i + 1;
+        statementPossible = true;
       } else if (ch === '}' && frames.length) {
         const frame = frames.pop();
         ruleStart = i + 1;
+        statementPossible = true;
         if (frame.nested || !frame.allowed) continue;
         const { selector } = frame;
         const declarations = css.slice(frame.start, i);
-        const photos = declarations
-          .split(';')
-          .map((d) => /^\s*background-image\s*:\s*url\(\s*["']([^"']+)["']\s*\)\s*$/i.exec(d))
+        const photos = cssDeclarations(declarations)
+          .map((d) =>
+            /^\s*background-image\s*:\s*url\(\s*(?:"([^"\\]+)"|'([^'\\]+)')\s*\)\s*(?:!\s*important\s*)?$/i.exec(
+              d,
+            ),
+          )
           .filter(Boolean);
         if (photos.length !== 1) continue;
         for (const part of selector.split(',')) {
@@ -744,7 +795,7 @@ export function htmlSemantico(html, candidato = () => '', fuente = '') {
           if (!match) continue;
           const key = match[1] + ':' + match[2];
           const urls = backgroundPhotos.get(key) || new Set();
-          urls.add(candidato(photos[0][1]) || '');
+          urls.add(candidato(photos[0][1] ?? photos[0][2]) || '');
           backgroundPhotos.set(key, urls);
         }
       }
