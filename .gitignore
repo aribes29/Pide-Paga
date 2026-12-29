@@ -16,3 +16,5 @@ playwright-report/
 
 /src/noctiva-font-assets.ts
 /backup/
+
+/src/ocr-browser-assets-generated.ts
