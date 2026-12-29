@@ -234,6 +234,11 @@ export const translations = {
     ca: 'No s’ha pogut enviar. Es conserva el text per tornar-ho a provar.',
     en: 'Could not send. Your text remains available to retry.',
   },
+  'No se pudo confirmar el envío. Conservamos el texto; comprueba si se registró antes de reintentar.':
+    {
+      ca: 'No s’ha pogut confirmar l’enviament. Conservem el text; comprova si s’ha registrat abans de tornar-ho a provar.',
+      en: 'Sending could not be confirmed. Your text is preserved; check whether the request was recorded before retrying.',
+    },
   'Solicitud de mejora enviada.': {
     ca: 'Sol·licitud de millora enviada.',
     en: 'Improvement request sent.',

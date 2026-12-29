@@ -117,12 +117,14 @@ sendRequest.onclick=async()=>{
  const text=requestText.value.trim();
  if(!text){voiceMessage('Escribe la solicitud antes de enviarla.');requestText.focus();return;}
  sending=true;voiceControls();
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),30000);
  try{
-  const response=await fetch(form.getAttribute('action')+'/solicitud',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({...targetElement,text})});
+  const response=await fetch(form.getAttribute('action')+'/solicitud',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({...targetElement,text}),signal:controller.signal});
   if(!response.ok){voiceMessage(response.status===429?'Demasiadas solicitudes. Inténtalo más tarde.':'No se pudo enviar. Conservamos el texto para que puedas reintentar.');return;}
   requestDialog.close();paintCopy(status,'Solicitud de mejora enviada.');
- }catch{voiceMessage('No se pudo enviar. Conservamos el texto para que puedas reintentar.');}
- finally{sending=false;voiceControls();}
+ }catch{voiceMessage('No se pudo confirmar el envío. Conservamos el texto; comprueba si se registró antes de reintentar.');}
+ finally{clearTimeout(timer);sending=false;voiceControls();}
 };
 requestText.addEventListener('keydown',event=>event.stopPropagation());
 window.addEventListener('pagehide',clearVoice);

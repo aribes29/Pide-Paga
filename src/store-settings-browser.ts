@@ -343,12 +343,12 @@ function settingsPaymentValidator(form: HTMLFormElement, options: AddEventListen
           ? 'Falta configurar'
           : 'No activo';
     }
-    for (const [input, id] of [
-      [phone, 'bizum'],
-      [iban, 'transfer'],
+    for (const [input, id, errorId] of [
+      [phone, 'bizum', 'payment-phone-error'],
+      [iban, 'transfer', 'payment-iban-error'],
     ] as const) {
       const bad = active.has(id) && !valid[id];
-      root.querySelector<HTMLElement>('#' + input.getAttribute('aria-describedby'))!.hidden = !bad;
+      root.querySelector<HTMLElement>('#' + errorId)!.hidden = !bad;
       if (bad) input.setAttribute('aria-invalid', 'true');
       else input.removeAttribute('aria-invalid');
     }

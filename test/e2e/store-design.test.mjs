@@ -137,7 +137,9 @@ test(
         await page.locator('[data-design-ghost]').waitFor();
         await page.locator('[data-place-element]').click();
       }
+      assert.equal(await page.locator('[data-element-label]').isEnabled(), true);
       await page.locator('[data-add-element=text]').click();
+      assert.equal(await page.locator('[data-element-label]').isDisabled(), true);
       // Near the left edge, guides appear and snap is optional.
       await page.locator('[data-design-snap]').check();
       const bounds = await page.locator('.custom-design-layer').boundingBox();
@@ -150,6 +152,7 @@ test(
       await page.locator('[data-design-snap]').uncheck();
       await page.locator('[data-design-ghost]').press('Escape');
       assert.equal(await page.locator('[data-design-ghost]').count(), 0);
+      assert.equal(await page.locator('[data-element-label]').isEnabled(), true);
       assert.equal(await page.locator('[data-custom-element]').count(), 8);
       const extras = () =>
         page
@@ -192,6 +195,56 @@ test(
         'El importe debe ser positivo.',
       );
       await dialog.locator('[data-improvement-text]').fill('La fecha debe ser futura.');
+      // Simulate a hung transport, accelerating only the specific 30-second deadline.
+      await page.evaluate(() => {
+        const originalFetch = window.fetch;
+        const originalTimeout = window.setTimeout;
+        window.hungRequests = 0;
+        window.requestDeadline = 0;
+        window.fetch = (input, options) => {
+          if (!String(input).endsWith('/solicitud')) return originalFetch(input, options);
+          window.hungRequests++;
+          return new Promise((resolve, reject) => {
+            options.signal?.addEventListener('abort', () => reject(options.signal.reason), {
+              once: true,
+            });
+          });
+        };
+        window.setTimeout = (callback, delay, ...args) => {
+          if (delay === 30000) {
+            window.requestDeadline++;
+            return originalTimeout(callback, 100, ...args);
+          }
+          return originalTimeout(callback, delay, ...args);
+        };
+        window.restoreTransport = () => {
+          window.fetch = originalFetch;
+          window.setTimeout = originalTimeout;
+        };
+      });
+      await dialog.locator('[data-improvement-send]').click();
+      await dialog
+        .getByText(
+          'No se pudo confirmar el envío. Conservamos el texto; comprueba si se registró antes de reintentar.',
+        )
+        .waitFor();
+      assert.equal(
+        await dialog.locator('[data-improvement-text]').inputValue(),
+        'La fecha debe ser futura.',
+      );
+      assert.equal(await dialog.locator('[data-improvement-text]').isEnabled(), true);
+      assert.equal(await dialog.locator('[data-improvement-close]').isEnabled(), true);
+      assert.equal(await dialog.locator('[data-improvement-send]').isEnabled(), true);
+      assert.deepEqual(
+        await page.evaluate(() => [window.hungRequests, window.requestDeadline]),
+        [1, 1],
+      );
+      await page.evaluate(() => window.restoreTransport());
+      // A retry is always explicit; no request was stored by the simulated transport.
+      assert.equal(
+        raw.prepare('SELECT COUNT(*) AS count FROM design_improvement_requests').get().count,
+        0,
+      );
       await dialog.locator('[data-improvement-send]').click();
       await dialog.waitFor({ state: 'hidden' });
       await page.getByText('Solicitud de mejora enviada.', { exact: true }).waitFor();

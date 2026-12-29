@@ -159,6 +159,7 @@ function paintGeometry(){
   node.toggleAttribute('data-custom-selected',element.id===selected);
  }
  reportOverlaps();
+ labelField.disabled=!unlocked||!selectedElement()||!!pending;
  undo.disabled=!unlocked||history.length===0||!!pending;
  duplicate.disabled=!unlocked||!selectedElement()||elements().length>=24||!!pending;
  for(const btn of toolbox.querySelectorAll('[data-add-element]'))btn.disabled=!unlocked||elements().length>=24||!!pending;
@@ -168,7 +169,7 @@ function selectElement(id){
  selected=id;
  elementSelect.value=id||'';
  const element=selectedElement();
- labelField.disabled=!unlocked||!element||!!pending;labelField.value=element?.label||'';
+ labelField.value=element?.label||'';
  for(const button of toolbox.querySelectorAll('[data-custom-layer]'))button.disabled=!element||!unlocked;
  paintGeometry();
  dispatchElement('pide-paga:design-element-selected',element);
