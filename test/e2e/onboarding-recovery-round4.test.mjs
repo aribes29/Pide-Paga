@@ -407,3 +407,83 @@ test(
     }
   },
 );
+
+test(
+  'download retains displayed draft and captures if a storage read later fails',
+  { timeout: 60_000 },
+  async (t) => {
+    const { context, seed } = await fixture(t);
+    const draft = makeDraft();
+    const first = capture('Carta pendiente');
+    const second = capture('Otra carta pendiente');
+    const { revision } = await seed({ draft: null, capture: null, templateChoice: null });
+    const page = await context.newPage();
+    await page.goto(origin + importPage);
+    const key = await page.evaluate(
+      async () => (await (await fetch('/mis-tiendas/nueva/importar/modo')).json()).draftKey,
+    );
+    const firstKey = 'pide-paga:alta-captura-pending:' + key + ':test-first';
+    const secondKey = 'pide-paga:alta-captura-pending:' + key + ':test-second';
+    await page.evaluate(
+      ({ key, firstKey, secondKey, revision, draft, first, second }) => {
+        localStorage.setItem(
+          firstKey,
+          JSON.stringify({
+            revision,
+            generation: 'test-first',
+            updatedAt: 2,
+            value: first,
+          }),
+        );
+        localStorage.setItem(
+          secondKey,
+          JSON.stringify({
+            revision,
+            generation: 'test-second',
+            updatedAt: 1,
+            value: second,
+          }),
+        );
+        return new Promise((resolve, reject) => {
+          const open = indexedDB.open('pide-paga-alta-comercio', 1);
+          open.onupgradeneeded = () => open.result.createObjectStore('tienda');
+          open.onerror = () => reject(open.error);
+          open.onsuccess = () => {
+            const db = open.result;
+            const tx = db.transaction('tienda', 'readwrite');
+            tx.objectStore('tienda').put({ ...draft, localRecovery: true }, key + ':recovery');
+            tx.oncomplete = () => {
+              db.close();
+              resolve();
+            };
+            tx.onabort = tx.onerror = () => {
+              db.close();
+              reject(tx.error);
+            };
+          };
+        });
+      },
+      { key, firstKey, secondKey, revision, draft, first, second },
+    );
+    await page.reload();
+    const displayed = await downloadRecovery(page);
+    assert.deepEqual(displayed, {
+      ...draft,
+      localRecovery: true,
+      capture: first,
+      additionalCaptures: [second],
+    });
+
+    // One storage key becomes temporarily inaccessible after the panel appears.
+    // IndexedDB and the other capture are still readable: a partial result is
+    // not a successful strict read and must fall back to the full shown copy.
+    await page.evaluate((blockedKey) => {
+      const getItem = Storage.prototype.getItem;
+      Storage.prototype.getItem = function (key) {
+        if (key === blockedKey) throw new DOMException('Read blocked', 'SecurityError');
+        return getItem.call(this, key);
+      };
+    }, firstKey);
+    assert.deepEqual(await downloadRecovery(page), displayed);
+  },
+);

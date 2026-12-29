@@ -2424,9 +2424,15 @@ function recordarBorradorFallido(draft) {
   ]);
 }
 
-function leerRegistroCaptura(key) {
+function leerRegistroCaptura(key, { strict = false } = {}) {
+  let raw;
   try {
-    const raw = localStorage.getItem(key);
+    raw = localStorage.getItem(key);
+  } catch (error) {
+    if (strict) throw error;
+    return null;
+  }
+  try {
     const record = JSON.parse(raw || 'null');
     return record && Object.hasOwn(record, 'value') ? { raw, record } : null;
   } catch {
@@ -2435,7 +2441,7 @@ function leerRegistroCaptura(key) {
   }
 }
 
-function leerCapturasRecuperacion() {
+function leerCapturasRecuperacion({ strict = false } = {}) {
   const recovered = [];
   if (!claveBorrador) return recovered;
   const sharedPending = 'pide-paga:alta-captura-pending:' + claveBorrador;
@@ -2449,26 +2455,40 @@ function leerCapturasRecuperacion() {
       [sharedPending, pendingPrefix],
       [legacyKey, recoveredPrefix],
     ]) {
-      const legacy = leerRegistroCaptura(source);
+      const legacy = leerRegistroCaptura(source, { strict });
       if (!legacy) continue;
       const { raw, record: old } = legacy;
       const generation = crypto.randomUUID();
+      const fallback = { key: null, value: old.value, pending: source === sharedPending };
       try {
         localStorage.setItem(
           prefix + generation,
           JSON.stringify({ ...old, generation, updatedAt: old.updatedAt || 0 }),
         );
-        // An older version may have written a new value in the meantime.
-        if (localStorage.getItem(source) === raw) localStorage.removeItem(source);
       } catch {
         // If migration fails (e.g. quota), keep the original recoverable.
-        recovered.push({ key: null, value: old.value, pending: source === sharedPending });
+        recovered.push(fallback);
+        continue;
+      }
+      // An older version may have written a new value in the meantime.
+      let current;
+      try {
+        current = localStorage.getItem(source);
+      } catch (error) {
+        if (strict) throw error;
+        recovered.push(fallback);
+        continue;
+      }
+      try {
+        if (current === raw) localStorage.removeItem(source);
+      } catch {
+        recovered.push(fallback);
       }
     }
     for (const key of Object.keys(localStorage)) {
       const pending = key.startsWith(pendingPrefix);
       if (!pending && !key.startsWith(recoveredPrefix)) continue;
-      const entry = leerRegistroCaptura(key);
+      const entry = leerRegistroCaptura(key, { strict });
       if (entry)
         recovered.push({
           key,
@@ -2477,7 +2497,9 @@ function leerCapturasRecuperacion() {
           updatedAt: entry.record.updatedAt || 0,
         });
     }
-  } catch {}
+  } catch (error) {
+    if (strict) throw error;
+  }
   // Prefer the newest known pending capture, then independent older copies.
   return recovered.sort(
     (a, b) => Number(b.pending) - Number(a.pending) || (b.updatedAt || 0) - (a.updatedAt || 0),
@@ -2502,7 +2524,7 @@ async function copiaRecuperacion({ strict = false } = {}) {
     if (strict) throw error;
     return [];
   });
-  const captures = leerCapturasRecuperacion()
+  const captures = leerCapturasRecuperacion({ strict })
     .map((entry) => entry.value)
     .filter((value, i, all) => all.findIndex((other) => sameRecoveryValue(value, other)) === i);
   if (!drafts.length && !captures.length) return null;
