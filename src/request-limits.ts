@@ -6,8 +6,12 @@ export const ratePolicies = {
   checkout: { burst: 8, interval: 7_500 },
   'delivery-geocode': { burst: 5, interval: 24_000 },
   'directory-location': { burst: 5, interval: 60_000 },
+  'onboarding-draft': { burst: 20, interval: 5_000 },
   'menu-import': { burst: 4, interval: 75_000 },
+  'design-improvement': { burst: 5, interval: 60000 },
   'menu-publish': { burst: 5, interval: 60_000 },
+  'team-link-owner': { burst: 10, interval: 60_000 },
+  'team-link-recipient': { burst: 10, interval: 30_000 },
 } as const;
 export type RateAction = keyof typeof ratePolicies;
 export type RateScope = { kind: 'account' | 'browser'; id: string };

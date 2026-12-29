@@ -23,7 +23,7 @@ export const page = `<!doctype html>
       <div class="entry-card-body"><p data-i18n="Encuentra tus tiendas y haz tu pedido para recogerlo o recibirlo, según lo que ofrezcan.">Encuentra tus tiendas y haz tu pedido para recogerlo o recibirlo, según lo que ofrezcan.</p>${entryArt.basket}</div>
       <a id="google-client-link" class="google-link" href="/auth/google?modo=cliente" aria-label="Buscar tiendas · Continuar con Google"><span data-i18n="Buscar tiendas">Buscar tiendas</span> ${entryIcons.arrow}</a>
       <div class="entry-card-foot"><label class="check" for="remember"><input id="remember" type="checkbox" aria-describedby="remember-note"><span data-i18n="Recordarme en este dispositivo">Recordarme en este dispositivo</span></label>
-        <details class="entry-remember"><summary aria-label="Información sobre Recordarme">?</summary><p id="remember-note" data-i18n="Mantén el acceso durante 8 días sin actividad (máximo 30 días). Evita esta opción en dispositivos compartidos.">Mantén el acceso durante 8 días sin actividad (máximo 30 días). Evita esta opción en dispositivos compartidos.</p></details></div>
+        <details class="entry-remember"><summary aria-label="Información sobre Recordarme">?</summary><p id="remember-note" data-i18n="Mantén el acceso en este dispositivo. Evita esta opción en dispositivos compartidos.">Mantén el acceso en este dispositivo. Evita esta opción en dispositivos compartidos.</p></details></div>
     </section>
     <section class="entry-card entry-card-shop" aria-labelledby="entry-shop">
       <span class="entry-badge" data-i18n="Para tu negocio">Para tu negocio</span>

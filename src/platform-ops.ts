@@ -1,6 +1,7 @@
 import type { Database } from './d1.js';
 import type { RequestObservation } from './request-log.js';
 import type { PlatformTheme } from './platform-theme.js';
+import { validSessionPolicy, type SessionPolicy } from './platform-session-policy.js';
 import { serialisePalette } from './platform-theme.js';
 
 const hourMs = 3600000;
@@ -271,4 +272,44 @@ export async function updatePlatform(
       audit('Invitación de encargado retirada', slug),
     ]);
   }
+}
+
+export async function saveSessionPolicy(
+  db: Database,
+  hash: string,
+  now: number,
+  policy: SessionPolicy,
+): Promise<boolean> {
+  if (!validSessionPolicy(policy)) return false;
+  const identity = [hash, now, now] as const;
+  const batch = await db.batch([
+    db
+      .prepare(
+        `INSERT INTO platform_session_policies(kind,idle_minutes,absolute_minutes,poll_seconds)
+      SELECT ?,?,?,? WHERE EXISTS(${adminActor})
+      ON CONFLICT(kind) DO UPDATE SET idle_minutes=excluded.idle_minutes,absolute_minutes=excluded.absolute_minutes,poll_seconds=excluded.poll_seconds
+      RETURNING kind`,
+      )
+      .bind(
+        policy.kind,
+        policy.idle_minutes,
+        policy.absolute_minutes,
+        policy.poll_seconds,
+        ...identity,
+      ),
+    db
+      .prepare(
+        `INSERT INTO platform_audit(happened_at,actor,action,target,result)
+      SELECT ?,admin.actor,'Política de sesión actualizada',?,? FROM (${adminActor}) admin WHERE changes()>0`,
+      )
+      .bind(
+        now,
+        policy.kind,
+        `${policy.idle_minutes} / ${policy.absolute_minutes} min; ${policy.poll_seconds} s`,
+        ...identity,
+      ),
+  ]);
+  const changed = Array.isArray(batch) ? batch[0] : undefined;
+  const rows = Array.isArray(changed) ? changed : changed?.results;
+  return Array.isArray(rows) && rows.length === 1;
 }
