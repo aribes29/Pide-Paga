@@ -1,0 +1,38 @@
+# Revisión de CodeRabbit · 29 de diciembre de 2026
+
+## Alcance
+
+La PR de integración es [#65](https://github.com/aribes29/Pide-Paga/pull/65), de `develop` a `staging`. Para respetar el máximo de 100 archivos por revisión se abrieron tres PR auxiliares en borrador, exclusivamente para análisis, que no deben fusionarse:
+
+| Bloque | Archivos | Avisos del revisor |
+| --- | ---: | ---: |
+| [#66 Núcleo y adaptadores](https://github.com/aribes29/Pide-Paga/pull/66) | 90 | 20 (2 importantes) |
+| [#67 Alta, dominio y migraciones](https://github.com/aribes29/Pide-Paga/pull/67) | 85 | 27 (7 importantes) |
+| [#68 Pruebas](https://github.com/aribes29/Pide-Paga/pull/68) | 97 | 3 |
+
+Son 50 avisos del revisor, no 50 vulnerabilidades. También se tuvieron en cuenta los comentarios de la revisión parcial anterior de #65, agrupando los duplicados. Se contrastaron con el código de `c8868ab` y se corrigieron los defectos vigentes sin activar pagos ni cambiar la configuración de los entornos. No se fusionó ninguna PR ni se publicaron los Sites.
+
+## Correcciones
+
+| Área | Comportamiento protegido o corregido |
+| --- | --- |
+| Invitaciones | Vincular la inspección y la aceptación a la misma prueba de identidad que muestra la página. Cambiar de cuenta en otra pestaña invalida la confirmación anterior; se mantienen la caducidad, la revocación y el canje atómico. |
+| Editor y mesas | Exportación explícita de cambios en conflicto sin sobrescribir el diseño actual; permitir mover identidad solo al desbloquear, proteger la colocación pendiente y conservar el indicador de cambios al navegar mediante anclas o abrir otra ventana. |
+| Alta progresiva | Reanudar la instantánea sincronizada más reciente; ofrecer recuperación local descargable ante conflictos; confirmar horarios del editor; mantener avisos de discrepancia y exigir nueva confirmación tras modificar precios; mostrar nuevos productos en el borrador bajo filtros coherentes. |
+| Importación HTML, SVG y OCR | Lecturas acotadas sin búsqueda repetitiva de sufijos; atributos duplicados, referencias vacías, bloques inertes y selectores ambiguos rechazados; mantener divisas originales, nombres con decimales y estructura de filas/precios/recortes OCR. Los horarios discrepantes no pierden su estado. |
+| Catálogo y pedidos | Búsqueda sin distinción de mayúsculas y acentos de los idiomas soportados (incluidos caracteres descompuestos), antes de paginar; mantener productos de consulta al retirar otros, sin confundirlos con agotados; distinguir precio pendiente; propagar recogida para llevar al detalle y conservar selección vacía tras validación. |
+| Localidades | Conservar nombre completo, comas, barras y consultas al volver a usar el selector; admitir alias bilingües sin perder coincidencias ni limitar poblaciones válidas a las primeras 12. Se mantiene el archivo original de GeoNames y se añade un índice auxiliar pequeño. |
+| Sesiones y cuotas | Conservar los tres valores editados al fallar la validación de una fila, con el control incorrecto identificado; comprobar la ventana temporal antes de invocar transcripción y liberar únicamente las reservas no utilizadas. No se cambian por defecto las políticas de sesión ni la configuración de facturación. |
+| Interfaz e idiomas | Aplicar paletas y modo oscuro, filtrar plantillas por categoría, mantener traducciones al navegar internamente y validar horarios, traducir categorías/contadores nuevos, conservar texto de solicitudes y bloqueo de envío, reflejar errores asociados a campos, conservar foco y alternativa sin JavaScript. Calcular el cierre de una apertura continua. |
+| Pruebas | Esperar confirmación real del POST de recogida, eliminar dependencia de la hora de ejecución y sincronizar las pruebas de sesión con el registro del siguiente temporizador. |
+| Documentación | Alinear el alta única y precios pendientes, las restricciones de la importación y el alcance real de las excepciones y gráfico de horarios. |
+
+CodeRabbit omitió `src/data/es-localities.json` por tamaño. Se comprobó de forma independiente que el JSON de 4.187.984 bytes contiene 35.254 claves de localidad y 11.150 códigos postales, sin filas malformadas, claves duplicadas dentro de un grupo ni coordenadas inválidas. Su SHA-256 se mantiene (`f9b21751b454c8a85fa7d3fb394ee5d1d4e3c48a4e34b6bb9f2f2f6f8f86d96e`). El nuevo índice auxiliar contiene 446 alias normalizados; todos apuntan a localidades existentes y conserva coincidencias directas y ambiguas. No se afirma que estas comprobaciones validen geodésicamente cada dato de origen.
+
+## Validación
+
+- Compilación: correcta.
+- `npm run check:sql`: 289 consultas preparadas comprobadas.
+- `npm test`: 313/313 pruebas unitarias y de integración superadas, sin saltos.
+- Formato: todos los archivos TS/MJS editados pasan Prettier; la comprobación global ya señalaba un fichero E2E de OCR sin formato en el commit de partida. No se reformatea ese fichero para evitar ruido ajeno a esta revisión.
+- Pruebas de regresión añadidas para cambio de cuenta, conflicto del editor, cruce de cuota, búsquedas, horarios, sesiones, recuperación de borradores y HTML/SVG seguro. Las pruebas utilizan fixtures; no se consultan proveedores de pago ni datos de comercios reales.
