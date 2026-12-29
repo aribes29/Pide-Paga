@@ -54,10 +54,24 @@ test(
               { method: req.method(), headers, body: req.postDataBuffer() ?? undefined },
               Date.now(),
             )) ?? (await worker.fetch(new Request(url, { method: req.method(), headers }), env));
+          const body = Buffer.from(await response.arrayBuffer());
+          // Instrument only the session watch module, after Playwright's clock is installed.
+          // Count registered polls so the test observes check() completing its finally block.
+          const pollProbe = `
+window.__sessionPollRegistrations = 0;
+const setTimeout = (callback, delay, ...args) => {
+  const timer = window.setTimeout(callback, delay, ...args);
+  if (delay === 600000) window.__sessionPollRegistrations++;
+  return timer;
+};
+`;
           return route.fulfill({
             status: response.status,
             headers: Object.fromEntries(response.headers),
-            body: Buffer.from(await response.arrayBuffer()),
+            body:
+              cookie === customer && url.pathname === '/vigilancia-sesion.js'
+                ? Buffer.concat([Buffer.from(pollProbe), body])
+                : body,
           });
         });
         return page;
@@ -284,8 +298,9 @@ test(
       );
       await client.goto(origin + '/comprar');
       assert.equal((await first).headers()['x-session-poll-seconds'], '600');
-      // Wait the status callback to schedule the next timer before advancing fake time.
-      await client.waitForTimeout(100);
+      const waitForPoll = (count) =>
+        client.waitForFunction((expected) => window.__sessionPollRegistrations === expected, count);
+      await waitForPoll(1);
       const initial = checks;
       await client.clock.fastForward(599000);
       assert.equal(checks, initial);
@@ -296,7 +311,7 @@ test(
       await next;
       assert.equal(checks, initial + 1);
       assert.equal(events, 0);
-      await client.waitForTimeout(100);
+      await waitForPoll(2);
       const resume = client.waitForResponse(
         (r) => r.url().includes('/sesion/estado') && r.status() === 204,
       );
@@ -304,7 +319,7 @@ test(
       await resume;
       assert.equal(checks, initial + 2);
       raw.exec("DELETE FROM customer_sessions WHERE google_subject='policy-customer'");
-      await client.waitForTimeout(100);
+      await waitForPoll(3);
       const expired = client.waitForURL(/sesion=finalizada/);
       await client.evaluate(() => window.dispatchEvent(new Event('focus')));
       await expired;

@@ -107,10 +107,15 @@ test(
       const setting = manager.locator('#service-takeaway');
       await setting.locator('select[name=digital]').selectOption('1');
       await setting.locator('select[name=counter]').selectOption(counter);
-      await setting.getByRole('button', { name: 'Guardar' }).click();
-      await manager.waitForFunction(
-        () => document.querySelector('#service-takeaway select[name=digital]')?.value === '1',
-      );
+      const [saved] = await Promise.all([
+        manager.waitForResponse(
+          (response) =>
+            response.request().method() === 'POST' &&
+            new URL(response.url()).pathname === admin + '/modalidad-pedidos',
+        ),
+        setting.getByRole('button', { name: 'Guardar' }).click(),
+      ]);
+      assert.equal(saved.status(), 200);
       assert.equal(
         raw.prepare('SELECT takeaway_point_id FROM stores WHERE slug=?').get(tableSlug)
           .takeaway_point_id,
@@ -186,10 +191,15 @@ test(
       );
       await manager.goto(origin + admin + '/modalidad-pedidos#service-takeaway');
       await setting.locator('select[name=digital]').selectOption('0');
-      await setting.getByRole('button', { name: 'Guardar' }).click();
-      await manager.waitForFunction(
-        () => document.querySelector('#service-takeaway select[name=digital]')?.value === '0',
-      );
+      const [disabled] = await Promise.all([
+        manager.waitForResponse(
+          (response) =>
+            response.request().method() === 'POST' &&
+            new URL(response.url()).pathname === admin + '/modalidad-pedidos',
+        ),
+        setting.getByRole('button', { name: 'Guardar' }).click(),
+      ]);
+      assert.equal(disabled.status(), 200);
       await buyer.goto(origin + base + '?punto=' + counter);
       await buyer
         .getByText(

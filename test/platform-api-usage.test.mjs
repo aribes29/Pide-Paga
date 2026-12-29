@@ -7,7 +7,7 @@ test('consumo API privado, cuotas contabilizadas, bloqueo, reinicio y sin expone
   const { request, raw, env } = setup();
   const root = '/mis-tiendas/pide-paga';
   env.STORE_CREATOR_EMAIL = 'admin@example.com';
-  const now = Date.now();
+  const now = Date.UTC(2026, 11, 23, 12);
   async function login(subject, email) {
     const first = await request('/auth/google', {}, now);
     const flow = first.headers.getSetCookie().at(0).split(';')[0];
