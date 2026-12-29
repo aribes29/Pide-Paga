@@ -81,6 +81,27 @@ export function localizeSchedule(info: ScheduleInfo) {
     if (language === 'es') return info.caption;
     if (info.closesAt) {
       const t = info.closesAt;
+      if (info.closesTomorrow)
+        return {
+          ca: 'Obert fins demà a les ' + t,
+          en: 'Open until tomorrow at ' + t,
+          fr: 'Ouvert jusqu’à demain à ' + t,
+          de: 'Geöffnet bis morgen um ' + t + ' Uhr',
+          nl: 'Open tot morgen ' + t,
+        }[language];
+      if (info.closesDate && info.closesDate !== info.today) {
+        const date = new Intl.DateTimeFormat(language, {
+          dateStyle: 'medium',
+          timeZone: 'UTC',
+        }).format(new Date(info.closesDate + 'T00:00:00Z'));
+        return {
+          ca: 'Obert fins al ' + date + ' a les ' + t,
+          en: 'Open until ' + date + ' at ' + t,
+          fr: 'Ouvert jusqu’au ' + date + ' à ' + t,
+          de: 'Geöffnet bis ' + date + ' um ' + t + ' Uhr',
+          nl: 'Open tot ' + date + ' om ' + t,
+        }[language];
+      }
       return {
         ca: 'Obert fins a les ' + t,
         en: 'Open until ' + t,
@@ -89,6 +110,14 @@ export function localizeSchedule(info: ScheduleInfo) {
         nl: 'Open tot ' + t,
       }[language];
     }
+    if (info.open)
+      return {
+        ca: 'Obert ara.',
+        en: 'Open now.',
+        fr: 'Ouvert actuellement.',
+        de: 'Jetzt geöffnet.',
+        nl: 'Nu geopend.',
+      }[language];
     const next = info.nextOpening;
     if (!next)
       return {

@@ -80,26 +80,44 @@ for (const priced of [false, true])
         });
         const before = raw.prepare('SELECT count(*) n FROM stores').get().n;
         await page.goto(origin + '/mis-tiendas/nueva/importar?asistente=1');
-        await page.getByRole('button', { name: 'Yes', exact: true }).click();
-        await page.getByRole('textbox', { name: 'Your website or online menu' }).fill(source);
+        await page.getByRole('button', { name: 'Yes, I have a website', exact: true }).click();
+        await page.getByRole('textbox', { name: 'Website address' }).fill(source);
         await page
           .getByRole('checkbox', { name: /I authorize importing public business data/ })
           .check();
         await page.getByRole('button', { name: 'Continue', exact: true }).click();
-        await page.getByRole('heading', { name: 'We found' }).waitFor();
-        await page.getByText('1 products', { exact: true }).waitFor();
-        if (!priced) await page.getByText(/1 products without verified EUR prices/).waitFor();
-        else assert.equal(await page.getByText(/products without verified EUR prices/).count(), 0);
+        await page.getByRole('heading', { name: 'Here is what we have' }).waitFor();
+        await page
+          .locator('[data-stat=products] .asistente-summary-value')
+          .filter({ hasText: /^1$/ })
+          .waitFor();
+        if (!priced) {
+          const detail = page.locator('[data-summary-section=web]');
+          assert.match(
+            await detail.locator('summary').first().textContent(),
+            /1 without verified prices/,
+          );
+          await detail.locator('summary').first().click();
+          await page.getByText(/1 products without verified EUR prices/).waitFor();
+        } else
+          assert.equal(await page.getByText(/products without verified EUR prices/).count(), 0);
         await page.getByRole('button', { name: 'Review details', exact: true }).click();
         await page.getByRole('button', { name: 'Confirm category', exact: true }).click();
+        await page.getByRole('button', { name: 'Menu and orders', exact: true }).click();
         await page.getByRole('button', { name: 'Yes, correct', exact: true }).click();
         await page.getByRole('button', { name: 'Yes, correct', exact: true }).click();
         await page.getByRole('button', { name: 'Yes, correct', exact: true }).click();
         await page.getByRole('heading', { name: 'Review products and prices' }).waitFor();
         assert.equal(await page.locator('.revision-tabla tbody tr').count(), 1);
         const fields = page.locator('.revision-tabla tbody tr').first().locator('input');
-        assert.equal(await fields.nth(1).inputValue(), priced ? '9,50' : '');
-        if (!priced) await page.getByText(/Price or name missing/).waitFor();
+        assert.equal(await fields.nth(1).inputValue(), priced ? '9,50' : '0');
+        if (!priced) {
+          await page.getByText('Price pending (€0)', { exact: true }).waitFor();
+          assert.equal(
+            await page.locator('.revision-tabla tbody tr.revision-pending-row').count(),
+            1,
+          );
+        }
         assert.equal(raw.prepare('SELECT count(*) n FROM stores').get().n, before);
         assert.deepEqual(requests, [{ url: source, confirmed: true }]);
         assert.deepEqual(external, []);

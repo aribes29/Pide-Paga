@@ -1,4 +1,11 @@
 import type { Database } from './d1.js';
+import {
+  voiceConfig,
+  VOICE_DAY_MS,
+  VOICE_DAILY_CAP,
+  VOICE_RESERVE_NEURONS,
+  type VoiceTranscriptionEnv,
+} from './voice-transcription.js';
 import { browserRunConfig, type BrowserRenderEnv } from './adapters/cloudflare-browser-renderer.js';
 import {
   catalogTranslationIsConfigured,
@@ -18,7 +25,8 @@ import {
 } from './application/catalog-translation-budget.js';
 
 type Env = BrowserRenderEnv &
-  TranslationEnv & {
+  TranslationEnv &
+  VoiceTranscriptionEnv & {
     GOOGLE_MAPS_BROWSER_KEY?: string;
     GOOGLE_MAPS_GEOCODING_KEY?: string;
     GOOGLE_CLIENT_ID?: string;
@@ -78,6 +86,25 @@ export async function platformApiUsage(
           now >= nextDay - BROWSER_RUN_RESERVE_MS
         ? 'Bloqueada hasta el reinicio'
         : 'Disponible (según contador local)';
+  const whisper = voiceConfig(env);
+  const whisperAccount = env.CLOUDFLARE_WHISPER_ACCOUNT_ID?.toLowerCase() ?? '';
+  let voice: { total: number; audio: number; calls: number; blocked: number } | null = null;
+  if (/^[a-f0-9]{32}$/.test(whisperAccount)) {
+    try {
+      voice = await db
+        .prepare(
+          `SELECT COALESCE(SUM(reserved_neurons),0) AS total, COALESCE(SUM(audio_ms),0) AS audio, COUNT(*) AS calls,
+         EXISTS(SELECT 1 FROM voice_transcription_daily_blocks WHERE account_id=? AND day_start=?) AS blocked
+         FROM voice_transcription_reservations WHERE account_id=? AND day_start=?`,
+        )
+        .bind(whisperAccount, day, whisperAccount, day)
+        .first<{ total: number; audio: number; calls: number; blocked: number }>();
+    } catch {
+      /* Missing ledger means unknown usage. */
+    }
+  }
+  const voiceCap = whisper?.dailyCap ?? VOICE_DAILY_CAP;
+  const voiceRemaining = voice ? Math.max(0, voiceCap - voice.total) : null;
   const month = catalogTranslationPeriod(now);
   const nextMonth = catalogTranslationNextPeriod(now);
   const translationEnabled = catalogTranslationIsConfigured(env);
@@ -158,6 +185,48 @@ export async function platformApiUsage(
           time.format(nextDay) + ' (01:00/02:00 Madrid según horario)',
           browserStatus,
           cost('browser'),
+        ],
+      },
+      {
+        id: 'whisper',
+        cells: [
+          'Cloudflare Workers AI · Whisper',
+          voice
+            ? num.format(voice.total) +
+              ' neuronas reservadas · ' +
+              duration(voice.audio) +
+              ' de audio · ' +
+              num.format(voice.calls) +
+              ' llamadas'
+            : unknown,
+          '10.000 neuronas/día compartidas (Workers Free)',
+          num.format(voiceCap) +
+            ' neuronas/día; ' +
+            VOICE_RESERVE_NEURONS +
+            ' por clip; ' +
+            (whisper?.paid ? 'pago verificado y presupuesto global' : 'solo Free'),
+          voiceRemaining === null
+            ? unknown
+            : voice?.blocked
+              ? '0 (bloqueo del proveedor)'
+              : num.format(voiceRemaining) +
+                ' neuronas · ' +
+                num.format(Math.floor(voiceRemaining / VOICE_RESERVE_NEURONS)) +
+                ' clips (máx. 30 s)',
+          time.format(day + VOICE_DAY_MS) + ' (UTC; contador local)',
+          !whisper
+            ? 'Desactivada / falta configurar Free'
+            : whisper.paid &&
+                (total === null ||
+                  budgetCents === null ||
+                  total + whisper.maxMicros > budgetCents * 10000)
+              ? 'Bloqueada por presupuesto global'
+              : !voice
+                ? 'Contador no disponible'
+                : voice.blocked || voiceRemaining! < VOICE_RESERVE_NEURONS || now >= nextDay - 31000
+                  ? 'Bloqueada hasta el reinicio'
+                  : 'Disponible (según contador local; cuota compartida no verificada en tiempo real)',
+          cost('whisper'),
         ],
       },
       {

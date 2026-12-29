@@ -1,4 +1,5 @@
 import type { Database } from './d1.js';
+import { validRange, rangeLabel } from './domain/hours-range.ts';
 import { pickupHoursVariants } from './language-store-info.js';
 import type { LocalizedVariants, PublishedDay } from './language-store-info.js';
 
@@ -11,7 +12,6 @@ const labels: Readonly<Record<string, string>> = {
   sat: 'sáb',
   sun: 'dom',
 };
-const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 /** This is the shop's published weekly schedule, not the pickup partner's hours. */
 export async function configuredShopHoursLabels(
@@ -42,12 +42,10 @@ export async function configuredShopHoursLabels(
         !('end' in slot) ||
         typeof slot.start !== 'string' ||
         typeof slot.end !== 'string' ||
-        !time.test(slot.start) ||
-        !time.test(slot.end) ||
-        slot.start >= slot.end
+        !validRange({ start: slot.start, end: slot.end })
       )
         return '';
-      return slot.start + '–' + slot.end;
+      return rangeLabel({ start: slot.start, end: slot.end });
     };
     const first = 'first' in day ? valid(day.first) : '';
     const second = 'second' in day ? valid(day.second) : '';

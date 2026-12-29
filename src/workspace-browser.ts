@@ -5,6 +5,21 @@ import { cleanWorkspaceHistory } from './workspace-history.js';
 
 const main = document.querySelector<HTMLElement>('main[data-workspace]');
 const scope = main?.dataset.workspace;
+// The private store stylesheet exposes these controls only for a new, opted-in
+// hospitality snapshot. Do not initialize new theme or translation behavior on
+// existing generic stores.
+const menuToolbar = main?.querySelector<HTMLElement>('.merchant-menu-toolbar');
+if (menuToolbar && getComputedStyle(menuToolbar).display !== 'none') {
+  for (const href of ['/idiomas.css', '/apariencia-plataforma.css']) {
+    if (document.querySelector(`link[href="${href}"]`)) continue;
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = href;
+    document.head.append(link);
+  }
+  for (const source of ['/idiomas.js', '/tema-plataforma.js']) void import(source).catch(() => {});
+}
+
 const changing = 'pide-paga:workspace-changing';
 const changed = 'pide-paga:workspace-changed';
 const load = 'pide-paga:workspace-load';
@@ -97,8 +112,27 @@ function renderView(doc: Document, next: HTMLElement, previous: HTMLElement | nu
   const cover = document.querySelector('.commerce-masthead > .client-hero');
   const nextCover = doc.querySelector('.commerce-masthead > .client-hero');
   if (cover && nextCover && !cover.isEqualNode(nextCover)) cover.replaceWith(nextCover);
+  // Noctiva only shows the language control in Ajustes. Internal navigation
+  // keeps the header mounted, so mirror just that control from the new view.
+  if (scope === '/tiendas/noctiva') {
+    const header = document.querySelector('.commerce-masthead .client-top-inner');
+    const nextHeader = doc.querySelector('.commerce-masthead .client-top-inner');
+    const currentPicker = header?.querySelector('[data-language-picker]')?.closest('label');
+    const nextPicker = nextHeader?.querySelector('[data-language-picker]')?.closest('label');
+    if (header && nextHeader) {
+      if (!nextPicker) currentPicker?.remove();
+      else if (!currentPicker) header.insertBefore(nextPicker, header.querySelector('#theme'));
+    }
+  }
   next.querySelectorAll('script').forEach((node) => node.remove());
   main.replaceChildren(...next.childNodes);
+  const currentTitle = document.querySelector('title');
+  const nextTitle = doc.querySelector('title');
+  if (currentTitle) {
+    const source = nextTitle?.getAttribute('data-i18n');
+    if (source) currentTitle.setAttribute('data-i18n', source);
+    else currentTitle.removeAttribute('data-i18n');
+  }
   document.title = doc.title;
   // The merchant footer stays mounted; a customer's cart summary is data.
   if (scope?.startsWith('/comprar/')) {

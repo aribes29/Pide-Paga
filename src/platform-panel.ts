@@ -7,6 +7,7 @@ import type { sbomSummary } from './platform-sbom.js';
 import type { PlatformTheme } from './platform-theme.js';
 import type { OwnerInvite, platformReport } from './platform-ops.js';
 import type { ApiUsageReport } from './platform-api-usage.js';
+import { sessionPolicyBounds, type SessionPolicy } from './platform-session-policy.js';
 const esc = (s: string) =>
   s.replace(
     /[&<>"']/g,
@@ -40,6 +41,12 @@ export function ownershipPanel(invitations: readonly OwnerInvite[], notice = '')
   );
 }
 type Shop = { slug: string; name: string; products: number; orders: number };
+export type PlatformPanelFeedback = {
+  field: string;
+  draft?: string;
+  rowDraft?: Record<string, string>;
+  themeDraft?: PlatformTheme;
+};
 export function platformPanel(
   stores: readonly Shop[],
   grants: readonly { slug: string; email: string }[],
@@ -57,7 +64,26 @@ export function platformPanel(
   maxRadius = DELIVERY_RADIUS_CEILING,
   radiusDraft?: string,
   apiUsage?: ApiUsageReport,
+  feedback?: PlatformPanelFeedback,
+  improvementHtml = '',
+  sessionPolicies: readonly SessionPolicy[] = [],
+  merchantSse = false,
 ) {
+  const value = (id: string, original = '') =>
+    feedback?.rowDraft?.[id] ?? (feedback?.field === id ? (feedback.draft ?? original) : original);
+  const fieldAttrs = (id: string, help = '') => {
+    const invalid = feedback?.field === id;
+    const described = [help, invalid ? 'admin-error-' + id : ''].filter(Boolean).join(' ');
+    return (
+      (invalid ? ' data-admin-error-focus aria-invalid="true" autofocus' : '') +
+      (described ? ' aria-describedby="' + esc(described) + '"' : '')
+    );
+  };
+  const fieldError = (id: string, text = notice) =>
+    feedback?.field === id
+      ? `<small class="platform-field-error" id="admin-error-${esc(id)}">${esc(text)}</small>`
+      : '';
+  const shownTheme = feedback?.themeDraft ?? theme;
   const shops = stores.filter((s) => s.slug !== 'pide-paga');
   const current = shops.find((s) => s.slug === selected) ?? shops[0];
   const pending = current && report.pending.find((i) => i.slug === current.slug);
@@ -73,7 +99,7 @@ export function platformPanel(
   <a href="/tiendas/${encodeURIComponent(current.slug)}">Entrar en ${esc(current.name)}</a>
   <p>Encargado actual: ${owner?.email ? esc(owner.email) : owner ? 'Correo aún no verificado' : 'Sin encargado asignado'}.</p>
   ${pending ? `<p>Invitación pendiente: ${esc(pending.email)} · vence el ${date.format(pending.expires_at)}.</p>${form('cancel-owner', '<button>Retirar invitación</button>')}` : ''}
-  ${form('invite-owner', '<label for="owner-email">Correo de Google del nuevo encargado</label><div class="platform-form-row"><input id="owner-email" type="email" name="email" maxlength="254" required><button>Preparar invitación</button></div><small>No se envía un correo. El destinatario verá la invitación en Mis tiendas al iniciar sesión y debe aceptarla. Hasta entonces, el encargado actual conserva el acceso.</small>')}
+  ${form('invite-owner', '<label for="owner-email">Correo de Google del nuevo encargado</label><div class="platform-form-row"><input id="owner-email" type="email" name="email" maxlength="254" required value="' + esc(value('owner-email')) + '"' + fieldAttrs('owner-email') + '><button>Preparar invitación</button></div>' + fieldError('owner-email') + '<small>No se envía un correo. El destinatario verá la invitación en Mis tiendas al iniciar sesión y debe aceptarla. Hasta entonces, el encargado actual conserva el acceso.</small>')}
   ${people.length ? `<h3>Accesos de personal del panel anterior</h3><ul>${people.map((g) => `<li>${form('revoke', hidden('email', g.email) + esc(g.email) + ' <button>Retirar permiso</button>')}</li>`).join('')}</ul>` : ''}
   <p><a class="platform-danger" href="${platformCentre}?borrar=${encodeURIComponent(current.slug)}">Borrar tienda</a></p></div>`
     : '';
@@ -98,14 +124,137 @@ export function platformPanel(
     : '';
   const feeForm = `<form class="platform-shop-actions" method="post" action="${platformCentre}">
     ${hidden('action', 'set-order-fee')}<label for="order-fee">Tarifa de referencia por pedido (€)</label>
-    <div class="platform-form-row"><input id="order-fee" name="fee" inputmode="decimal" maxlength="9" value="${esc(fee)}" required${feeError ? ' aria-invalid="true" aria-describedby="fee-error"' : ''}><button>Guardar tarifa</button></div>
-    ${feeError ? '<p id="fee-error">Introduce un importe válido en euros, con un máximo de dos decimales.</p>' : ''}
+    <div class="platform-form-row"><input id="order-fee" name="fee" inputmode="decimal" maxlength="9" value="${esc(fee)}" required${fieldAttrs('order-fee')}${feeError && !feedback ? ' aria-invalid="true" aria-describedby="fee-error"' : ''}><button>Guardar tarifa</button></div>
+    ${feeError ? (feedback ? fieldError('order-fee', 'Introduce un importe válido en euros, con un máximo de dos decimales.') : '<small id="fee-error" class="platform-field-error">Introduce un importe válido en euros, con un máximo de dos decimales.</small>') : ''}
     <small>Solo se guarda como referencia. No se cobra ni modifica los precios o pedidos.</small></form>`;
   const radiusForm = `<form class="platform-shop-actions" method="post" action="${platformCentre}" id="limite-de-reparto">
     ${hidden('action', 'set-delivery-radius')}<label for="platform-radius">Radio máximo de reparto (km)</label>
     <div class="platform-form-row"><input id="platform-radius" name="max_km" type="number" inputmode="numeric" min="1" max="${DELIVERY_RADIUS_CEILING}" step="1" required
-      value="${esc(radiusDraft ?? String(maxRadius))}" aria-describedby="platform-radius-help"><button>Guardar límite</button></div>
+      value="${esc(radiusDraft ?? String(maxRadius))}"${fieldAttrs('platform-radius', 'platform-radius-help')}><button>Guardar límite</button></div>
+    ${fieldError('platform-radius')}
     <small id="platform-radius-help">Límite general de 1 a ${DELIVERY_RADIUS_CEILING} km. No modifica radios guardados ni pedidos. Si alguna tienda ya supera el nuevo límite, ajusta antes su radio.</small></form>`;
+  const sessionLabels = {
+    customer: 'Cliente normal',
+    remembered: 'Cliente · Recordarme',
+    merchant: 'Tienda · Empleados y administradores',
+  };
+  const durationTip =
+    'La duración por inactividad y la duración máxima se aplican solo a nuevos inicios de sesión.';
+  const intervalTip =
+    'Se actualiza en la siguiente comprobación. Las comprobaciones pasivas no prolongan la sesión.';
+  const returnTip =
+    'También se comprueba al volver a la pestaña; cada pedido se valida en el servidor.';
+  const sessionTip = (id: string, title: string, message: string) =>
+    '<span class="session-tip"><button class="session-tip-trigger" type="button" aria-label="Información: ' +
+    esc(title) +
+    '" aria-describedby="' +
+    id +
+    '" aria-controls="' +
+    id +
+    '" aria-expanded="false" data-session-tip="' +
+    id +
+    '">ⓘ</button>' +
+    '<span class="session-tooltip" id="' +
+    id +
+    '" role="tooltip" popover="manual" hidden><strong>' +
+    esc(title) +
+    ':</strong> ' +
+    esc(message) +
+    '</span></span>';
+  const sessionIcons = {
+    customer:
+      '<circle cx="12" cy="8" r="3" fill="currentColor"/><path d="M5 19v-2a7 7 0 0 1 14 0v2Z" fill="currentColor"/>',
+    remembered:
+      '<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 6v6l4 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    merchant:
+      '<circle cx="12" cy="8" r="3" fill="currentColor"/><circle cx="5" cy="10" r="2" fill="currentColor"/><circle cx="19" cy="10" r="2" fill="currentColor"/><path d="M7 19v-2a5 5 0 0 1 10 0v2ZM2 19v-2a4 4 0 0 1 4-4v6ZM18 19v-6a4 4 0 0 1 4 4v2Z" fill="currentColor"/>',
+  };
+  const sessions =
+    '<table class="session-policy-table" aria-label="Políticas de sesión"><thead><tr>' +
+    '<th scope="col" class="session-mode-heading">Modo</th>' +
+    '<th scope="col">Inactividad (min)' +
+    sessionTip('session-tip-duration', 'Duración e inactividad', durationTip) +
+    '</th>' +
+    '<th scope="col">Máximo total (min)</th>' +
+    '<th scope="col">Consulta (s)' +
+    sessionTip('session-tip-interval', 'Intervalo de consulta', intervalTip) +
+    '</th>' +
+    '<th scope="col" class="session-save-heading" aria-label="Acciones"></th></tr></thead><tbody>' +
+    sessionPolicies
+      .map((policy) => {
+        const bounds = sessionPolicyBounds(policy.kind);
+        const formId = 'session-form-' + policy.kind;
+        const input = (
+          field: 'idle_minutes' | 'absolute_minutes' | 'poll_seconds',
+          label: string,
+          min: number,
+          max: number,
+        ) => {
+          const id = 'session-' + policy.kind + '-' + field;
+          return (
+            '<td class="session-policy-value"><label class="session-sr-only" for="' +
+            id +
+            '">' +
+            esc(sessionLabels[policy.kind] + ' · ' + label) +
+            '</label><input type="number" inputmode="numeric" id="' +
+            id +
+            '" name="' +
+            field +
+            '" form="' +
+            formId +
+            '" min="' +
+            min +
+            '" max="' +
+            max +
+            '" step="1" required value="' +
+            esc(value(id, String(policy[field]))) +
+            '"' +
+            fieldAttrs(id) +
+            '>' +
+            fieldError(id) +
+            '</td>'
+          );
+        };
+        const rowTip =
+          policy.kind === 'merchant'
+            ? sessionTip(
+                'session-tip-merchant',
+                'Tienda',
+                merchantSse
+                  ? 'SSE activo (cada 3 s); el intervalo de consulta se usa como respaldo.'
+                  : 'Consulta periódica; SSE no está habilitado en este entorno.',
+              )
+            : sessionTip('session-tip-' + policy.kind, 'Al volver a la pestaña', returnTip);
+        return (
+          '<tr class="session-policy-row" data-session-policy="' +
+          policy.kind +
+          '">' +
+          '<th scope="row" class="session-policy-mode"><span class="session-mode-content"><span class="session-mode-icon session-mode-' +
+          policy.kind +
+          '"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+          sessionIcons[policy.kind] +
+          '</svg></span><span class="session-mode-label">' +
+          (policy.kind === 'merchant'
+            ? 'Tienda · Empleados y <span class="session-mode-tail">administradores' +
+              rowTip +
+              '</span>'
+            : esc(sessionLabels[policy.kind]) + rowTip) +
+          '</span></span></th>' +
+          input('idle_minutes', 'Inactividad (min)', 1, bounds.maxMinutes) +
+          input('absolute_minutes', 'Máximo total (min)', 1, bounds.maxMinutes) +
+          input('poll_seconds', 'Consulta (s)', bounds.minPoll, bounds.maxPoll) +
+          '<td class="session-policy-save"><form id="' +
+          formId +
+          '" method="post" action="' +
+          platformCentre +
+          '">' +
+          hidden('action', 'set-session-policy') +
+          hidden('kind', policy.kind) +
+          '<button class="session-save-button" type="submit">Guardar</button></form></td></tr>'
+        );
+      })
+      .join('') +
+    '</tbody></table>';
   const health = report.health.length
     ? table(
         ['Pantalla o ruta', 'Solicitudes', 'Mediana', 'p95', 'Errores 5xx'],
@@ -169,8 +318,8 @@ export function platformPanel(
           ? `
       <form method="post" action="${platformCentre}#usuarios-plataforma">${hidden('action', 'revoke-user')}${hidden('email', user.email)}
         <label for="confirm-revoke-email">Escribe el correo para revocar el acceso</label>
-        <div class="platform-form-row"><input id="confirm-revoke-email" name="confirm_email" type="email" required maxlength="254" autocomplete="off">
-        <button class="platform-danger">Revocar acceso y cerrar sesiones</button></div>
+        <div class="platform-form-row"><input id="confirm-revoke-email" name="confirm_email" type="email" required maxlength="254" autocomplete="off" value="${esc(value('confirm-revoke-email'))}"${fieldAttrs('confirm-revoke-email')}>
+        <button class="platform-danger">Revocar acceso y cerrar sesiones</button></div>${fieldError('confirm-revoke-email')}
         <small>Bloquea nuevos inicios de sesión en todos los modos. No borra pedidos ni datos de las tiendas.</small>
       </form>`
           : ''
@@ -180,8 +329,8 @@ export function platformPanel(
   const users = `<section class="platform-shop-actions" id="usuarios-plataforma"><h3>Usuarios y accesos</h3>
     <form method="post" action="${platformCentre}#usuarios-plataforma">${hidden('action', 'lookup-user')}
       <label for="lookup-user-email">Correo del usuario</label><div class="platform-form-row">
-      <input id="lookup-user-email" name="email" type="email" maxlength="254" value="${esc(user?.email ?? '')}" required autocomplete="off"><button>Consultar usuario</button>
-      </div></form>${who}</section>`;
+      <input id="lookup-user-email" name="email" type="email" maxlength="254" value="${esc(value('lookup-user-email', user?.email ?? ''))}" required autocomplete="off"${fieldAttrs('lookup-user-email')}><button>Consultar usuario</button>
+      </div>${fieldError('lookup-user-email')}</form>${who}</section>`;
   const inventories = sbom
     ? `<section class="platform-shop-actions" id="inventario-sbom"><h3>Inventario de dependencias (SBOM)</h3>
     <p>Descarga el inventario npm en CycloneDX. «Completo» incluye también las herramientas de desarrollo y compilación.</p>
@@ -218,7 +367,7 @@ export function platformPanel(
   const usage = apiUsage
     ? `<p>Consumo registrado por Pide-Paga; los usos en otros entornos o aplicaciones de la misma cuenta no se incluyen. Cloudflare reserva tiempo antes de solicitar y Google reserva caracteres antes de traducir. La cuota del proveedor no equivale al margen disponible de esta plataforma.</p>
   <div class="platform-table"><table><thead><tr>${['API', 'Consumo local', 'Cuota gratuita de referencia', 'Límite Pide-Paga', 'Disponible local', 'Reinicio local', 'Estado', 'Coste facturado'].map((h) => '<th scope="col">' + h + '</th>').join('')}</tr></thead><tbody>${apiUsage.rows.map((r) => '<tr data-api-usage="' + esc(r.id) + '">' + r.cells.map((c) => '<td>' + esc(c) + '</td>').join('') + '</tr>').join('')}</tbody></table></div>
-  <form method="post" action="${platformCentre}" class="platform-shop-actions">${hidden('action', 'set-api-budget')}<label for="api-budget">Presupuesto global mensual (€)</label><div class="platform-form-row"><input id="api-budget" name="budget" inputmode="decimal" maxlength="9" value="${apiUsage.budgetCents === null ? '' : esc((apiUsage.budgetCents / 100).toFixed(2))}" required><button>Guardar presupuesto</button></div><small>El presupuesto no activa proveedores ni planes de pago. Cero permite las cuotas gratuitas verificadas.</small></form><p data-api-spend-summary>${esc(apiUsage.spendSummary)}</p><p><strong>Total facturado (mes): no disponible.</strong> Las reservas son límites preventivos de gasto, no facturas. Los servicios de facturación no están conectados.</p>
+  <form method="post" action="${platformCentre}" class="platform-shop-actions">${hidden('action', 'set-api-budget')}<label for="api-budget">Presupuesto global mensual (€)</label><div class="platform-form-row"><input id="api-budget" name="budget" inputmode="decimal" maxlength="9" value="${esc(value('api-budget', apiUsage.budgetCents === null ? '' : (apiUsage.budgetCents / 100).toFixed(2)))}" required${fieldAttrs('api-budget')}><button>Guardar presupuesto</button></div>${fieldError('api-budget')}<small>El presupuesto no activa proveedores ni planes de pago. Cero permite las cuotas gratuitas verificadas.</small></form><p data-api-spend-summary>${esc(apiUsage.spendSummary)}</p><p><strong>Total facturado (mes): no disponible.</strong> Las reservas son límites preventivos de gasto, no facturas. Los servicios de facturación no están conectados.</p>
   <small data-api-updated>Última lectura: ${esc(apiUsage.updatedAt)} · se actualiza cada 15 s mientras esta sección esté abierta.</small><button type="button" data-api-refresh>Actualizar consumo</button>`
     : '<p>Contadores no disponibles.</p>';
   const appearance = `<p>Solo cambia el inicio de sesión, los dos listados de tiendas y este panel. Cada comercio conserva su propia apariencia.</p><form method="post" action="${platformCentre}" data-platform-theme>${hidden('action', 'theme')}
@@ -227,7 +376,7 @@ export function platformPanel(
       (
         mode,
       ) => `<fieldset data-palette><legend>${mode === 'night' ? 'Modo noche' : 'Modo claro'}</legend>
-  <div class="platform-swatches">${(Object.keys(paletteLabels) as Array<keyof typeof paletteLabels>).map((key) => `<label>${paletteLabels[key]} <input type="color" name="${mode}-${key}" data-swatch="${key}" value="${theme[mode][key]}"></label>`).join('')}</div>
+  <div class="platform-swatches">${(Object.keys(paletteLabels) as Array<keyof typeof paletteLabels>).map((key) => `<label>${paletteLabels[key]} <input id="${mode}-${key}" type="color" name="${mode}-${key}" data-swatch="${key}" value="${esc(shownTheme[mode][key])}"${fieldAttrs(mode + '-' + key)}>${fieldError(mode + '-' + key)}</label>`).join('')}</div>
   <div class="platform-preview" data-platform-preview><div><strong>Pide-Paga</strong><small>Acceso y listados</small><span>Continuar</span></div></div></fieldset>`,
     )
     .join('')}</div><button>Guardar apariencia</button></form>`;
@@ -241,6 +390,8 @@ export function platformPanel(
   ${part(4, 'Auditoría', 'Quién cambió qué y cuándo', audit, open)}
   ${part(5, 'Apariencia de la plataforma', 'Paletas para el inicio, listados y administración', appearance, open)}
   ${part(6, 'Consumo de API', 'Cuotas gratuitas, consumo, reinicio y coste', usage, open)}
+  ${part(7, 'Solicitudes de mejora', 'Peticiones de los comercios y estado', improvementHtml, open)}
+  ${part(8, 'Sesiones', 'Duración, inactividad y comprobación', sessions, open)}
   <footer><a href="/mis-tiendas">← Volver a Mis tiendas</a><form method="post" action="/auth/google/salir"><button>Cerrar sesión</button></form></footer>
   </main></body></html>`;
 }

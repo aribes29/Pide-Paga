@@ -54,21 +54,26 @@ const mode=/^\\/comprar(?:\\/|$)/.test(location.pathname)?'cliente':
   /^\\/(?:tiendas|mis-tiendas)(?:\\/|$)/.test(location.pathname)?'tienda':null;
 if(mode){
   const suffix='?modo='+mode;
-  let channel,timer,watchdog,pending=false,closed=false,retryAt=0;
+  let channel,timer,watchdog,pending=false,closed=false,retryAt=0,pollSeconds=mode==='cliente'?600:5;
   const stop=()=>{closed=true;clearTimeout(timer);clearTimeout(watchdog);channel?.close();channel=undefined;};
   const leave=()=>{stop();location.replace('/?sesion=finalizada');};
-  function next(){if(!closed)timer=setTimeout(check,4500+Math.random()*1000);}
+  function next(){if(!closed&&!(mode==='cliente'&&document.hidden))timer=setTimeout(check,pollSeconds*1000);}
   function failed(){clearTimeout(watchdog);channel?.close();channel=undefined;retryAt=Date.now()+20000;check();}
   function heartbeat(){clearTimeout(watchdog);watchdog=setTimeout(failed,35000);}
   async function check(){
-    if(closed||pending)return;
+    if(closed||pending||(mode==='cliente'&&document.hidden))return;
     clearTimeout(timer);
     pending=true;
     try{
       const answer=await fetch('/sesion/estado'+suffix,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(6000)});
       if(closed)return;
       if(answer.status===401){leave();return;}
-      if(answer.status===204&&answer.headers.get('X-Session-SSE')==='1'&&!channel&&'EventSource' in window&&Date.now()>=retryAt){
+      if(answer.status===204){
+        const seconds=Number(answer.headers.get('X-Session-Poll-Seconds'));
+        const min=mode==='cliente'?60:5,max=mode==='cliente'?1800:60;
+        if(Number.isSafeInteger(seconds)&&seconds>=min&&seconds<=max)pollSeconds=seconds;
+      }
+      if(mode==='tienda'&&answer.status===204&&answer.headers.get('X-Session-SSE')==='1'&&!channel&&'EventSource' in window&&Date.now()>=retryAt){
         channel=new EventSource('/sesion/eventos'+suffix);
         channel.addEventListener('revoked',leave);
         channel.addEventListener('ready',heartbeat);
@@ -80,7 +85,8 @@ if(mode){
     finally{pending=false;if(!channel)next();}
   }
   addEventListener('online',check);
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')check();});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')check();else if(mode==='cliente')clearTimeout(timer);});
+  addEventListener('focus',check);
   addEventListener('pagehide',stop);
   addEventListener('pageshow',event=>{if(event.persisted){closed=false;check();}});
   check();

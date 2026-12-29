@@ -37,8 +37,9 @@ test('alta manual por categoría: perfil reutilizable, sin catálogo ni identida
         body: new URLSearchParams({ name, category }),
       });
     assert.equal(categories.length, 7);
-    const form = await (await request('/mis-tiendas/nueva', { headers })).text();
-    assert.match(form, /name="category"/);
+    const form = await request('/mis-tiendas/nueva', { headers });
+    assert.equal(form.status, 303);
+    assert.equal(form.headers.get('Location'), '/mis-tiendas/nueva/importar');
     assert.equal((await post('Inválida', 'Ropa')).status, 422);
     for (const [i, category] of categories.entries()) {
       const slug = 'prueba-' + i,

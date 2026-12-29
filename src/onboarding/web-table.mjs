@@ -40,7 +40,72 @@ function hidden(a) {
     )
   );
 }
-function parse(html, links = false) {
+// Keep literal strings intact; CSS comments only have meaning outside strings.
+function withoutCssComments(block) {
+  let css = '';
+  let start = 0;
+  let quote = '';
+  for (let i = 0; i < block.length; i++) {
+    const ch = block[i];
+    if (ch === '\\') {
+      i++;
+    } else if (quote) {
+      if (ch === quote) quote = '';
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === '/' && block[i + 1] === '*') {
+      css += block.slice(start, i) + ' ';
+      const end = block.indexOf('*/', i + 2);
+      if (end < 0) return css;
+      start = end + 2;
+      i = end + 1;
+    }
+  }
+  return css + block.slice(start);
+}
+
+// Yield structural tokens only, ignoring quoted and parenthesized values.
+// A semicolon inside url(...) or a quoted content value is not a separator.
+function* cssStructuralTokens(css) {
+  let quote = '';
+  let parentheses = 0;
+  for (let i = 0; i < css.length; i++) {
+    const ch = css[i];
+    if (ch === '\\') i++;
+    else if (quote) {
+      if (ch === quote) quote = '';
+    } else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === '(') parentheses++;
+    else if (ch === ')' && parentheses) parentheses--;
+    else if (!parentheses) {
+      const legacyDelimiter = css.startsWith('<!--', i)
+        ? '<!--'
+        : css.startsWith('-->', i)
+          ? '-->'
+          : '';
+      if (legacyDelimiter) {
+        yield [i, legacyDelimiter];
+        i += legacyDelimiter.length - 1;
+      } else if ('{};'.includes(ch)) {
+        yield [i, ch];
+      }
+    }
+  }
+}
+
+function cssDeclarations(css) {
+  const declarations = [];
+  let start = 0;
+  for (const [i, ch] of cssStructuralTokens(css)) {
+    if (ch !== ';') continue;
+    declarations.push(css.slice(start, i));
+    start = i + 1;
+  }
+  declarations.push(css.slice(start));
+  return declarations;
+}
+
+function parse(html, links = false, styles = []) {
   const root = { tag: 'root', hide: false, children: [] },
     stack = [root];
   const token =
@@ -77,7 +142,14 @@ function parse(html, links = false) {
     if (['script', 'style', 'textarea', 'title'].includes(name)) {
       const closing = new RegExp('</' + name + '\\s*>', 'gi');
       closing.lastIndex = token.lastIndex;
-      if (!closing.exec(html)) return null;
+      const bodyStart = token.lastIndex;
+      const close = closing.exec(html);
+      if (!close) return null;
+      if (
+        name === 'style' &&
+        stack.every((n) => !['template', 'noscript', 'iframe', 'object', 'svg'].includes(n.tag))
+      )
+        styles.push(html.slice(bodyStart, close.index));
       token.lastIndex = closing.lastIndex;
       continue;
     }
@@ -477,7 +549,8 @@ function heading(n, allowed) {
   return text(one(elements(n).filter((c) => allowed.includes(c.tag))) ?? { children: [] });
 }
 export function htmlSemantico(html, candidato = () => '', fuente = '') {
-  const root = parse(html, true),
+  const styles = [];
+  const root = parse(html, true, styles),
     tienda = {},
     dudas = [],
     productos = [],
@@ -643,14 +716,17 @@ export function htmlSemantico(html, candidato = () => '', fuente = '') {
         times = slots.map((s) =>
           /^((?:[01]\d|2[0-3]):[0-5]\d)-((?:[01]\d|2[0-3]):[0-5]\d)$/u.exec(s),
         );
-      const valid = slots.length <= 2 && times.every((t) => t && t[1] < t[2]);
+      const valid =
+        slots.length <= 2 &&
+        times.every((t) => t && t[1] !== t[2]) &&
+        (times.length < 2 || (times[0][1] < times[0][2] && times[0][2] <= times[1][1]));
       for (let i = start; i <= end; i++) {
         horarioFuente.push({ day: i, value });
         if (valid) found[i].push(slots.join(', '));
       }
       if (!valid && !/^(?:cerrado|tancat|closed|ferme|geschlossen|gesloten)$/i.test(clave(value)))
         dudas.push(
-          'Horario declarado pendiente de revisar (no admite cierre al día siguiente): ' +
+          'Horario declarado pendiente de revisar (franjas inválidas o solapadas): ' +
             label +
             ' ' +
             value +
@@ -667,6 +743,85 @@ export function htmlSemantico(html, candidato = () => '', fuente = '') {
       }
       return anterior || values[0] || '';
     });
+  // Read only CSS declarations attached to one typed CMS dish record and its
+  // explicit photo container. No stylesheets are fetched or executed.
+  const backgroundPhotos = new Map();
+  for (const block of styles) {
+    const css = withoutCssComments(block);
+    const frames = [];
+    let ruleStart = 0;
+    let statementPossible = true;
+    for (const [i, ch] of cssStructuralTokens(css)) {
+      if (ch === '<!--' || ch === '-->') {
+        // CSS ignores these legacy HTML delimiters between top-level rules.
+        // Never strip them from a declaration, nested rule or selector prelude.
+        if (!frames.length) {
+          while (ruleStart < i && /\s/u.test(css[ruleStart])) ruleStart++;
+          if (ruleStart === i) ruleStart = i + ch.length;
+        }
+        continue;
+      }
+      if (
+        ch === ';' &&
+        statementPossible &&
+        (!frames.length || /^@(?:media|supports)\b/i.test(frames.at(-1).selector))
+      ) {
+        const statement = css.slice(ruleStart, i).trim();
+        if (!statement || statement.startsWith('@')) {
+          // Standalone at-rules do not own any later selector. No external
+          // stylesheet is fetched, even when @import appears.
+          ruleStart = i + 1;
+        } else {
+          // A malformed prelude remains invalid. Do not repeatedly scan it.
+          statementPossible = false;
+        }
+        continue;
+      }
+      if (ch === '{') {
+        const parent = frames.at(-1);
+        const selector = css.slice(ruleStart, i).trim();
+        if (parent) parent.nested = true;
+        if (frames.length >= 64) break;
+        // A responsive declaration is still a candidate, but conflicting
+        // responsive URLs will remain ambiguous. Do not descend into unknown
+        // at-rules such as keyframes or font-face.
+        frames.push({
+          selector,
+          start: i + 1,
+          nested: false,
+          allowed: !parent || (parent.allowed && /^@(?:media|supports)\b/i.test(parent.selector)),
+        });
+        ruleStart = i + 1;
+        statementPossible = true;
+      } else if (ch === '}' && frames.length) {
+        const frame = frames.pop();
+        ruleStart = i + 1;
+        statementPossible = true;
+        if (frame.nested || !frame.allowed) continue;
+        const { selector } = frame;
+        const declarations = css.slice(frame.start, i);
+        const photos = cssDeclarations(declarations)
+          .map((d) =>
+            /^\s*background-image\s*:\s*url\(\s*(?:"([^"\\]+)"|'([^'\\]+)')\s*\)\s*(?:!\s*important\s*)?$/i.exec(
+              d,
+            ),
+          )
+          .filter(Boolean);
+        if (photos.length !== 1) continue;
+        for (const part of selector.split(',')) {
+          const match =
+            /^\.e-loop-item-(\d+)\s+\.elementor-element\.elementor-element-([a-f0-9]+)(?::not\(\.placeholder\))?$/i.exec(
+              part.trim(),
+            );
+          if (!match) continue;
+          const key = match[1] + ':' + match[2];
+          const urls = backgroundPhotos.get(key) || new Set();
+          urls.add(candidato(photos[0][1] ?? photos[0][2]) || '');
+          backgroundPhotos.set(key, urls);
+        }
+      }
+    }
+  }
   // Explicit CMS menu taxonomy, not generic H2/H3 scraping. A real catalogue
   // section owns typed dish records, each with a separate heading and text.
   function menuLoop(section) {
@@ -721,6 +876,14 @@ export function htmlSemantico(html, candidato = () => '', fuente = '') {
       const etiqueta = one(within(body, (n) => cls(n, /^plato-etiqueta$/i)));
       const label = etiqueta ? text(etiqueta) : '';
       const valid = centimos(precio) !== null;
+      const photoContainer = one(within(card, (n) => cls(n, /^lp-plato-foto$/i)));
+      const recordId = /(?:^|\s)e-loop-item-(\d+)(?:\s|$)/.exec(card.a.class || '')?.[1];
+      const photoId = photoContainer?.a['data-id'];
+      const candidates =
+        recordId && photoId && cls(card, /^has-post-thumbnail$/i)
+          ? backgroundPhotos.get(recordId + ':' + photoId)
+          : null;
+      const webFotoUrl = candidates?.size === 1 ? [...candidates][0] : '';
       productos.push({
         nombre,
         categoria,
@@ -728,6 +891,7 @@ export function htmlSemantico(html, candidato = () => '', fuente = '') {
         precio: valid ? precio : '',
         precioOriginal: raw,
         sinPrecioWeb: !evidence,
+        ...(webFotoUrl ? { webFotoUrl } : {}),
         ...(evidence && !raw ? { precioConflicto: true } : {}),
         ingredientes: '',
         extras: [],

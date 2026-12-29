@@ -178,3 +178,167 @@ test('Google Maps está acotado al encargado y no abre permisos externos en el p
     raw.close();
   }
 });
+
+test('cada error de Ajustes devuelve el identificador de su campo, sin guardar', async () => {
+  const { request, raw } = setup();
+  try {
+    const Cookie = await merchantLogin(request, 'owner-fixture', owner);
+    const baseline = raw
+      .prepare("SELECT * FROM store_operating_settings WHERE store_slug='noctiva'")
+      .get();
+    const cases = [
+      ['address', { address: '' }],
+      ['latitude', { latitude: '91' }],
+      ['longitude', { longitude: '181' }],
+      ['radius_km', { radius_km: '999' }],
+      ['shipping_cents', { shipping_cents: '-1' }],
+      ['free_shipping_cents', { free_shipping_cents: '1.999' }],
+      ['minimum_order_cents', { minimum_order_cents: 'abc' }],
+      ['lead_hours', { lead_hours: '25' }],
+      ['directory_category', { directory_category: 'not-a-category' }],
+      ['directory_locality', { directory_locality: 'x'.repeat(101) }],
+      ['hours_mon_first_start', { hours_mon_first_start: '' }],
+      ['hours_mon_first_end', { hours_mon_first_end: '09:00' }],
+      ['hours_mon_second_start', { hours_mon_second_start: '12:00' }],
+      ['hours_mon_second_end', { hours_mon_second_end: '17:00' }],
+      ['contact_phone', { contact_phone: '123' }],
+      ['contact_email', { contact_email: 'user@domain' }],
+      ['contact_whatsapp', { contact_whatsapp: 'abc' }],
+      ['payment_method', { payment_present: '1' }],
+      ['payment_phone', { payment_present: '1', payment_method: 'bizum', payment_phone: '123' }],
+      ['payment_iban', { payment_present: '1', payment_method: 'transfer', payment_iban: 'ES12' }],
+      ['payment_cash', { payment_present: '1', payment_method: 'cash' }],
+      [
+        'payment_bizum_note',
+        {
+          payment_present: '1',
+          payment_method: 'bizum',
+          payment_phone: '612345678',
+          payment_bizum_note: 'x'.repeat(281),
+        },
+      ],
+    ];
+    for (const [field, values] of cases) {
+      const bad = await request(postPath, {
+        method: 'POST',
+        headers: { Cookie, Origin: origin },
+        body: sample(values),
+      });
+      assert.equal(bad.status, 422, field);
+      assert.match(
+        await bad.text(),
+        new RegExp('data-settings-error-field="' + field + '"'),
+        field,
+      );
+    }
+    const fields = {
+      exception_present: '1',
+      exception_from: '2027-01-03',
+      exception_to: '',
+      exception_mode: 'open',
+      exception_start: '09:00',
+      exception_end: '12:00',
+      exception_note: '',
+    };
+    for (const [field, value] of [
+      ['exception_from', ''],
+      ['exception_to', '2027-01-02'],
+      ['exception_start', 'bad'],
+      ['exception_end', '09:00'],
+      ['exception_note', 'x'.repeat(101)],
+    ]) {
+      const bad = await request(postPath, {
+        method: 'POST',
+        headers: { Cookie, Origin: origin },
+        body: sample({ ...fields, [field]: value }),
+      });
+      assert.equal(bad.status, 422, field);
+      assert.match(
+        await bad.text(),
+        new RegExp('data-settings-error-field="' + field + '"'),
+        field,
+      );
+    }
+    assert.deepEqual(
+      raw.prepare("SELECT * FROM store_operating_settings WHERE store_slug='noctiva'").get(),
+      baseline,
+    );
+  } finally {
+    raw.close();
+  }
+});
+
+test('horario nocturno en Ajustes conserva antelación, rechaza solapamiento y muestra disponibilidad al cliente', async () => {
+  const { request, raw } = setup();
+  try {
+    const Cookie = await merchantLogin(request, 'owner-hours-night', owner);
+    const post = (body) =>
+      request(postPath, { method: 'POST', headers: { Cookie, Origin: origin }, body });
+    const night = sample({
+      hours_mon_mode: 'closed',
+      hours_sun_mode: 'open',
+      hours_sun_first_start: '20:00',
+      hours_sun_first_end: '02:00',
+      lead_hours: '24',
+    });
+    const good = await post(night);
+    assert.equal(good.status, 303);
+    const baseline = raw
+      .prepare(
+        "SELECT hours_json,exceptions_json,lead_hours FROM store_operating_settings WHERE store_slug='noctiva'",
+      )
+      .get();
+    assert.equal(baseline.lead_hours, 24);
+    assert.deepEqual(JSON.parse(baseline.hours_json).sun.first, { start: '20:00', end: '02:00' });
+    const bad = new URLSearchParams(night);
+    bad.set('hours_mon_mode', 'open');
+    bad.set('hours_mon_first_start', '01:45');
+    bad.set('hours_mon_first_end', '09:00');
+    bad.delete('hours_mon_second_start');
+    bad.delete('hours_mon_second_end');
+    const invalid = await post(bad);
+    assert.equal(invalid.status, 422);
+    assert.match(await invalid.text(), /data-settings-error-field="hours_mon_first_start"/);
+    assert.deepEqual(
+      raw
+        .prepare(
+          "SELECT hours_json,exceptions_json,lead_hours FROM store_operating_settings WHERE store_slug='noctiva'",
+        )
+        .get(),
+      baseline,
+    );
+    const now = Date.parse('2026-12-28T00:30:00Z');
+    const login = await request('/auth/google?modo=cliente', {}, now);
+    const callback = await request(
+      '/auth/google/callback?code=fixture&state=' +
+        new URL(login.headers.get('Location')).searchParams.get('state'),
+      { headers: { Cookie: login.headers.getSetCookie()[0].split(';')[0] } },
+      now,
+      async () => ({ subject: 'hours-night-customer', email: 'night-customer@example.com' }),
+    );
+    const customer = callback.headers.getSetCookie().at(-1).split(';')[0];
+    const get = (path, time = now) => request(path, { headers: { Cookie: customer } }, time);
+    const open = await get('/comprar/noctiva');
+    assert.equal(open.status, 200);
+    assert.match(await open.text(), /Abierto hasta las 02:00/);
+    const closed = await get('/comprar/noctiva', Date.parse('2026-12-28T01:00:00Z'));
+    assert.match(await closed.text(), /Cerrado ahora\. Abre/);
+    const holiday = new URLSearchParams(night);
+    for (const [key, value] of Object.entries({
+      exception_present: '1',
+      exception_from: '2026-12-28',
+      exception_to: '2026-12-28',
+      exception_mode: 'closed',
+      exception_start: '',
+      exception_end: '',
+      exception_note: 'Festivo ficticio',
+    }))
+      holiday.set(key, value);
+    assert.equal((await post(holiday)).status, 303);
+    const holidayPage = await get('/comprar/noctiva');
+    assert.match(await holidayPage.text(), /Cerrado ahora\. Abre/);
+    assert.match(await (await get('/comprar/noctiva')).text(), /Festivo ficticio/);
+  } finally {
+    raw.close();
+  }
+});

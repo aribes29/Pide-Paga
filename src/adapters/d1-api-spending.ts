@@ -6,18 +6,27 @@ import { catalogTranslationPeriod } from '../application/catalog-translation-bud
 export class D1ApiSpend implements ApiSpendPort {
   constructor(private readonly db: Database) {}
   async reserve(service: MeteredApi, micros: number, now: number) {
+    return !!(await this.reserveTracked(service, micros, now));
+  }
+  async release(reservationId: string) {
+    await this.db
+      .prepare('DELETE FROM platform_api_spend WHERE reservation_id=? RETURNING reservation_id')
+      .bind(reservationId)
+      .first();
+  }
+  async reserveTracked(service: MeteredApi, micros: number, now: number): Promise<string | null> {
     if (
-      !['browser', 'translation', 'maps'].includes(service) ||
+      !['browser', 'translation', 'maps', 'whisper'].includes(service) ||
       !Number.isSafeInteger(micros) ||
       micros <= 0 ||
       micros > 999999990000 ||
       !Number.isSafeInteger(now) ||
       now < 0
     )
-      return false;
+      return null;
     try {
       const period = catalogTranslationPeriod(now);
-      if (!Number.isSafeInteger(period) || period < 0) return false;
+      if (!Number.isSafeInteger(period) || period < 0) return null;
       const id = crypto.randomUUID();
       const result = await this.db
         .prepare(
@@ -27,9 +36,9 @@ export class D1ApiSpend implements ApiSpendPort {
         )
         .bind(id, service, period, micros, now, micros, period)
         .first<{ reservation_id: string }>();
-      return result?.reservation_id === id;
+      return result?.reservation_id === id ? id : null;
     } catch {
-      return false;
+      return null;
     }
   }
 }

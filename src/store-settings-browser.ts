@@ -1,4 +1,20 @@
-export {};
+import { focusSettingsField, settingsField } from './settings-focus.js';
+import {
+  isLocalTime,
+  overlappingExceptionTail,
+  overlappingWeeklyStart,
+  rangeLabel,
+  rangesOverlap,
+  validRange,
+} from './domain/hours-range.js';
+import { updatePaymentPreview } from './settings-payment-copy.js';
+import { setupContactUX, refreshContactTeamSummary } from './settings-contact-browser.js';
+import { setupInvitationLinkOwner } from './settings-team-invitation-browser.js';
+import {
+  currentHoursLanguage,
+  hoursText,
+  setupHoursVisual,
+} from './settings-hours-presentation.js';
 
 let mount: AbortController | undefined;
 function setup() {
@@ -17,6 +33,24 @@ function setup() {
   const link = form.querySelector<HTMLAnchorElement>('[data-store-map-link]')!;
   const load = form.querySelector<HTMLButtonElement>('[data-load-store-map]');
   const auto = form.hasAttribute('data-noctiva-settings');
+  // The browser validates multiple fields in one pass. Focus only the first.
+  let firstNativeError: HTMLElement | undefined;
+  form.addEventListener(
+    'invalid',
+    (event) => {
+      if (!(event.target instanceof HTMLElement)) return;
+      if (firstNativeError) {
+        event.preventDefault();
+        return;
+      }
+      firstNativeError = event.target;
+      focusSettingsField(firstNativeError);
+      queueMicrotask(() => {
+        firstNativeError = undefined;
+      });
+    },
+    { ...options, capture: true },
+  );
   const storeSlug = new URL(form.action, location.href).pathname.split('/')[2];
   const find = form.querySelector<HTMLButtonElement>('[data-map-find]');
   let requestedAddress: string | undefined;
@@ -103,7 +137,14 @@ function setup() {
   find?.addEventListener(
     'click',
     () => {
-      if (!ready || !frame || !address.value.trim()) return;
+      if (!ready || !frame) return;
+      if (!address.value.trim()) {
+        if (feedback)
+          feedback.textContent =
+            'Para activar el reparto, indica la dirección y sitúa la tienda en el mapa o introduce sus coordenadas.';
+        focusSettingsField(address);
+        return;
+      }
       requestedAddress = address.value.trim();
       if (feedback) feedback.textContent = 'Buscando la dirección en Google Maps.';
       frame.contentWindow?.postMessage(
@@ -146,6 +187,7 @@ function setup() {
         if (feedback)
           feedback.textContent =
             'No se encontró la dirección. Sitúa el pin en el mapa o indica las coordenadas.';
+        focusSettingsField(address);
       } else if (
         ready &&
         (event.data.kind === 'pide-paga-map-pin' ||
@@ -190,10 +232,55 @@ function setup() {
     timer = window.setTimeout(showFallback, 16000);
   }
   load?.addEventListener('click', loadMap, options);
-  if (auto) loadMap();
+  if (auto) {
+    const deliveryConfig = form.querySelector<HTMLDetailsElement>('[data-delivery-config]');
+    if (!deliveryConfig || deliveryConfig.open) loadMap();
+    deliveryConfig?.addEventListener(
+      'toggle',
+      () => {
+        if (deliveryConfig.open && load && !frame && !load.disabled && load.hidden) loadMap();
+      },
+      options,
+    );
+  }
   setupHours(form, options);
   setupNoctivaSettings(form, options);
+  setupHoursVisual(form, options);
+  if (!auto) {
+    form.addEventListener('input', () => refreshContactFields(form), options);
+    form.addEventListener('change', () => refreshContactFields(form), options);
+    form.addEventListener(
+      'submit',
+      (event) => {
+        const field = refreshContactFields(form);
+        if (field) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          focusSettingsField(field);
+        }
+      },
+      { ...options, capture: true },
+    );
+  }
   refresh();
+  // A 422 response can replace the workspace; defer until its focus restoration ends.
+  const failedName = form.dataset.settingsErrorField;
+  if (failedName)
+    queueMicrotask(() => {
+      const field = settingsField(form, failedName, Number(form.dataset.settingsErrorIndex) || 0);
+      if (options.signal.aborted || !field) return;
+      const paymentGroup = field.closest<HTMLElement>('[data-payment-fields]');
+      if (paymentGroup) paymentGroup.hidden = false;
+      field.setAttribute('aria-invalid', 'true');
+      if (document.getElementById('settings-server-error'))
+        field.setAttribute(
+          'aria-describedby',
+          [field.getAttribute('aria-describedby'), 'settings-server-error']
+            .filter(Boolean)
+            .join(' '),
+        );
+      focusSettingsField(field);
+    });
 }
 
 function settingsPaymentValidator(form: HTMLFormElement, options: AddEventListenerOptions) {
@@ -256,12 +343,12 @@ function settingsPaymentValidator(form: HTMLFormElement, options: AddEventListen
           ? 'Falta configurar'
           : 'No activo';
     }
-    for (const [input, id] of [
-      [phone, 'bizum'],
-      [iban, 'transfer'],
+    for (const [input, id, errorId] of [
+      [phone, 'bizum', 'payment-phone-error'],
+      [iban, 'transfer', 'payment-iban-error'],
     ] as const) {
       const bad = active.has(id) && !valid[id];
-      root.querySelector<HTMLElement>('#' + input.getAttribute('aria-describedby'))!.hidden = !bad;
+      root.querySelector<HTMLElement>('#' + errorId)!.hidden = !bad;
       if (bad) input.setAttribute('aria-invalid', 'true');
       else input.removeAttribute('aria-invalid');
     }
@@ -279,7 +366,18 @@ function settingsPaymentValidator(form: HTMLFormElement, options: AddEventListen
     form.querySelector('[data-preview-payments]')!.textContent = selected.length
       ? 'Pago: ' + selected.join(' · ')
       : 'Pago: sin métodos configurados';
-    return !prompt;
+    updatePaymentPreview(form, active, valid, prompt);
+    const invalidField =
+      present.value === '1' && !active.size
+        ? fields[0]
+        : active.has('bizum') && !valid.bizum
+          ? phone
+          : active.has('transfer') && !valid.transfer
+            ? iban
+            : active.has('cash') && !valid.cash
+              ? cash
+              : undefined;
+    return invalidField;
   };
 }
 function settingsHoursValidator(form: HTMLFormElement, options: AddEventListenerOptions) {
@@ -289,7 +387,7 @@ function settingsHoursValidator(form: HTMLFormElement, options: AddEventListener
   const weekly = [...form.querySelectorAll<HTMLElement>('[data-hour-day]')];
   const exceptionPreview = form.querySelector<HTMLElement>('[data-preview-exception]')!;
   const today = form.dataset.settingsToday ?? '';
-  const timeOk = (value: string) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+  const timeOk = isLocalTime;
   let onStructureChange = () => {};
   add.addEventListener(
     'click',
@@ -321,29 +419,51 @@ function settingsHoursValidator(form: HTMLFormElement, options: AddEventListener
       onStructureChange = callback;
     },
     validate() {
-      let valid = true;
-      for (const day of weekly) {
+      let firstError: HTMLElement | undefined;
+      const dayRows = weekly.map((day) => {
         const open = day.querySelector('select')?.value === 'open';
         const inputs = [...day.querySelectorAll<HTMLInputElement>('input[data-time-24h]')];
         const fields = inputs.map((e) => e.value);
         const two = day.dataset.secondExpanded === 'true';
-        const firstInvalid =
-          open && (!timeOk(fields[0]) || !timeOk(fields[1]) || fields[0] >= fields[1]);
+        const first = { start: fields[0], end: fields[1] };
+        const second = { start: fields[2], end: fields[3] };
+        const firstInvalid = open && !validRange(first);
         const secondInvalid =
-          open &&
-          two &&
-          (!timeOk(fields[2]) ||
-            !timeOk(fields[3]) ||
-            fields[2] >= fields[3] ||
-            fields[1] > fields[2]);
+          open && two && (!validRange(second) || (!firstInvalid && rangesOverlap(first, second)));
+        return { day, open, inputs, fields, two, first, second, firstInvalid, secondInvalid };
+      });
+      const daySlots = dayRows.map(({ open, first, second, two, firstInvalid, secondInvalid }) =>
+        open && !firstInvalid && !secondInvalid ? [first, ...(two ? [second] : [])] : [],
+      );
+      const overlap = overlappingWeeklyStart(daySlots);
+      for (const [
+        index,
+        { day, inputs, fields, firstInvalid, secondInvalid },
+      ] of dayRows.entries()) {
+        const previousOverlap = overlap === index;
         const msg = firstInvalid
-          ? 'Indica la primera franja. El cierre debe ser posterior, sin cruzar medianoche.'
+          ? 'Indica la primera franja, con apertura y cierre distintos.'
           : secondInvalid
-            ? 'Completa la segunda franja sin cruzar medianoche ni solapar la primera.'
-            : '';
+            ? 'Completa la segunda franja sin solapar la primera.'
+            : previousOverlap
+              ? 'La primera franja se solapa con el cierre del día anterior.'
+              : '';
         const output = day.querySelector<HTMLElement>('[data-hour-error]')!;
-        for (const [index, input] of inputs.entries()) {
-          if (index < 2 ? firstInvalid : secondInvalid) {
+        const bad = firstInvalid
+          ? !timeOk(fields[0])
+            ? inputs[0]
+            : inputs[1]
+          : secondInvalid
+            ? !timeOk(fields[2])
+              ? inputs[2]
+              : !timeOk(fields[3]) || fields[2] === fields[3]
+                ? inputs[3]
+                : inputs[2]
+            : previousOverlap
+              ? inputs[0]
+              : undefined;
+        for (const input of inputs) {
+          if (input === bad) {
             input.setAttribute('aria-invalid', 'true');
             input.setAttribute('aria-describedby', output.id);
           } else {
@@ -351,9 +471,9 @@ function settingsHoursValidator(form: HTMLFormElement, options: AddEventListener
             input.removeAttribute('aria-describedby');
           }
         }
-        output.textContent = msg;
+        output.textContent = hoursText(msg, currentHoursLanguage());
         output.hidden = !msg;
-        valid &&= !msg;
+        firstError ??= bad;
       }
       const rows = [...list.querySelectorAll<HTMLElement>('[data-exception-row]')].map((e) => {
         const val = (name: string) =>
@@ -363,16 +483,32 @@ function settingsHoursValidator(form: HTMLFormElement, options: AddEventListener
           open = val('exception_mode') === 'open';
         const start = val('exception_start'),
           end = val('exception_end');
-        for (const field of e.querySelectorAll<HTMLElement>('[data-special-time]'))
+        for (const field of e.querySelectorAll<HTMLElement>('[data-special-time]')) {
           field.hidden = !open;
+          const time = field.querySelector<HTMLInputElement>('input');
+          if (time) {
+            if (open) time.pattern = '(?:[01][0-9]|2[0-3]):[0-5][0-9]';
+            else time.removeAttribute('pattern');
+          }
+        }
         return { e, from, to, open, start, end, note: val('exception_note') };
       });
-      for (const row of rows) {
+      const tailOverlap = overlappingExceptionTail(
+        rows.map((row) => ({
+          from: row.from,
+          to: row.to,
+          closed: !row.open,
+          start: row.start,
+          end: row.end,
+        })),
+        daySlots,
+      );
+      for (const [index, row] of rows.entries()) {
         const output = row.e.querySelector<HTMLElement>('[data-exception-error]')!;
         const msg =
           !row.from || !row.to || row.to < row.from
             ? 'Introduce un rango de fechas válido.'
-            : row.open && (!timeOk(row.start) || !timeOk(row.end) || row.start >= row.end)
+            : row.open && !validRange(row)
               ? 'El horario especial necesita apertura y cierre válidos.'
               : rows.some(
                     (other) =>
@@ -383,27 +519,55 @@ function settingsHoursValidator(form: HTMLFormElement, options: AddEventListener
                       other.to >= row.from,
                   )
                 ? 'Este rango coincide con otra excepción.'
-                : '';
-        output.textContent = msg;
+                : tailOverlap === index
+                  ? 'El cierre de la excepción se solapa con la apertura del día siguiente.'
+                  : '';
+        const fieldName = !row.from
+          ? 'exception_from'
+          : row.to < row.from
+            ? 'exception_to'
+            : row.open && !timeOk(row.start)
+              ? 'exception_start'
+              : row.open && (!timeOk(row.end) || row.start === row.end)
+                ? 'exception_end'
+                : tailOverlap === index
+                  ? 'exception_end'
+                  : msg
+                    ? 'exception_from'
+                    : '';
+        const bad = fieldName ? row.e.querySelector<HTMLElement>('[name=' + fieldName + ']') : null;
+        for (const field of row.e.querySelectorAll<HTMLElement>('input,select')) {
+          if (field === bad) field.setAttribute('aria-invalid', 'true');
+          else {
+            field.removeAttribute('aria-invalid');
+            field.removeAttribute('aria-describedby');
+          }
+        }
+        output.id = 'exception-error-' + index;
+        if (bad) {
+          bad.setAttribute('aria-describedby', output.id);
+          firstError ??= bad;
+        }
+        output.textContent = hoursText(msg, currentHoursLanguage());
         output.hidden = !msg;
-        valid &&= !msg;
       }
       add.disabled = rows.length >= 20;
       const active = rows.find((row) => row.from && row.from <= today && row.to >= today);
       exceptionPreview.hidden = !active;
       exceptionPreview.textContent = active
-        ? (active.open
-            ? 'Hoy: horario especial ' + active.start + '–' + active.end
-            : 'Hoy: cerrado') + (active.note ? ' · ' + active.note : '')
+        ? (active.open ? 'Hoy: horario especial ' + rangeLabel(active) : 'Hoy: cerrado') +
+          (active.note ? ' · ' + active.note : '')
         : '';
-      return valid;
+      return firstError;
     },
   };
 }
 
 function setupNoctivaSettings(form: HTMLFormElement, options: AddEventListenerOptions) {
   if (!form.hasAttribute('data-noctiva-settings')) return;
+  setupContactUX(form, options);
   setupTeam(form, options);
+  setupInvitationLinkOwner(form, options);
   const folds = [...form.querySelectorAll<HTMLDetailsElement>('[data-settings-fold]')];
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let scrollRevision = 0;
@@ -454,16 +618,6 @@ function setupNoctivaSettings(form: HTMLFormElement, options: AddEventListenerOp
       options,
     );
   }
-  form.addEventListener(
-    'invalid',
-    (event) => {
-      if (event.target instanceof HTMLElement) {
-        const fold = event.target.closest<HTMLDetailsElement>('details');
-        if (fold) fold.open = true;
-      }
-    },
-    { ...options, capture: true },
-  );
   const delivery = form.querySelector<HTMLInputElement>('[name=home_delivery]')!;
   const pickup = form.querySelector<HTMLSelectElement>('[name=pickup_enabled]')!;
   const pickupToggle = form.querySelector<HTMLInputElement>('[data-pickup-toggle]')!;
@@ -472,7 +626,6 @@ function setupNoctivaSettings(form: HTMLFormElement, options: AddEventListenerOp
   const radius = form.querySelector<HTMLInputElement>('[name=radius_km]')!;
   const fieldset = form.querySelector<HTMLElement>('[data-weekly-hours]')!;
   const dirty = form.querySelector<HTMLElement>('[data-settings-dirty]')!;
-  const submit = form.querySelector<HTMLButtonElement>('.store-settings-save')!;
   const error = form.querySelector<HTMLElement>('[data-delivery-method-error]')!;
   const deliverySummary = form.querySelector<HTMLElement>('[data-preview-delivery]')!;
   const hours = form.querySelector<HTMLElement>('[data-preview-hours]')!;
@@ -481,6 +634,19 @@ function setupNoctivaSettings(form: HTMLFormElement, options: AddEventListenerOp
   const count = form.querySelector<HTMLElement>('[data-method-count]')!;
   const pickupCard = form.querySelector<HTMLElement>('[data-method-pickup]')!;
   const pickupExists = Number(form.dataset.pickupCount) > 0;
+  const otherMethods = Number(form.dataset.otherMethodCount || 0);
+  const pickupConfig = form.querySelector<HTMLElement>('[data-pickup-config]')!;
+  const deliveryConfig = form.querySelector<HTMLDetailsElement>('[data-delivery-config]')!;
+  const changeBadge = (element: HTMLElement, label: string) => {
+    if (element.dataset.i18n === label || element.dataset.badgeState === label) return;
+    element.dataset.badgeState = label;
+    // The global language helper translates newly inserted elements, so update a span.
+    const translated = document.createElement('span');
+    translated.dataset.i18n = label;
+    translated.textContent = label;
+    element.removeAttribute('data-i18n');
+    element.replaceChildren(translated);
+  };
   const fields = [...form.querySelectorAll<HTMLInputElement>('.settings-cost input')];
   const format = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
   const validatePayment = settingsPaymentValidator(form, options);
@@ -490,26 +656,40 @@ function setupNoctivaSettings(form: HTMLFormElement, options: AddEventListenerOp
   ).toString();
   function update() {
     const fixed = pickup.value === '1';
-    const active = Number(delivery.checked) + Number(fixed && pickupExists);
-    count.textContent = active + (active === 1 ? ' método activo' : ' métodos activos');
+    const active = Number(delivery.checked) + Number(fixed && pickupExists) + otherMethods;
+    const pending = fixed && !pickupExists;
+    const mode = pending ? 'pending' : String(active);
+    if (count.dataset.methodState !== mode) {
+      count.dataset.methodState = mode;
+      const label = document.createElement('span');
+      label.dataset.i18n = pending
+        ? 'Falta configurar'
+        : active === 1
+          ? 'método activo'
+          : 'métodos activos';
+      label.textContent = label.dataset.i18n;
+      count.replaceChildren(...(pending ? [] : [document.createTextNode(active + ' ')]), label);
+    }
     pickupCard.toggleAttribute('data-active', fixed && pickupExists);
-    pickupCard.querySelector('.settings-state')!.textContent = fixed
-      ? pickupExists
-        ? 'Activo'
-        : 'Sin puntos registrados'
-      : 'Desactivado';
-    form.querySelector('[data-method-home] .settings-state')!.textContent = delivery.checked
-      ? 'Activo'
-      : 'Desactivado';
+    pickupCard.toggleAttribute('data-needs-setup', pending);
+    pickupConfig.hidden = !fixed;
+    changeBadge(
+      pickupCard.querySelector<HTMLElement>('.settings-state')!,
+      fixed ? (pickupExists ? 'Activo' : 'Falta configurar') : 'Desactivado',
+    );
+    changeBadge(
+      form.querySelector<HTMLElement>('[data-method-home] .settings-state')!,
+      delivery.checked ? 'Activo' : 'Desactivado',
+    );
     homeRow.hidden = !delivery.checked;
     pickupRow.hidden = !fixed || !pickupExists;
-    const validMethods = delivery.checked || fixed;
+    const validMethods = delivery.checked || fixed || otherMethods > 0;
     error.hidden = validMethods;
-    let validCosts = true;
+    let invalidCost: HTMLInputElement | undefined;
     const amounts = fields.map((field) => {
       const value = field.value.trim();
       const valid = !value || /^\d{1,5}(?:[.,]\d{1,2})?$/.test(value);
-      validCosts &&= valid;
+      if (!valid) invalidCost ??= field;
       const msg = field.closest('label')!.querySelector<HTMLElement>('[data-delivery-error]')!;
       msg.hidden = valid;
       msg.textContent = valid ? '' : 'Introduce euros sin negativos y con hasta dos decimales.';
@@ -517,9 +697,10 @@ function setupNoctivaSettings(form: HTMLFormElement, options: AddEventListenerOp
       else field.setAttribute('aria-invalid', 'true');
       return valid && value ? Number(value.replace(',', '.')) : 0;
     });
-    const validPayment = validatePayment(),
-      validHours = validateHours.validate();
-    const validContact = refreshContactFields(form);
+    const invalidPayment = validatePayment(),
+      invalidHours = validateHours.validate();
+    const invalidContact = refreshContactFields(form);
+    refreshContactTeamSummary(form);
     const radiusNumber = form.querySelector<HTMLInputElement>('[data-radius-number]');
     if (radiusNumber) radiusNumber.disabled = !delivery.checked;
     const validRadius = !delivery.checked || !radiusNumber || radiusNumber.validity.valid;
@@ -529,8 +710,13 @@ function setupNoctivaSettings(form: HTMLFormElement, options: AddEventListenerOp
       if (validRadius) radiusNumber.removeAttribute('aria-invalid');
       else radiusNumber.setAttribute('aria-invalid', 'true');
     }
-    submit.disabled =
-      !validMethods || !validCosts || !validPayment || !validHours || !validContact || !validRadius;
+    const firstError = !validMethods
+      ? delivery
+      : (invalidCost ??
+        (!validRadius ? radiusNumber : undefined) ??
+        invalidContact ??
+        invalidPayment ??
+        invalidHours);
     deliverySummary.textContent =
       'Radio de ' +
       radius.value +
@@ -563,15 +749,24 @@ function setupNoctivaSettings(form: HTMLFormElement, options: AddEventListenerOp
       chunks.push('fin de semana cerrado');
     hours.textContent = chunks.join(' · ') || 'Sin horario de apertura indicado';
     form.querySelector('[data-hours-heading]')!.textContent = hours.textContent;
+    form.dispatchEvent(new Event('pide-paga:hours-validated'));
     dirty.hidden =
       new URLSearchParams(
         [...new FormData(form)].map(([key, value]) => [key, String(value)]),
       ).toString() === baseline;
+    return firstError;
   }
   pickupToggle.addEventListener(
     'change',
     () => {
       pickup.value = pickupToggle.checked ? '1' : '0';
+    },
+    options,
+  );
+  delivery.addEventListener(
+    'change',
+    () => {
+      deliveryConfig.open = delivery.checked;
     },
     options,
   );
@@ -582,10 +777,14 @@ function setupNoctivaSettings(form: HTMLFormElement, options: AddEventListenerOp
   form.addEventListener(
     'submit',
     (event) => {
-      update();
-      if (submit.disabled) event.preventDefault();
+      const invalid = update();
+      if (invalid) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        focusSettingsField(invalid);
+      }
     },
-    options,
+    { ...options, capture: true },
   );
   update();
 }
@@ -616,6 +815,7 @@ function setupTeam(form: HTMLFormElement, options: AddEventListenerOptions) {
   type Reply = {
     error?: string;
     message?: string;
+    field?: 'email' | 'role';
     now?: number;
     team?: { people: Member[]; pending: string | null };
   };
@@ -707,7 +907,13 @@ function setupTeam(form: HTMLFormElement, options: AddEventListenerOptions) {
     ownerTransfer.hidden = !!data.team.pending || source.options.length === 0;
     transferEditor.hidden = true;
   };
-  async function send(action: string, target = '', role = '', confirm = false) {
+  async function send(
+    action: string,
+    target = '',
+    role = '',
+    confirm = false,
+    roleField?: HTMLSelectElement,
+  ) {
     if (busy) return false;
     busy = true;
     showError('');
@@ -727,11 +933,19 @@ function setupTeam(form: HTMLFormElement, options: AddEventListenerOptions) {
       });
       const data = (await response.json()) as Reply;
       if (!response.ok) {
-        showError(data.error ?? 'No se pudo completar la acción.', action === 'invite');
+        const invalid =
+          data.field === 'email' && action === 'invite'
+            ? email
+            : data.field === 'role'
+              ? roleField
+              : undefined;
+        showError(data.error ?? 'No se pudo completar la acción.', invalid === email);
+        if (invalid) focusSettingsField(invalid);
         return false;
       }
       if (action === 'invite') email.value = '';
       apply(data);
+      refreshContactTeamSummary(form);
       const toast = node('p', data.message ?? 'Equipo actualizado.');
       toast.setAttribute('role', 'status');
       toast.dataset.noticeOnly = '';
@@ -755,7 +969,7 @@ function setupTeam(form: HTMLFormElement, options: AddEventListenerOptions) {
       if (!(picker instanceof HTMLSelectElement) || !picker.hasAttribute('data-team-role')) return;
       const member = picker.closest<HTMLElement>('[data-team-email]');
       if (member?.dataset.teamEmail)
-        void send('role', member.dataset.teamEmail, picker.value).then((ok) => {
+        void send('role', member.dataset.teamEmail, picker.value, false, picker).then((ok) => {
           if (!ok && picker.isConnected) picker.value = picker.dataset.previousRole ?? 'kitchen';
         });
     },
@@ -792,7 +1006,7 @@ function setupTeam(form: HTMLFormElement, options: AddEventListenerOptions) {
           email.focus();
           return;
         }
-        void send(action, email.value, choices.value);
+        void send(action, email.value, choices.value, false, choices);
       } else if (action === 'remove') {
         if (window.confirm(target + ' perderá el acceso a la tienda. ¿Continuar?'))
           void send(action, target, '', true);
@@ -808,14 +1022,14 @@ function setupTeam(form: HTMLFormElement, options: AddEventListenerOptions) {
               ' cuando acepte. El nuevo encargado podrá quitarte el acceso. ¿Continuar?',
           )
         )
-          void send(action, to, former.value, true);
+          void send(action, to, former.value, true, former);
       } else if (action === 'resend' || action === 'cancel-transfer') void send(action, target);
     },
     options,
   );
 }
-function refreshContactFields(form: HTMLFormElement): boolean {
-  let validAll = true;
+function refreshContactFields(form: HTMLFormElement): HTMLInputElement | undefined {
+  let firstError: HTMLInputElement | undefined;
   for (const field of ['contact_phone', 'contact_email', 'contact_whatsapp']) {
     const input = form.querySelector<HTMLInputElement>('[name=' + field + ']');
     if (!input) continue;
@@ -824,9 +1038,9 @@ function refreshContactFields(form: HTMLFormElement): boolean {
     const valid =
       !value ||
       (field === 'contact_email'
-        ? input.validity.valid
+        ? input.validity.valid && /^[^\s@<>]+@[^\s@<>.]+(?:\.[^\s@<>.]+)+$/.test(value)
         : /^\+?[0-9 ()-]+$/.test(value) && /^\+?\d{7,15}$/.test(value.replace(/[ ()-]/g, '')));
-    validAll &&= valid;
+    if (!valid) firstError ??= input;
     msg.hidden = valid;
     msg.textContent = valid
       ? ''
@@ -845,7 +1059,7 @@ function refreshContactFields(form: HTMLFormElement): boolean {
         .querySelector('[data-whatsapp-recommended]')
         ?.toggleAttribute('hidden', !value || !valid);
   }
-  return validAll;
+  return firstError;
 }
 
 function setupHours(form: HTMLFormElement, options: AddEventListenerOptions) {
@@ -893,7 +1107,7 @@ function setupHours(form: HTMLFormElement, options: AddEventListenerOptions) {
         for (const [index, field] of fields.entries())
           field.disabled = !open || (index >= 2 && !model.showSecond);
         const format = (start: string, end: string) =>
-          start && end ? start + '–' + end : 'Por completar';
+          validRange({ start, end }) ? rangeLabel({ start, end }) : 'Por completar';
         summary.textContent = open
           ? [
               format(fields[0].value, fields[1].value),
@@ -974,31 +1188,39 @@ function setupHours(form: HTMLFormElement, options: AddEventListenerOptions) {
   schedule.addEventListener('click', updateSummary, options);
   updateSummary();
   const button = schedule.querySelector<HTMLButtonElement>('[data-copy-monday]')!;
+  const allButton = schedule.querySelector<HTMLButtonElement>('[data-copy-all]');
   const notice = schedule.querySelector<HTMLElement>('[data-copy-notice]')!;
   button.closest<HTMLElement>('.store-hours-tools')!.hidden = false;
-  button.addEventListener(
-    'click',
-    () => {
-      const monday = rows.find((row) => row.element.dataset.hourDay === 'mon');
-      if (!monday) return;
-      if (
-        form.hasAttribute('data-noctiva-settings') &&
-        !window.confirm('Se sustituirá el horario de martes a viernes. ¿Continuar?')
-      )
-        return;
-      for (const row of rows.filter((row) =>
-        ['tue', 'wed', 'thu', 'fri'].includes(row.element.dataset.hourDay ?? ''),
-      )) {
-        row.mode.value = monday.mode.value;
-        row.showSecond = monday.showSecond;
-        row.fields.forEach((field, index) => (field.value = monday.fields[index].value));
-        row.render();
-      }
-      updateSummary();
-      notice.textContent = 'Horario del lunes copiado de martes a viernes.';
-    },
-    options,
-  );
+  const copyMonday = (all: boolean) => {
+    const monday = rows.find((row) => row.element.dataset.hourDay === 'mon');
+    if (!monday) return;
+    const prompt = all
+      ? 'Se sustituirá el horario de martes a domingo. ¿Continuar?'
+      : 'Se sustituirá el horario de martes a viernes. ¿Continuar?';
+    if (
+      form.hasAttribute('data-noctiva-settings') &&
+      !window.confirm(hoursText(prompt, currentHoursLanguage()))
+    )
+      return;
+    const targets = all ? ['tue', 'wed', 'thu', 'fri', 'sat', 'sun'] : ['tue', 'wed', 'thu', 'fri'];
+    for (const row of rows.filter((entry) =>
+      targets.includes(entry.element.dataset.hourDay ?? ''),
+    )) {
+      row.mode.value = monday.mode.value;
+      row.showSecond = monday.showSecond;
+      row.fields.forEach((field, index) => (field.value = monday.fields[index].value));
+      row.render();
+    }
+    updateSummary();
+    notice.textContent = hoursText(
+      all
+        ? 'Horario del lunes copiado de martes a domingo.'
+        : 'Horario del lunes copiado de martes a viernes.',
+      currentHoursLanguage(),
+    );
+  };
+  button.addEventListener('click', () => copyMonday(false), options);
+  allButton?.addEventListener('click', () => copyMonday(true), options);
 }
 document.addEventListener('pide-paga:workspace-changing', () => mount?.abort());
 document.addEventListener('pide-paga:workspace-changed', setup);

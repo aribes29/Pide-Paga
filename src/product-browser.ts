@@ -1,7 +1,31 @@
-import { maxPhotoBytes, parseProductPrice } from './application/product.js';
+import {
+  maxPhotoBytes,
+  parseProvisionalProductPrice,
+  productInputIssues,
+  type ProductFieldIssue,
+  type ProductFormField,
+} from './application/product.js';
+import { inspectStockLevels } from './application/inventory.js';
+import { focusSettingsField } from './settings-focus.js';
 import { preparePhoto } from './photo-resize.js';
 import { paintBadgeColor, paintProductBadges } from './product-badge.js';
 
+const productFields: readonly ProductFormField[] = [
+  'name',
+  'shortName',
+  'badgeColor',
+  'category',
+  'description',
+  'ingredients',
+  'quantity',
+  'unit',
+  'price',
+  'stockUnits',
+  'saleUnits',
+  'photo',
+];
+const productField = (field: unknown): field is ProductFormField =>
+  typeof field === 'string' && productFields.some((candidate) => candidate === field);
 let pageListeners: AbortController | undefined;
 function mountProductControls() {
   paintProductBadges();
@@ -20,18 +44,25 @@ function mountProductControls() {
     const stock = target.elements.namedItem('stockUnits'),
       sale = target.elements.namedItem('saleUnits');
     if (!(stock instanceof HTMLInputElement) || !(sale instanceof HTMLInputElement)) return true;
-    const invalid =
+    const price = target.elements.namedItem('price');
+    const provisional =
+      price instanceof HTMLInputElement && parseProvisionalProductPrice(price.value) === 0;
+    const tooMany =
       Number.isFinite(sale.valueAsNumber) &&
       Number.isFinite(stock.valueAsNumber) &&
       sale.valueAsNumber > stock.valueAsNumber;
-    sale.setCustomValidity(
-      invalid ? 'Las unidades a la venta no pueden superar el inventario.' : '',
-    );
+    const issue = tooMany
+      ? 'Las unidades a la venta no pueden superar el inventario.'
+      : provisional && sale.valueAsNumber > 0
+        ? 'Indica un precio mayor que cero antes de poner unidades a la venta.'
+        : '';
+    const invalid = !!issue;
+    sale.setCustomValidity(issue);
     if (invalid) sale.setAttribute('aria-invalid', 'true');
     else sale.removeAttribute('aria-invalid');
     const error = target.querySelector<HTMLElement>('[data-level-error]');
     if (error) {
-      error.textContent = invalid ? 'Las unidades a la venta no pueden superar el inventario.' : '';
+      error.textContent = issue;
       error.hidden = !invalid;
       if (invalid) sale.setAttribute('aria-describedby', error.id);
       else sale.removeAttribute('aria-describedby');
@@ -66,16 +97,17 @@ function mountProductControls() {
           return;
         const stockIssue = !stock.validity.valid ? 'Indica un inventario entero no negativo.' : '';
         sale.setCustomValidity('');
+        const priceCents = parseProvisionalProductPrice(price.value);
         const saleIssue = !sale.validity.valid
           ? 'Indica una cantidad a la venta entera no negativa.'
           : !stockIssue && sale.valueAsNumber > stock.valueAsNumber
             ? 'Las unidades a la venta no pueden superar el inventario.'
-            : '';
+            : priceCents === 0 && sale.valueAsNumber > 0
+              ? 'Indica un precio mayor que cero antes de poner unidades a la venta.'
+              : '';
         sale.setCustomValidity(saleIssue);
         const priceIssue =
-          parseProductPrice(price.value) === undefined
-            ? 'Indica un precio mayor que cero, con hasta dos decimales.'
-            : '';
+          priceCents === undefined ? 'Indica un precio no negativo, con hasta dos decimales.' : '';
         const issue = stockIssue || saleIssue || priceIssue;
         const error = card.querySelector<HTMLElement>('[data-level-error]');
         if (error) {
@@ -97,7 +129,7 @@ function mountProductControls() {
         }
         for (const [field, limit] of [
           [stock, Number(stock.max)],
-          [sale, stockIssue ? Number(sale.max) : stock.valueAsNumber],
+          [sale, priceCents === 0 ? 0 : stockIssue ? Number(sale.max) : stock.valueAsNumber],
         ] as const) {
           const arrows = field
             .closest<HTMLElement>('.card-stock-stepper')
@@ -220,6 +252,11 @@ function mountProductControls() {
       badgeColor = form.querySelector<HTMLInputElement>('#badge-color');
     const descriptionPreview = form.querySelector<HTMLElement>('[data-preview-description]');
     const isNoctiva = !!form.closest('[data-noctiva-editor]');
+    const creating = !form.hasAttribute('data-edit-product');
+    // Keep Guardar usable for creation; our submit handler checks native and
+    // domain constraints in form order before sending anything.
+    if (creating) form.noValidate = true;
+    let activeError: { field: ProductFormField; describedBy: string } | undefined;
     const inputName = form.querySelector<HTMLInputElement>('#name'),
       inputPrice = form.querySelector<HTMLInputElement>('#price');
     const priceValue = () => Number(inputPrice?.value.replace(',', '.'));
@@ -339,9 +376,8 @@ function mountProductControls() {
       button.disabled =
         busy ||
         committed ||
-        !valid ||
-        (isNoctiva && !form.checkValidity()) ||
-        ('editProduct' in form.dataset && !dirty());
+        (!creating && (!valid || (isNoctiva && !form.checkValidity()) || !dirty()));
+      if (activeError) markActiveError();
       const text = inputName?.value.trim() || '';
       if (name) name.textContent = text || 'Nombre del producto';
       const pack = quantity?.value.trim();
@@ -389,6 +425,101 @@ function mountProductControls() {
             : copy || 'Descripción breve del producto';
       }
     };
+    function control(field: ProductFormField) {
+      const element = form!.elements.namedItem(field);
+      return element instanceof HTMLElement ? element : undefined;
+    }
+    function errorControls(field: ProductFormField) {
+      const input = control(field);
+      const visible =
+        field === 'photo'
+          ? form!.querySelector<HTMLElement>('[data-product-picker]:not([hidden])')
+          : null;
+      return [input, visible].filter((el): el is HTMLElement => !!el);
+    }
+    function clearActiveError() {
+      if (!activeError) return;
+      for (const el of errorControls(activeError.field)) {
+        el.removeAttribute('aria-invalid');
+        const described = (el.getAttribute('aria-describedby') ?? '')
+          .split(/\s+/)
+          .filter((id) => id && id !== activeError?.describedBy);
+        if (described.length) el.setAttribute('aria-describedby', described.join(' '));
+        else el.removeAttribute('aria-describedby');
+      }
+      activeError = undefined;
+    }
+    function markActiveError(focus = false) {
+      if (!activeError) return;
+      const controls = errorControls(activeError.field);
+      for (const el of controls) {
+        el.setAttribute('aria-invalid', 'true');
+        el.setAttribute(
+          'aria-describedby',
+          Array.from(
+            new Set([
+              ...(el.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean),
+              activeError.describedBy,
+            ]),
+          ).join(' '),
+        );
+      }
+      if (focus) focusSettingsField(controls.at(-1));
+    }
+    function firstCreateIssue(): ProductFieldIssue | undefined {
+      const data = new FormData(form!);
+      const issues = productInputIssues(
+        data,
+        !creating,
+        !form!.querySelector<HTMLTextAreaElement>('#description')?.required,
+      ).issues;
+      const category = control('category');
+      if (!(category instanceof HTMLSelectElement) || !category.value)
+        issues.push({ field: 'category', error: 'Selecciona una categoría de producto válida.' });
+      const inventory = inspectStockLevels(data);
+      if ('field' in inventory) {
+        issues.push({
+          field: inventory.field,
+          error:
+            inventory.field === 'saleUnits' &&
+            stock &&
+            sale &&
+            Number.isFinite(stock.valueAsNumber) &&
+            Number.isFinite(sale.valueAsNumber) &&
+            sale.valueAsNumber > stock.valueAsNumber
+              ? 'Las unidades a la venta no pueden superar el inventario.'
+              : inventory.field === 'stockUnits'
+                ? 'Indica un inventario entero no negativo.'
+                : 'Indica una cantidad a la venta entera no negativa.',
+        });
+      }
+      const file = photoInput!.files?.[0];
+      if (file) {
+        const error = !file.size
+          ? 'La foto está vacía. Elige otra o deja el campo sin rellenar.'
+          : !/^image\/(?:jpeg|png|webp)$/.test(file.type)
+            ? 'Usa una foto en formato JPEG, PNG o WebP.'
+            : file.size > 30_000_000
+              ? 'La foto supera los 30 MB y este dispositivo no puede prepararla aquí.'
+              : '';
+        if (error) issues.push({ field: 'photo', error });
+      }
+      // DOM order is visual order in both creation templates. Optional fields
+      // do not produce a missing-value error, only a bad submitted value.
+      for (const element of form!.querySelectorAll<
+        HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+      >('input:not([type=hidden]),textarea,select')) {
+        const field = element.name;
+        if (!productField(field)) continue;
+        const problem = issues.find((entry) => entry.field === field);
+        if (problem)
+          return {
+            field,
+            error: element.validity.customError ? element.validationMessage : problem.error,
+          };
+        if (!element.validity.valid) return { field, error: element.validationMessage };
+      }
+    }
     const showPhoto = () => {
       const file = photoInput.files?.[0];
       if (objectUrl) URL.revokeObjectURL(objectUrl);
@@ -412,11 +543,27 @@ function mountProductControls() {
       refresh();
     };
     if (empty) empty.hidden = photoSlots.some((slot) => slot.original === preview && slot.hasSaved);
-    photoInput.addEventListener('change', showPhoto, options);
+    photoInput.addEventListener(
+      'change',
+      () => {
+        if (activeError?.field === 'photo') {
+          clearActiveError();
+          feedback.hidden = true;
+          feedback.textContent = '';
+        }
+        showPhoto();
+      },
+      options,
+    );
     undo?.addEventListener(
       'click',
       () => {
         photoInput.value = '';
+        if (activeError?.field === 'photo') {
+          clearActiveError();
+          feedback.hidden = true;
+          feedback.textContent = '';
+        }
         showPhoto();
         form.querySelector<HTMLElement>('[data-product-picker]')?.focus();
       },
@@ -461,11 +608,36 @@ function mountProductControls() {
         const data = new DataTransfer();
         data.items.add(file);
         photoInput.files = data.files;
+        if (activeError?.field === 'photo') {
+          clearActiveError();
+          feedback.hidden = true;
+          feedback.textContent = '';
+        }
         showPhoto();
       },
       options,
     );
-    form.addEventListener('input', refresh, options);
+    form.addEventListener(
+      'input',
+      (event) => {
+        if (activeError && event.target === control(activeError.field)) {
+          clearActiveError();
+          feedback.hidden = true;
+          feedback.textContent = '';
+        }
+        refresh();
+      },
+      options,
+    );
+    const failed = form.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+      '[data-product-error-focus]',
+    );
+    if (failed && productField(failed.name)) {
+      activeError = { field: failed.name, describedBy: 'product-validation-note' };
+      queueMicrotask(() => {
+        if (!options.signal.aborted) markActiveError(true);
+      });
+    }
     refresh();
     options.signal.addEventListener(
       'abort',
@@ -485,16 +657,29 @@ function mountProductControls() {
     const notify = (text: string) => {
       progress.textContent = text;
     };
-    const fail = (message: string) => {
+    const fail = (message: string, field?: ProductFormField) => {
+      clearActiveError();
       feedback.textContent = message;
       feedback.hidden = false;
-      feedback.focus();
+      if (field) {
+        activeError = { field, describedBy: 'product-feedback' };
+        markActiveError(true);
+      }
     };
     form.addEventListener(
       'submit',
       async (event) => {
         event.preventDefault();
         if (busy || button.disabled) return;
+        if (creating) {
+          refresh();
+          const issue = firstCreateIssue();
+          if (issue) {
+            fail(issue.error, issue.field);
+            return;
+          }
+        }
+        clearActiveError();
         busy = true;
         button.disabled = true;
         form.setAttribute('aria-busy', 'true');
@@ -512,6 +697,7 @@ function mountProductControls() {
               fail(
                 (error instanceof Error ? error.message : 'No se pudo preparar la foto.') +
                   ' Los demás campos siguen rellenados.',
+                'photo',
               );
               return;
             }
@@ -537,7 +723,14 @@ function mountProductControls() {
                     typeof result.error === 'string'
                   ? result.error
                   : 'No se pudo guardar el producto. Comprueba el catálogo antes de volver a intentarlo.';
-            fail(message);
+            const field =
+              result &&
+              typeof result === 'object' &&
+              'field' in result &&
+              productField(result.field)
+                ? result.field
+                : undefined;
+            fail(message, field);
             return;
           }
           if (

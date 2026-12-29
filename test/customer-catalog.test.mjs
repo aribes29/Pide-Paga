@@ -80,19 +80,22 @@ test('cliente Google ve todas las tiendas sin permisos de gestión ni productos 
     );
     assert.doesNotMatch(productPage, /Unidades a la venta/i);
     assert.match(productPage, /name="quantity"[^>]+max="5"/);
-    assert.match(shop, /<span data-i18n="Añadir">Añadir<\/span> <svg class="client-cart-icon"/);
+    assert.match(
+      shop,
+      /<span class="client-add-copy" data-i18n="Añadir">Añadir<\/span> <svg class="client-cart-icon"/,
+    );
     const cssPath = shop.match(/href="(\/carta-cliente\.css\?v=[0-9a-f]+)"/)?.[1];
     assert.ok(cssPath);
     const stylesheet = await request(cssPath);
     assert.equal(stylesheet.status, 200);
-    assert.match(await stylesheet.text(), /client-order-link>\[data-cart-count\]/);
+    assert.match(await stylesheet.text(), /client-cart-badge\{/);
     assert.match(
       shop,
-      /Volver a tiendas<\/span>.*Ver pedido.*data-cart-count>0 artículos<\/strong>.*Cerrar sesión/s,
+      /Volver a tiendas<\/span>.*Ver pedido.*class="client-cart-badge" aria-hidden="true" hidden><span data-cart-badge>0<\/span><\/span>.*<strong class="client-cart-count-sr" data-cart-count>0 artículos<\/strong>.*Cerrar sesión/s,
     );
     assert.match(
       shop,
-      /data-open-cart[^>]*><span data-i18n="Ver pedido">Ver pedido<\/span><strong data-cart-count>[^<]+<\/strong><strong data-cart-total>[^<]+<\/strong> <svg class="client-cart-icon"/,
+      /data-open-cart[^>]*><span data-i18n="Ver pedido">Ver pedido<\/span><strong data-cart-total>[^<]+<\/strong><span class="client-cart-mark"><span class="client-cart-badge"/,
     );
     assert.equal(
       (await request(detail + '/foto', { headers })).headers.get('Content-Type'),
@@ -245,23 +248,31 @@ test('realizar pedido guarda líneas y descuenta stock una sola vez; solo la tie
     assert.equal((await confirm(nonce(), first, '1049')).status, 409);
     assert.equal((await confirm(nonce(), first, '1050', 'https://other.invalid')).status, 403);
     assert.equal(count(), 0);
-    const id = nonce(),
-      losing = nonce();
-    const results = await Promise.all([confirm(id, first), confirm(losing, second)]);
+    const attempts = [
+      { id: nonce(), headers: first, subject: 'cliente' },
+      { id: nonce(), headers: second, subject: 'otro-cliente' },
+    ];
+    const results = await Promise.all(attempts.map(({ id, headers }) => confirm(id, headers)));
     assert.deepEqual(
-      results.map((r) => r.status),
+      results.map((r) => r.status).sort((a, b) => a - b),
       [303, 409],
     );
-    const losingScreen = await results[1].text();
+    // The transactional winner is not guaranteed to be the first promise.
+    const winnerIndex = results.findIndex((r) => r.status === 303);
+    const loserIndex = 1 - winnerIndex;
+    const { id, headers: winner, subject: winnerSubject } = attempts[winnerIndex];
+    const { headers: loser, subject: loserSubject } = attempts[loserIndex];
+    const winningResponse = results[winnerIndex];
+    const losingScreen = await results[loserIndex].text();
     assert.match(
       losingScreen,
       /No se ha podido realizar el pedido.*Fermentado original:.*pediste 3; quedan 2/s,
     );
     assert.equal(count(), 1);
-    assert.equal(results[0].headers.get('Location'), base + '?pedido=' + id);
+    assert.equal(winningResponse.headers.get('Location'), base + '?pedido=' + id);
     assert.equal(
-      (await confirm(id, first)).headers.get('Location'),
-      results[0].headers.get('Location'),
+      (await confirm(id, winner)).headers.get('Location'),
+      winningResponse.headers.get('Location'),
     );
     const stock = raw
       .prepare('SELECT stock_units,sale_units FROM store_products WHERE id=?')
@@ -273,11 +284,11 @@ test('realizar pedido guarda líneas y descuenta stock una sola vez; solo la tie
     );
     assert.equal(count(), 1);
     assert.match(
-      await (await request(base + '?pedido=' + id, { headers: first })).text(),
+      await (await request(base + '?pedido=' + id, { headers: winner })).text(),
       /Pedido de prueba.*recibido/,
     );
     assert.doesNotMatch(
-      await (await request(base + '?pedido=' + id, { headers: second })).text(),
+      await (await request(base + '?pedido=' + id, { headers: loser })).text(),
       /Pedido de prueba.*recibido/,
     );
     assert.equal((await request(shop + '/pedidos/' + id, { headers: staff })).status, 403);
@@ -286,7 +297,7 @@ test('realizar pedido guarda líneas y descuenta stock una sola vez; solo la tie
       404,
     );
     assert.equal(
-      (await request(shop + '/pedidos/' + id, { headers: first })).headers.get('Location'),
+      (await request(shop + '/pedidos/' + id, { headers: winner })).headers.get('Location'),
       '/auth/google',
     );
     assert.match(
@@ -295,7 +306,7 @@ test('realizar pedido guarda líneas y descuenta stock una sola vez; solo la tie
     );
     const statusPath = shop + '/pedidos/estado';
     assert.equal((await request(statusPath, { headers: staff })).status, 403);
-    assert.equal((await request(statusPath, { headers: first })).status, 401);
+    assert.equal((await request(statusPath, { headers: winner })).status, 401);
     assert.deepEqual(await (await request(statusPath, { headers: merchant })).json(), {
       count: 1,
       lifetime: 1,
@@ -319,7 +330,32 @@ test('realizar pedido guarda líneas y descuenta stock una sola vez; solo la tie
     const details = await (await request(shop + '/pedidos/' + id, { headers: merchant })).text();
     assert.match(details, /Fermentado original.*3 × 3,50.*10,50/s);
     assert.doesNotMatch(details, /Pedido de prueba\. Sin pago registrado\./);
-    assert.doesNotMatch(details, /Cambiado|cliente@gmail/);
+    assert.doesNotMatch(details, /Cambiado/);
+    assert.ok(!details.includes('>' + loserSubject + '@gmail.com<'));
+    assert.match(
+      details,
+      new RegExp(
+        /Resumen del pedido"><p>[^<]+<time[^>]+>[^<]+<\/time>[^<]+<span class="order-customer-email">cliente@gmail\.com<\/span><\/p>/.source.replace(
+          'cliente@',
+          winnerSubject + '@',
+        ),
+      ),
+    );
+    assert.doesNotMatch(JSON.stringify(live), /(?:otro-)?cliente@gmail\.com/);
+    assert.doesNotMatch(
+      await (await request(base + '?pedido=' + id, { headers: winner })).text(),
+      /order-customer-email/,
+    );
+    raw
+      .prepare('UPDATE platform_identities SET email=? WHERE google_subject=?')
+      .run('unsafe<&@example.test', winnerSubject);
+    const escaped = await (await request(shop + '/pedidos/' + id, { headers: merchant })).text();
+    assert.match(escaped, /unsafe&lt;&amp;@example\.test/);
+    raw.prepare('DELETE FROM platform_identities WHERE google_subject=?').run(winnerSubject);
+    const withoutEmail = await (
+      await request(shop + '/pedidos/' + id, { headers: merchant })
+    ).text();
+    assert.doesNotMatch(withoutEmail, /order-customer-email/);
     const row = shop + '/pedidos/' + id,
       bin = shop + '/productos/papelera';
     assert.equal((await request(row + '/borrar', { headers: merchant })).status, 405);
@@ -338,7 +374,7 @@ test('realizar pedido guarda líneas y descuenta stock una sola vez; solo la tie
       new RegExp(id + '/recuperar'),
     );
     assert.match(
-      await (await request(base + '?pedido=' + id, { headers: first })).text(),
+      await (await request(base + '?pedido=' + id, { headers: winner })).text(),
       /Pedido de prueba.*recibido/,
     );
     assert.deepEqual(
@@ -358,21 +394,21 @@ test('realizar pedido guarda líneas y descuenta stock una sola vez; solo la tie
       revision: 2,
     });
 
-    const stale = await (await request(base, { headers: second })).text();
+    const stale = await (await request(base, { headers: loser })).text();
     assert.match(
       stale,
       /Quedan 2.*aria-label="Quitar Cambiado del carrito".*<svg.*Realizar pedido/s,
     );
-    const removed = await post(base + '/productos/' + a + '/quitar', {}, second);
+    const removed = await post(base + '/productos/' + a + '/quitar', {}, loser);
     assert.equal(removed.status, 303);
     const destination = removed.headers.get('Location');
     assert.match(destination, /quitado=1/);
-    const emptyWithNotice = await (await request(destination, { headers: second })).text();
+    const emptyWithNotice = await (await request(destination, { headers: loser })).text();
     assert.match(
       emptyWithNotice,
       /role="status" data-notice-query="quitado" data-i18n="Producto eliminado.">Producto eliminado\.<\/p>.*Tu carrito está vacío/s,
     );
-    const repeated = await post(base + '/productos/' + a + '/quitar', {}, second);
+    const repeated = await post(base + '/productos/' + a + '/quitar', {}, loser);
     assert.equal(repeated.status, 303);
     assert.doesNotMatch(repeated.headers.get('Location'), /quitado=1/);
     const product = shop + '/productos/' + a;
@@ -419,10 +455,10 @@ test('realizar pedido guarda líneas y descuenta stock una sola vez; solo la tie
     assert.equal((await post(purge, { confirmar: '1' }, merchant)).status, 404);
     assert.equal((await request(row, { headers: merchant })).status, 404);
     assert.match(
-      await (await request(base + '?pedido=' + id, { headers: first })).text(),
+      await (await request(base + '?pedido=' + id, { headers: winner })).text(),
       /Pedido de prueba.*recibido/,
     );
-    assert.equal((await confirm(id, first)).headers.get('Location'), base + '?pedido=' + id);
+    assert.equal((await confirm(id, winner)).headers.get('Location'), base + '?pedido=' + id);
     assert.equal(count(), 1);
     assert.deepEqual(await (await request(statusPath, { headers: merchant })).json(), {
       count: 0,
@@ -434,44 +470,70 @@ test('realizar pedido guarda líneas y descuenta stock una sola vez; solo la tie
   }
 });
 
-test('si se agota un producto, el segundo carrito no compra ninguna línea y recibe su nombre', async () => {
-  const { request, raw } = setup();
-  try {
-    raw.exec(`INSERT INTO store_products(id,store_slug,name,description,price_cents,created_at,stock_units,sale_units) VALUES
+for (const concurrent of [true, false]) {
+  test(
+    'si se agota un producto, el carrito perdedor no compra ninguna línea y recibe su nombre' +
+      (concurrent ? ' (concurrencia)' : ' (carrito múltiple rechazado)'),
+    async () => {
+      const { request, raw } = setup();
+      try {
+        raw.exec(`INSERT INTO store_products(id,store_slug,name,description,price_cents,created_at,stock_units,sale_units) VALUES
       ('${a}','noctiva','Último plato','Descripción',350,1,1,1),
       ('${b}','noctiva','Plato disponible','Descripción',500,1,4,4);`);
-    const first = { Cookie: cookie(await login(request, 'cliente')) },
-      second = { Cookie: cookie(await login(request, 'otro-cliente')) };
-    const post = (path, body, h) =>
-      request('/comprar/noctiva' + path, {
-        method: 'POST',
-        headers: { ...h, Origin: origin },
-        body: new URLSearchParams(body),
-      });
-    for (const h of [first, second])
-      await post('/productos/' + a + '/anadir', { quantity: '1' }, h);
-    await post('/productos/' + b + '/anadir', { quantity: '2' }, second);
-    const [winner, loser] = await Promise.all([
-      post('/realizar-pedido', { pedido: crypto.randomUUID(), total: '350' }, first),
-      post('/realizar-pedido', { pedido: crypto.randomUUID(), total: '1350' }, second),
-    ]);
-    assert.deepEqual([winner.status, loser.status], [303, 409]);
-    const error = (await loser.text())
-      .split('<div class="notice error" role="alert">')[1]
-      .split('</div>')[0];
-    assert.match(error, /Último plato:.*no quedan unidades/s);
-    assert.doesNotMatch(error, /Plato disponible/);
-    assert.equal(
-      raw.prepare('SELECT sale_units FROM store_products WHERE id=?').get(b).sale_units,
-      4,
-    );
-    assert.equal(raw.prepare('SELECT count(*) n FROM customer_orders').get().n, 1);
-    assert.equal(raw.prepare('SELECT count(*) n FROM customer_order_lines').get().n, 1);
-    assert.equal(raw.prepare('SELECT count(*) n FROM customer_cart_items').get().n, 2);
-  } finally {
-    raw.close();
-  }
-});
+        const first = { Cookie: cookie(await login(request, 'cliente')) },
+          second = { Cookie: cookie(await login(request, 'otro-cliente')) };
+        const post = (path, body, h) =>
+          request('/comprar/noctiva' + path, {
+            method: 'POST',
+            headers: { ...h, Origin: origin },
+            body: new URLSearchParams(body),
+          });
+        for (const h of [first, second])
+          await post('/productos/' + a + '/anadir', { quantity: '1' }, h);
+        await post('/productos/' + b + '/anadir', { quantity: '2' }, second);
+        const confirmFirst = () =>
+          post('/realizar-pedido', { pedido: crypto.randomUUID(), total: '350' }, first);
+        const confirmSecond = () =>
+          post('/realizar-pedido', { pedido: crypto.randomUUID(), total: '1350' }, second);
+        // Keep a true race, plus a controlled case in which the multi-line cart loses.
+        const results = concurrent
+          ? await Promise.all([confirmFirst(), confirmSecond()])
+          : [await confirmFirst(), await confirmSecond()];
+        assert.deepEqual(
+          results.map((response) => response.status).sort((a, b) => a - b),
+          [303, 409],
+        );
+        const secondWon = results[1].status === 303;
+        if (!concurrent) assert.equal(secondWon, false);
+        const loser = results[secondWon ? 0 : 1];
+        const error = (await loser.text())
+          .split('<div class="notice error" role="alert">')[1]
+          .split('</div>')[0];
+        assert.match(error, /Último plato:.*no quedan unidades/s);
+        assert.doesNotMatch(error, /Plato disponible/);
+        assert.equal(
+          raw.prepare('SELECT sale_units FROM store_products WHERE id=?').get(b).sale_units,
+          secondWon ? 2 : 4,
+        );
+        assert.equal(
+          raw.prepare('SELECT sale_units FROM store_products WHERE id=?').get(a).sale_units,
+          0,
+        );
+        assert.equal(raw.prepare('SELECT count(*) n FROM customer_orders').get().n, 1);
+        assert.equal(
+          raw.prepare('SELECT count(*) n FROM customer_order_lines').get().n,
+          secondWon ? 2 : 1,
+        );
+        assert.equal(
+          raw.prepare('SELECT count(*) n FROM customer_cart_items').get().n,
+          secondWon ? 1 : 2,
+        );
+      } finally {
+        raw.close();
+      }
+    },
+  );
+}
 
 test('la nueva carta muestra los productos ilustrados y archiva los anteriores solo en NOCTIVA', async () => {
   const { request, raw } = setup();

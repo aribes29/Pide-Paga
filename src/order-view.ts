@@ -149,7 +149,7 @@ export async function merchantOrderPage(
     return merchantPage(
       name,
       'Pedido ' + orderRef(id),
-      `${liveOrderTools(base, count?.count ?? 0, { lifetime: count?.lifetime, revision: count?.revision })}<section class="inventory order-detail-summary" aria-label="Resumen del pedido"><p>${escape(name)} · ${meta(detail)}</p>
+      `${liveOrderTools(base, count?.count ?? 0, { lifetime: count?.lifetime, revision: count?.revision })}<section class="inventory order-detail-summary" aria-label="Resumen del pedido"><p>${escape(name)} · ${meta(detail)}${detail.customer_email ? ` · <span class="order-customer-email">${escape(detail.customer_email)}</span>` : ''}</p>
     ${detail.home_delivery_address ? `<p><strong>A domicilio</strong> · ${escape(detail.home_delivery_address)}</p>` : ''}
     ${!detail.home_delivery_address && deliveryLabel(detail) ? `<p><strong>${escape(deliveryLabel(detail)!)}</strong>${detail.delivery_point_address ? ' · ' + escape(detail.delivery_point_address) : ''}</p>` : ''}
     ${delivery.requiresAcceptance ? `<p><strong>Pendiente de aceptación</strong> · ${delivery.phase === 'pending-out-of-range' ? 'Fuera del radio de reparto.' : 'No se pudo verificar el radio de reparto.'}</p><form method="post" action="${base}/pedidos/${detail.id}/aceptar-envio"><button type="submit">Aceptar reparto</button></form>` : delivery.accepted ? '<p>Reparto aceptado.</p>' : ''}

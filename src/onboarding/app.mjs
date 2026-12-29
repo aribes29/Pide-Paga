@@ -1,4 +1,22 @@
 import {
+  designElementsMarkup,
+  designExtentProperties,
+  elementGeometryProperties,
+} from '../design-elements-view.js';
+import { uiV2, countV2 } from './ui-v2-language.mjs';
+import { categoryName } from '../application/product-category.js';
+import {
+  categoryFromOnboarding,
+  categoryProfile,
+  motifProfile,
+  templateArt,
+} from '../store-template.js';
+import { brasaIllustration } from '../brasa.js';
+import { brandWordmark } from '../brand.js';
+import { readable } from '../noctiva-theme-model.js';
+import { parseReviewedHourStrings } from '../domain/hours-range.ts';
+import { validateDesign } from '../domain/store-design.js';
+import {
   clave,
   centimos,
   tipos,
@@ -7,13 +25,28 @@ import {
   dias,
   ajustesComunes,
   validarPublicacion,
+  estadosAlta,
+  categoriaAlta,
+  precioAlta,
   combinar,
 } from './catalogo.mjs';
+import {
+  templateCopy,
+  templateRecord,
+  templateOptions,
+  templateForBusinessType,
+  templateMatchesType,
+  selectableTemplateId,
+} from './template-choice.mjs';
 import { iniciarAsistente } from './asistente.mjs';
 import { extraerFotos, sugerenciasParaFoto } from './fotos-carta.mjs';
+import { safeLogoSvg } from './safe-logo-svg.mjs';
+import { analyzeBrowserFiles } from './ocr-browser.mjs';
+import { helpTooltip, helpLabel } from './help-tooltip.mjs';
+import { reviewThumbnail } from './review-thumbnail.mjs';
 
 const $ = (id) => document.getElementById(id);
-const pasos = ['tienda', 'productos', 'aspecto'];
+const pasos = ['tienda', 'productos', 'aspecto', 'confirmacion'];
 const servicioNombres = {
   domicilio: 'Reparto a domicilio',
   recogida: 'Recogida en tienda',
@@ -25,8 +58,358 @@ const euros = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR
 const fotosOrigen = new Map();
 let datos;
 let paso = 0;
+let commerceSection = 'identity';
+const commerceAccordion = 'onboarding-commerce-review';
 let guardado;
+let serverRevision = 0;
+let serverCapture = null;
+let serverDraft = null;
+const draftRecoveryTab = crypto.randomUUID();
+let captureGeneration = null;
+let serverReady = false;
+let selectedTemplate = null;
+let pendingTemplate = null;
+// A master link must wait for the account draft and published versions before it permits edits.
+let templateLinkLoading = new URL(location.href).searchParams.has('plantilla');
+let unavailableTemplate = false;
+let serverConflict = false;
+let saveQueue = Promise.resolve();
+let captureTimer;
+let editTimer;
+// The progressive assistant is the only public onboarding flow. Old query links still work.
+const progressive = true;
+const v2 = (text) => (progressive ? uiV2(text, document.documentElement.lang) : text);
+function localizedStatus(node, source) {
+  node.dataset.v2Source = source;
+  node.textContent = v2(source);
+}
+
+function saveServerDraft({ recoverDraft = false } = {}) {
+  const status =
+    document.getElementById('draft-save-status') ||
+    (
+      document.querySelector(
+        '#asistente-progresivo:is([data-state="url"],[data-state="text"],[data-state="summary"],[data-state="files"]):not([hidden])',
+      ) || document.body
+    ).appendChild(nodo('p', '', 'ayuda'));
+  status.id = 'draft-save-status';
+  status.setAttribute('role', 'status');
+  localizedStatus(status, 'Guardando borrador…');
+  const snapshot = structuredClone({
+    draft: serverDraft,
+    capture: serverCapture,
+    templateChoice: selectedTemplate,
+  });
+  const snapshotGeneration = captureGeneration;
+  saveQueue = saveQueue
+    .catch(() => {})
+    .then(async () => {
+      // Capture the exact recovery generations before the request. A later
+      // failure (including in another tab) must never be treated as accepted.
+      const draftGenerations = snapshot.draft
+        ? (await actualizarRecuperacionesBorrador().catch(() => []))
+            .filter((entry) => sameRecoveryValue(entry.draft, snapshot.draft))
+            .map((entry) => entry.generation)
+        : [];
+      const captureKeys = snapshotGeneration
+        ? leerCapturasRecuperacion()
+            .filter((entry) => entry.key && sameRecoveryValue(entry.value, snapshot.capture))
+            .map((entry) => entry.key)
+        : [];
+      try {
+        if (!serverReady || serverConflict)
+          throw new Error('Borrador no sincronizado. Recarga para revisar la versión guardada.');
+        const response = await fetch('/mis-tiendas/nueva/importar/borrador', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ revision: serverRevision, value: snapshot }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (response.status === 409) serverConflict = true;
+        if (!response.ok) throw new Error(data.error || 'No se pudo guardar en tu cuenta.');
+        serverRevision = data.revision;
+        guardado = snapshot.draft;
+      } catch (error) {
+        if (recoverDraft && snapshot.draft)
+          await recordarBorradorFallido(snapshot.draft).catch(() => {});
+        throw error;
+      }
+      if (draftGenerations.length)
+        await actualizarRecuperacionesBorrador((entries) =>
+          entries.filter(
+            (entry) =>
+              !draftGenerations.includes(entry.generation) ||
+              !sameRecoveryValue(entry.draft, snapshot.draft),
+          ),
+        ).catch(() => {});
+      confirmarCaptura(snapshotGeneration, snapshot.capture, captureKeys);
+      await mostrarRecuperacion().catch(() => {});
+    });
+  return saveQueue
+    .then(() => {
+      localizedStatus(status, 'Sincronizado');
+    })
+    .catch(async (e) => {
+      localizedStatus(status, e.message);
+      await mostrarRecuperacion().catch(() => {});
+      throw e;
+    });
+}
+function saveDebounced() {
+  if (!progressive || !serverReady) return;
+  clearTimeout(editTimer);
+  editTimer = setTimeout(() => {
+    if (datos) void persistir(structuredClone(datos)).catch((e) => mensaje(e.message, true));
+  }, 1800);
+}
 let modo = 'local';
+let masterTemplates = {};
+function currentMaster() {
+  const type = datos?.tienda?.tipo;
+  const motif = selectedTemplate || templateForBusinessType(type) || 'general';
+  if (selectedTemplate && !templateMatchesType(selectedTemplate, type)) return null;
+  const record = masterTemplates[motif];
+  const layout = validateDesign(record?.layout);
+  return record &&
+    layout &&
+    record.id === motif &&
+    Number.isSafeInteger(record.version) &&
+    record.version > 0
+    ? { id: motif, version: record.version, layout }
+    : null;
+}
+const previewLabels = {
+  es: [
+    'Vista previa',
+    'versión no disponible',
+    'Nombre de tu tienda',
+    'Logotipo',
+    'La carta',
+    'Todas',
+    'Añadir al pedido',
+    'Pedir al camarero',
+    'Carta disponible para consulta',
+    'productos pendientes · no visibles al cliente',
+    'Producto sin nombre',
+    'Plantilla de la categoría',
+    'Revisa la plantilla visual actual antes de publicar.',
+    'La plantilla visual no está disponible. Conserva el borrador y vuelve a intentarlo.',
+    'La plantilla ha cambiado. Revisa la nueva vista previa antes de publicar.',
+  ],
+  ca: [
+    'Vista prèvia',
+    'versió no disponible',
+    'Nom de la teva botiga',
+    'Logotip',
+    'La carta',
+    'Totes',
+    'Afegeix a la comanda',
+    'Demana al cambrer',
+    'Carta disponible per consultar',
+    'productes pendents · no visibles al client',
+    'Producte sense nom',
+    'Plantilla de la categoria',
+    'Revisa la plantilla visual actual abans de publicar.',
+    'La plantilla visual no està disponible. Conserva l’esborrany i torna-ho a provar.',
+    'La plantilla ha canviat. Revisa la vista prèvia nova abans de publicar.',
+  ],
+  en: [
+    'Preview',
+    'version unavailable',
+    'Your shop name',
+    'Logo',
+    'Menu',
+    'All',
+    'Add to order',
+    'Order from staff',
+    'Menu available for browsing',
+    'pending products · hidden from customers',
+    'Unnamed product',
+    'Category template',
+    'Review the current visual template before publishing.',
+    'The visual template is unavailable. Keep your draft and try again.',
+    'The template has changed. Review the new preview before publishing.',
+  ],
+  fr: [
+    'Aperçu',
+    'version indisponible',
+    'Nom de votre commerce',
+    'Logo',
+    'La carte',
+    'Tout',
+    'Ajouter à la commande',
+    'Commander auprès du serveur',
+    'Carte disponible en consultation',
+    'produits en attente · masqués aux clients',
+    'Produit sans nom',
+    'Modèle de la catégorie',
+    'Vérifiez le modèle visuel actuel avant de publier.',
+    'Le modèle visuel est indisponible. Conservez votre brouillon et réessayez.',
+    'Le modèle a changé. Vérifiez le nouvel aperçu avant de publier.',
+  ],
+  de: [
+    'Vorschau',
+    'Version nicht verfügbar',
+    'Name Ihres Geschäfts',
+    'Logo',
+    'Speisekarte',
+    'Alle',
+    'Zur Bestellung hinzufügen',
+    'Beim Personal bestellen',
+    'Speisekarte zur Ansicht verfügbar',
+    'ausstehende Produkte · für Kunden verborgen',
+    'Produkt ohne Namen',
+    'Kategorievorlage',
+    'Prüfen Sie die aktuelle Gestaltungsvorlage vor der Veröffentlichung.',
+    'Die Gestaltungsvorlage ist nicht verfügbar. Behalten Sie den Entwurf und versuchen Sie es erneut.',
+    'Die Vorlage wurde geändert. Prüfen Sie die neue Vorschau vor der Veröffentlichung.',
+  ],
+  nl: [
+    'Voorbeeld',
+    'versie niet beschikbaar',
+    'Naam van je winkel',
+    'Logo',
+    'Menukaart',
+    'Alles',
+    'Toevoegen aan bestelling',
+    'Bestellen bij personeel',
+    'Menukaart ter inzage',
+    'producten in afwachting · verborgen voor klanten',
+    'Product zonder naam',
+    'Categoriesjabloon',
+    'Controleer de huidige visuele sjabloon vóór publicatie.',
+    'De visuele sjabloon is niet beschikbaar. Bewaar je concept en probeer opnieuw.',
+    'De sjabloon is gewijzigd. Controleer het nieuwe voorbeeld vóór publicatie.',
+  ],
+};
+const previewLang = () =>
+  Object.hasOwn(previewLabels, document.documentElement.lang)
+    ? document.documentElement.lang
+    : 'es';
+const previewLabel = (index) => previewLabels[previewLang()][index];
+const previewTypes = {
+  cafe: ['Cafetería', 'Cafeteria', 'Café', 'Café', 'Café', 'Café'],
+  restaurantv2: [
+    'Restaurante V2',
+    'Restaurant V2',
+    'Restaurant V2',
+    'Restaurant V2',
+    'Restaurant V2',
+    'Restaurant V2',
+  ],
+  restaurant: [
+    'Restaurante V1',
+    'Restaurant V1',
+    'Restaurant V1',
+    'Restaurant V1',
+    'Restaurant V1',
+    'Restaurant V1',
+  ],
+  pastry: [
+    'Pastelería',
+    'Pastisseria',
+    'Pastry shop',
+    'Pâtisserie',
+    'Konditorei',
+    'Banketbakkerij',
+  ],
+  cocktail: [
+    'Bar / coctelería',
+    'Bar / cocteleria',
+    'Bar / cocktail bar',
+    'Bar / bar à cocktails',
+    'Bar / Cocktailbar',
+    'Bar / cocktailbar',
+  ],
+  general: ['General', 'General', 'General', 'Général', 'Allgemein', 'Algemeen'],
+};
+function setTemplateChoice(id) {
+  if (id !== null && !templateRecord(masterTemplates, id)) return;
+  selectedTemplate = id;
+  pendingTemplate = null;
+  unavailableTemplate = false;
+  if (serverReady) {
+    // Persist only the preference; existing merchant and product data are retained.
+    if (serverDraft && typeof serverDraft === 'object') serverDraft.confirmados = false;
+    if (guardado && typeof guardado === 'object') guardado.confirmados = false;
+    if (datos && typeof datos === 'object') datos.confirmados = false;
+    void saveServerDraft().catch((e) => mensaje(e.message, true));
+  }
+}
+function templateChoiceControl() {
+  const language = previewLang();
+  const copy = templateCopy(language);
+  const label = nodo('label', copy[0]);
+  const control = nodo('select');
+  control.className = 'template-choice-select';
+  control.setAttribute('aria-label', copy[0]);
+  control.title = v2(
+    'Elige una plantilla compatible. La vista previa se actualizará sin cambiar tus productos.',
+  );
+  control.setAttribute('aria-description', control.title);
+  for (const [id, name] of templateOptions(masterTemplates, language, datos?.tienda?.tipo)) {
+    const option = nodo('option', name);
+    option.value = id;
+    control.append(option);
+  }
+  control.value = templateMatchesType(selectedTemplate, datos?.tienda?.tipo)
+    ? selectedTemplate
+    : templateForBusinessType(datos?.tienda?.tipo) || '';
+  control.onchange = () => {
+    setTemplateChoice(control.value || null);
+    render();
+  };
+  label.append(control);
+  if (selectedTemplate && !templateMatchesType(selectedTemplate, datos?.tienda?.tipo)) {
+    label.append(nodo('small', copy[6], 'ayuda'));
+    control.setAttribute('aria-invalid', 'true');
+  }
+  return label;
+}
+const previewHeading = () => {
+  const motif = previewProfile().motif;
+  const labels = previewTypes[motif];
+  return labels
+    ? labels[['es', 'ca', 'en', 'fr', 'de', 'nl'].indexOf(previewLang())]
+    : previewProfile().nombre;
+};
+function categoryTemplateText() {
+  return (
+    previewLabel(11) +
+    ': ' +
+    previewHeading() +
+    (currentMaster() ? ' · v' + currentMaster().version : '')
+  );
+}
+function previewProfile() {
+  const category = categoryFromOnboarding(datos.tienda.tipo);
+  const profile = motifProfile(currentMaster()?.id, category) ?? categoryProfile(category);
+  const names = {
+    noctiva: 'NOCTIVA',
+    brasa: 'Brasa & Barrio',
+    cocktail: 'Bar / coctelería',
+    restaurant: 'Restaurante V1',
+    restaurantv2: 'Restaurante V2',
+    cafe: 'Cafetería',
+    pastry: 'Pastelería',
+    general: 'General',
+  };
+  return profile
+    ? {
+        nombre: names[profile.key] || profile.label,
+        categorias:
+          profile.key === 'cocktail'
+            ? ['Cócteles', 'Sin alcohol', 'Bebidas', 'Aperitivos']
+            : plantillas[plantillaPara(datos.tienda.tipo)]?.categorias ||
+              plantillas.general.categorias,
+        color: profile.color,
+        fondo: profile.background,
+        radio: profile.radius + 'px',
+        motif: profile.key,
+        label: profile.label,
+      }
+    : { ...plantillas.general, motif: 'general', radio: '14px', label: 'TIENDA · PIDE-PAGA' };
+}
 let claveBorrador;
 let idPublicacion = crypto.randomUUID();
 let asistente;
@@ -61,6 +444,7 @@ function grupo(...hijos) {
 function cambio() {
   datos.confirmados = false;
   datos.publicada = false;
+  saveDebounced();
 }
 
 function texto(etiqueta, valor, actualizar, opciones = {}) {
@@ -115,17 +499,46 @@ function desplegable(titulo, contenido) {
   return el;
 }
 
+let avisoTimer;
+let avisoSalida;
 function mensaje(texto, error = false) {
   const el = $('mensaje');
-  el.textContent = texto;
-  el.classList.toggle('error', error);
+  clearTimeout(avisoTimer);
+  clearTimeout(avisoSalida);
+  el.classList.remove('platform-toast-leaving');
+  const limpiar = () => {
+    el.classList.remove('platform-toast', 'platform-toast-leaving');
+    delete el.dataset.platformToastTone;
+    delete el.dataset.v2Source;
+    el.textContent = '';
+  };
+  if (!texto) {
+    limpiar();
+    return;
+  }
+  el.setAttribute('role', error ? 'alert' : 'status');
+  el.setAttribute('aria-live', error ? 'assertive' : 'polite');
+  el.classList.add('platform-toast');
+  el.dataset.platformToastTone = error ? 'error' : 'success';
+  localizedStatus(el, texto);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  avisoTimer = setTimeout(
+    () => {
+      if (reduce) limpiar();
+      else {
+        el.classList.add('platform-toast-leaving');
+        avisoSalida = setTimeout(limpiar, 240);
+      }
+    },
+    reduce ? 3500 : 3260,
+  );
 }
 
 function mostrar(id) {
   for (const vista of ['subida', 'edicion']) $(vista).hidden = vista !== id;
 }
 
-function activar(borrador) {
+function activar(borrador, entradaManual = false) {
   datos = {
     ...borrador,
     apariencia: { logo: '', cabecera: '', color: colorWeb(borrador), x: 50, y: 50 },
@@ -133,14 +546,20 @@ function activar(borrador) {
     pagos: {},
     confirmados: false,
     publicada: false,
+    progressive,
+    orderMode: borrador.orderMode || 'full',
   };
   paso = 0;
-  if (asistente) asistente.resumen(datos);
-  else render();
+  commerceSection = 'identity';
+  if (asistente) {
+    if (entradaManual) asistente.entradaManual(datos);
+    else asistente.resumen(datos);
+  } else render();
 }
 
 function perfilVisual() {
-  const base = plantillas[datos.plantilla];
+  if (progressive) return previewProfile();
+  const base = plantillas[datos.plantilla] ?? plantillas.general;
   if (datos.plantilla !== 'general') return base;
   const perfiles = {
     cafeteria: { nombre: 'Cafetería', color: '#70513B', fondo: '#F6EBDD' },
@@ -157,7 +576,20 @@ function perfilVisual() {
   return { ...base, ...(perfiles[datos.tienda.tipo] ?? {}) };
 }
 function formularioComercio() {
-  const el = nodo('div');
+  const el = nodo('div', '', 'commerce-review-accordion');
+  const section = (key, title, content) => {
+    const detail = desplegable(title, content);
+    detail.className = 'commerce-review-section';
+    detail.dataset.commerceSection = key;
+    detail.setAttribute('name', commerceAccordion);
+    detail.open = commerceSection === key;
+    detail.addEventListener('toggle', () => {
+      if (!detail.isConnected || paso !== 0) return;
+      if (detail.open) commerceSection = key;
+      else if (commerceSection === key) commerceSection = '';
+    });
+    return detail;
+  };
   const nombres = {
     nombre: 'Nombre del comercio',
     descripcion: 'Descripción corta',
@@ -167,21 +599,24 @@ function formularioComercio() {
     whatsapp: 'WhatsApp',
     reservaContacto: 'Canal de reservas',
   };
-  const ficha = nodo('section', '', 'panel');
+  const ficha = nodo('div', '', 'commerce-identity');
   const editar = (campo) =>
     texto(nombres[campo], datos.tienda[campo], (v) => {
       datos.tienda[campo] = v;
     });
   ficha.append(
-    nodo('h2', 'Identidad del comercio'),
     grupo(
       editar('nombre'),
       selector(
         'Tipo de comercio propuesto',
         datos.tienda.tipo,
-        Object.entries(tipos).filter(([tipo]) => !['kebab', 'bebidas'].includes(tipo)),
+        Object.entries(tipos)
+          .filter(([tipo]) => !['kebab', 'bebidas'].includes(tipo))
+          .map(([tipo, nombre]) => [tipo, tipo === 'otro' ? v2(nombre) : nombre]),
         (v) => {
           datos.tienda.tipo = v;
+          if (selectedTemplate && !templateMatchesType(selectedTemplate, v))
+            setTemplateChoice(null);
           datos.plantilla = plantillaPara(v);
           render();
         },
@@ -189,7 +624,6 @@ function formularioComercio() {
       editar('descripcion'),
     ),
   );
-  ficha.append(nodo('p', 'Plantilla propuesta · ' + perfilVisual().nombre, 'ayuda'));
   if (!datos.tienda.nombre && datos.productos.some((p) => p.origenImagen)) {
     ficha.append(
       nodo(
@@ -199,7 +633,7 @@ function formularioComercio() {
       ),
     );
   }
-  el.append(ficha);
+  el.append(section('identity', 'Identidad del comercio', ficha));
   const entrega = grupo(
     editar('direccion'),
     ...Object.entries(servicioNombres).map(([k, label]) =>
@@ -237,11 +671,10 @@ function formularioComercio() {
       ),
     ),
   );
-  const entregas = desplegable(ajustesComunes[0], entrega);
-  entregas.open = true;
   el.append(
-    entregas,
-    desplegable(
+    section('delivery', ajustesComunes[0], entrega),
+    section(
+      'contact',
       ajustesComunes[1],
       grupo(editar('telefono'), editar('email'), editar('whatsapp'), editar('reservaContacto')),
     ),
@@ -254,9 +687,10 @@ function formularioComercio() {
     ),
   );
   pagos.append(nodo('p', 'Preferencias para la ficha. La demo no procesa cobros.', 'ayuda'));
-  el.append(desplegable(ajustesComunes[2], pagos));
+  el.append(section('payments', ajustesComunes[2], pagos));
   el.append(
-    desplegable(
+    section(
+      'hours',
       ajustesComunes[3],
       grupo(
         ...dias.map((dia, i) =>
@@ -265,9 +699,29 @@ function formularioComercio() {
             datos.horario[i],
             (v) => {
               datos.horario[i] = v;
+              datos.horarioRevision = 'pendiente';
             },
             { max: 80 },
           ),
+        ),
+        boton(
+          v2('Confirmar horario'),
+          () => {
+            const parsed = parseReviewedHourStrings(datos.horario);
+            if (!parsed.ok) {
+              datos.horarioRevision = 'pendiente';
+              const day = new Intl.DateTimeFormat(previewLang(), {
+                weekday: 'long',
+                timeZone: 'UTC',
+              }).format(new Date(Date.UTC(2024, 0, 1 + parsed.day)));
+              mensaje(v2('Revisa el horario de apertura.') + ' ' + day, true);
+              return;
+            }
+            datos.horarioRevision = 'confirmado';
+            cambio();
+            mensaje(v2('Horario confirmado.'));
+          },
+          'secundario',
         ),
       ),
     ),
@@ -569,18 +1023,27 @@ function productos() {
   if (galeria) el.append(galeria);
   const categorias = nodo('datalist');
   categorias.id = 'categorias';
-  for (const nombre of perfilVisual().categorias)
+  const categorySuggestions = perfilVisual().categorias;
+  for (const nombre of Array.isArray(categorySuggestions)
+    ? categorySuggestions
+    : plantillas.general.categorias)
     categorias.append(Object.assign(nodo('option'), { value: nombre }));
   el.append(categorias);
   if (!datos.productos.length)
     el.append(nodo('p', 'Todavía no hay productos. Añade el primero.', 'ayuda'));
-  for (const p of datos.productos) {
-    if (datos.filtro && !p.verificar) continue;
+  const validity = progressive ? estadosAlta(datos.productos) : [];
+  for (const [i, p] of datos.productos.entries()) {
+    const pending = progressive ? validity[i].needsReview : !!p.verificar;
+    if (datos.filtro && !pending) continue;
     const tarjeta = nodo('details', '', 'ficha');
-    tarjeta.open = !!p.verificar || p.fotoOrigen === 'web';
-    const resumen = nodo('summary', p.nombre || 'Producto nuevo');
+    tarjeta.open = pending || p.fotoOrigen === 'web';
+    const resumen = nodo('summary');
+    const productName = nodo('span', p.nombre || 'Producto nuevo', 'review-product-name');
+    const thumbnail = reviewThumbnail(p);
+    if (thumbnail) resumen.append(thumbnail);
+    resumen.append(productName);
     const aviso = nodo('span', 'Revisar', 'revisar');
-    aviso.hidden = !p.verificar;
+    aviso.hidden = !pending;
     resumen.append(aviso);
     if (p.webFotoUrl && p.webFoto?.productId && !p.foto)
       resumen.append(
@@ -616,10 +1079,14 @@ function productos() {
     const editar = (campo, titulo, opciones) =>
       texto(
         titulo,
-        p[campo],
+        campo === 'precio' && progressive && precioAlta(p) === 0 ? '0' : p[campo],
         (v) => {
           p[campo] = v;
-          if (campo === 'nombre') resumen.firstChild.textContent = v || 'Producto nuevo';
+          if (progressive && campo === 'precio') {
+            p.precioConfirmado = centimos(v) !== null;
+            p.verificar = !p.precioConfirmado;
+          }
+          if (campo === 'nombre') productName.textContent = v || 'Producto nuevo';
         },
         opciones,
       );
@@ -675,6 +1142,16 @@ function productos() {
         'quitar',
       ),
     );
+    if (progressive) {
+      if (p.precioConflicto && p.preciosCandidatos?.length) {
+        const evid = nodo('div');
+        for (const candidate of p.preciosCandidatos)
+          evid.append(
+            nodo('p', (candidate.original || candidate.precio) + ' · ' + candidate.fuente),
+          );
+        tarjeta.append(evid);
+      }
+    }
     tarjeta.append(fin);
     el.append(tarjeta);
   }
@@ -682,7 +1159,365 @@ function productos() {
   return el;
 }
 
+function applyPreviewOffset(node, key, layout) {
+  const entry = layout?.blocks?.[key];
+  if (!entry) return;
+  for (const mode of ['desktop', 'mobile']) {
+    const value = entry[mode];
+    node.style.setProperty('--pos-' + mode, 'translate(' + value.x + '%,' + value.y + 'px)');
+    node.style.setProperty('--layer-' + mode, String(value.layer));
+  }
+  node.classList.add('preview-positioned');
+}
+function templateMiniature(type, language, selected, draft) {
+  const id = templateMatchesType(selected, type) ? selected : templateForBusinessType(type);
+  const record = templateRecord(masterTemplates, id);
+  const preview = nodo('aside', '', 'template-miniature');
+  preview.dataset.templatePreview = id || '';
+  preview.setAttribute('aria-label', previewLabel(0));
+  const figure = nodo('div', '', 'template-miniature-window');
+  const profile =
+    motifProfile(id, categoryFromOnboarding(type)) ?? categoryProfile(categoryFromOnboarding(type));
+  if (!profile || !record) return preview;
+  const canvas = nodo(
+    'div',
+    '',
+    'template-miniature-canvas commerce-ui imported-shop template-' +
+      id +
+      (record.layout.menuStyle ? ' menu-style-v1' : ''),
+  );
+  if (record.layout.menuStyle) canvas.dataset.menuPalette = record.layout.menuStyle.palette;
+  canvas.setAttribute('aria-hidden', 'true');
+  canvas.style.setProperty('--bg', profile.background);
+  canvas.style.setProperty('--hero', profile.color);
+  if (/^#[0-9a-f]{6}$/i.test(draft?.apariencia?.color || '')) {
+    canvas.style.setProperty('--menu-bg', draft.apariencia.color);
+    canvas.style.setProperty('--bg', draft.apariencia.color);
+  }
+  const header = nodo('header', '', 'client-hero');
+  const identity = nodo('div', '', 'store-identity');
+  identity.append(
+    nodo('p', profile.label, 'client-eyebrow'),
+    nodo('strong', draft?.tienda?.nombre || profile.label, 'client-shop-name'),
+  );
+  const art = nodo('div', '', 'client-hero-art');
+  if (draft?.apariencia?.cabecera) {
+    const photo = nodo('img');
+    photo.className = 'imported-cover';
+    photo.alt = '';
+    photo.src = draft.apariencia.cabecera;
+    art.append(photo);
+  } else {
+    const parsed = new DOMParser().parseFromString(
+      id === 'brasa' ? brasaIllustration : templateArt(profile.key),
+      'text/html',
+    );
+    const svg = parsed.querySelector('svg');
+    if (svg) art.append(document.importNode(svg, true));
+  }
+  header.append(art, identity);
+  const body = nodo('div', '', 'template-miniature-body');
+  const sidebar = nodo('div', '', 'template-miniature-sidebar');
+  const rows = nodo('ul', '', 'catalog-grid');
+  for (let i = 0; i < 3; i++) {
+    sidebar.append(nodo('span'));
+    const row = nodo('li');
+    const product = draft?.productos?.[i];
+    row.append(
+      nodo('span', product?.nombre || '', 'template-miniature-product'),
+      nodo('span', product?.precio ? product.precio + ' €' : '', 'template-miniature-price'),
+    );
+    rows.append(row);
+  }
+  body.append(sidebar, rows);
+  canvas.append(header, body);
+  figure.append(canvas);
+  preview.append(nodo('span', previewLabel(0), 'template-miniature-label'), figure);
+  return preview;
+}
+
+function progressivePreview() {
+  const master = currentMaster(),
+    profile = previewProfile(),
+    color = /^#[0-9a-f]{6}$/i.test(datos.apariencia.color || '')
+      ? datos.apariencia.color
+      : profile.color;
+  const rgb = [1, 3, 5].map((i) => {
+    const x = parseInt(color.slice(i, i + 2), 16) / 255;
+    return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+  });
+  const ink = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2] > 0.179 ? '#000000' : '#ffffff';
+  const shell = nodo('div', '', 'vista progressive-preview');
+  if (master) {
+    shell.dataset.templateId = master.id;
+    shell.dataset.templateVersion = String(master.version);
+  }
+  const title = nodo(
+    'p',
+    previewLabel(0) +
+      ' · ' +
+      previewHeading() +
+      (master ? ' v' + master.version : ' (' + previewLabel(1) + ')'),
+    'preview-master-label',
+  );
+  const view = nodo(
+    'div',
+    '',
+    'commerce-ui imported-shop store-designed template-' + profile.motif,
+  );
+  const menuStyle = master?.layout.menuStyle;
+  if (menuStyle) {
+    view.classList.add('menu-style-v1');
+    view.dataset.menuPalette = menuStyle.palette;
+  }
+  for (const [key, value] of Object.entries({
+    '--accent': color,
+    '--hero': color,
+    '--action-text': ink,
+    '--hero-ink': ink,
+    '--soft': profile.fondo,
+    '--bg': profile.fondo,
+    '--preview-radius': profile.radio,
+    '--encuadre-x': datos.apariencia.x + '%',
+    '--encuadre-y': datos.apariencia.y + '%',
+  }))
+    if (!menuStyle || !['--accent', '--action-text', '--soft', '--bg'].includes(key))
+      view.style.setProperty(key, value);
+  if (/^#[0-9a-f]{6}$/i.test(datos.apariencia.color || '')) {
+    const background = datos.apariencia.color;
+    const backgroundInk = readable('#000000', background) ? '#000000' : '#FFFFFF';
+    view.classList.add('custom-store-background');
+    for (const [key, value] of Object.entries({
+      '--menu-bg': background,
+      '--menu-ink': backgroundInk,
+      '--menu-muted': backgroundInk,
+      '--menu-line': backgroundInk,
+      '--bg': background,
+      '--store-background-ink': backgroundInk,
+      '--store-template-background': profile.fondo,
+    }))
+      view.style.setProperty(key, value);
+  }
+  const header = nodo('header', '', 'client-top commerce-masthead');
+  if (menuStyle) {
+    const top = nodo('div', '', 'client-top-inner');
+    const brand = nodo('span', '', 'client-brand');
+    brand.innerHTML = brandWordmark; // Static bundled platform logo only.
+    top.append(brand);
+    header.append(top);
+  }
+  const hero = nodo('section', '', 'client-hero');
+  const identity = nodo('div', '', 'store-identity');
+  function image(src, alt, clase) {
+    const img = nodo('img');
+    img.src = src;
+    img.alt = alt;
+    if (clase) img.className = clase;
+    return img;
+  }
+  if (datos.apariencia.logo)
+    identity.append(image(datos.apariencia.logo, previewLabel(3), 'logo imported-logo'));
+  identity.append(
+    nodo('p', profile.label, 'client-eyebrow'),
+    nodo('h2', datos.tienda.nombre || previewLabel(2), 'client-shop-name'),
+  );
+  const subtitle = master?.layout.subtitle || datos.tienda.descripcion;
+  if (subtitle) identity.append(nodo('p', subtitle, 'store-subtitle'));
+  hero.append(identity);
+  if (datos.apariencia.cabecera) {
+    const art = nodo('div', '', 'client-hero-art');
+    art.append(image(datos.apariencia.cabecera, '', 'cabecera imported-cover'));
+    hero.append(art);
+  } else if (profile.motif !== 'general') {
+    const art = nodo(
+      'div',
+      '',
+      'client-hero-art ' + (profile.motif === 'brasa' ? 'brasa-art' : 'template-art'),
+    );
+    // Only identity-free, bundled SVG paths; neither imported HTML nor user input is parsed.
+    const parsed = new DOMParser().parseFromString(
+      profile.motif === 'brasa' ? brasaIllustration : templateArt(profile.motif),
+      'text/html',
+    );
+    const svg = parsed.querySelector('svg');
+    if (svg) art.append(document.importNode(svg, true));
+    hero.append(art);
+  }
+  header.append(hero);
+  view.append(header);
+  const states = estadosAlta(datos.productos);
+  let remaining = 90 - datos.extrasGlobales.length;
+  const products = [],
+    pending = [];
+  for (const [i, p] of datos.productos.entries()) {
+    if (
+      states[i].valid &&
+      categoryName(categoriaAlta(p)) &&
+      products.length < 60 &&
+      remaining >= 1 + p.extras.length
+    ) {
+      products.push({
+        ...p,
+        categoria: categoriaAlta(p),
+        precio: (states[i].price / 100).toFixed(2),
+      });
+      remaining -= 1 + p.extras.length;
+    } else pending.push(p);
+  }
+  const main = nodo('div', '', 'client-shell vista-cuerpo'),
+    layout = nodo('div', '', 'client-layout');
+  if (profile.motif === 'restaurantv2')
+    main.append(nodo('p', v2('Consulta al comercio sobre alérgenos'), 'editorial-allergen-note'));
+  const sidebar = nodo('aside', '', 'client-catalog-sidebar');
+  const head = nodo('header', '', 'client-section-head');
+  head.append(nodo('h2', master?.layout.catalogTitle || previewLabel(4)));
+  sidebar.append(head);
+  const nav = nodo('nav', '', 'client-categories');
+  const all = nodo(menuStyle ? 'button' : 'a', previewLabel(5));
+  all.setAttribute('aria-current', 'true');
+  nav.append(all);
+  const categories = [...new Set(products.map((p) => p.categoria))];
+  for (const category of categories) nav.append(nodo(menuStyle ? 'button' : 'a', category));
+  if (categories.length) sidebar.append(nav);
+  const gridSection = nodo('section'),
+    grid = nodo('ul', '', 'catalog-grid');
+  for (const p of products) {
+    const card = nodo('li'),
+      content = nodo('div', '', 'catalog-caption');
+    card.dataset.previewCategory = p.categoria;
+    const vn = menuStyle ? nodo('div', '', 'demo-card-main') : card;
+    if (p.foto) vn.append(image(p.foto, p.nombre));
+    else vn.append(nodo('div', '', 'catalog-no-photo'));
+    content.append(
+      nodo('strong', p.nombre),
+      nodo(
+        'span',
+        new Intl.NumberFormat(previewLang(), { style: 'currency', currency: 'EUR' }).format(
+          centimos(p.precio, true) / 100,
+        ),
+        'catalog-price',
+      ),
+    );
+    if (centimos(p.precio, true) === 0)
+      content.append(nodo('span', v2('Precio pendiente'), 'client-description'));
+    if (p.descripcion) content.append(nodo('span', p.descripcion, 'client-description'));
+    if (profile.motif === 'restaurantv2' && p.ingredientes)
+      content.append(
+        nodo('span', v2('Ingredientes') + ': ' + p.ingredientes, 'client-ingredients'),
+      );
+    vn.append(content);
+    if (menuStyle) card.append(vn);
+    const orderable =
+      datos.orderMode === 'full' || (datos.orderMode === 'partial' && p.orderable === true);
+    if (orderable && centimos(p.precio) !== null) {
+      const quick = nodo('div', '', 'client-quick');
+      const button = nodo('button', previewLabel(6));
+      button.type = 'button';
+      button.disabled = true;
+      quick.append(button);
+      card.append(quick);
+    } else if (datos.orderMode === 'partial')
+      card.append(nodo('p', previewLabel(7), 'preview-mode-note'));
+    grid.append(card);
+  }
+  if (datos.orderMode === 'catalog')
+    gridSection.append(nodo('p', previewLabel(8), 'preview-mode-note'));
+  gridSection.append(grid);
+  layout.append(sidebar, gridSection);
+  if (menuStyle) {
+    const searchText = {
+      es: 'Buscar productos',
+      ca: 'Cerca productes',
+      en: 'Search products',
+      fr: 'Rechercher des produits',
+      de: 'Produkte suchen',
+      nl: 'Producten zoeken',
+    }[previewLang()];
+    const search = nodo('div', '', 'menu-search');
+    const label = nodo('label');
+    const field = nodo('input');
+    field.type = 'search';
+    field.placeholder = searchText;
+    field.setAttribute('aria-label', searchText);
+    label.append(field);
+    search.append(label);
+    let category = '';
+    function filterPreview() {
+      const query = field.value.trim().toLocaleLowerCase(previewLang());
+      for (const card of grid.children)
+        card.hidden =
+          (!!category && card.dataset.previewCategory !== category) ||
+          (!!query && !card.textContent.toLocaleLowerCase(previewLang()).includes(query));
+    }
+    for (const [index, option] of Array.from(nav.children).entries()) {
+      option.type = 'button';
+      option.onclick = () => {
+        category = index ? categories[index - 1] : '';
+        for (const item of nav.children) item.removeAttribute('aria-current');
+        option.setAttribute('aria-current', 'true');
+        filterPreview();
+      };
+    }
+    field.oninput = filterPreview;
+    main.append(search);
+  }
+  main.append(layout);
+  view.append(main);
+  if (master?.layout.elements?.length) {
+    const layer = document.createElement('template');
+    layer.innerHTML = designElementsMarkup(master.layout);
+    view.append(layer.content);
+    for (const [key, value] of Object.entries(designExtentProperties(master.layout)))
+      view.style.setProperty(key, value);
+    for (const element of master.layout.elements) {
+      const node = view.querySelector('[data-custom-element="' + element.id + '"]');
+      for (const [key, value] of Object.entries(elementGeometryProperties(element)))
+        node.style.setProperty(key, value);
+    }
+  }
+  applyPreviewOffset(identity, 'identity', master?.layout);
+  applyPreviewOffset(sidebar, 'categories', master?.layout);
+  applyPreviewOffset(gridSection, 'catalog', master?.layout);
+  shell.append(title, view);
+  // Review the merchant's verified details outside the illustrative public catalogue.
+  const contact = [datos.tienda.direccion, datos.tienda.telefono, datos.tienda.email].filter(
+    Boolean,
+  );
+  const hours = datos.horario.flatMap((h, i) =>
+    h
+      ? [
+          new Intl.DateTimeFormat(previewLang(), { weekday: 'long', timeZone: 'UTC' }).format(
+            new Date(Date.UTC(2024, 0, 1 + i)),
+          ) +
+            ' · ' +
+            h,
+        ]
+      : [],
+  );
+  if (contact.length || hours.length) {
+    const info = nodo('section', '', 'preview-pending');
+    info.append(nodo('h3', v2('Datos del comercio')));
+    for (const value of contact) info.append(nodo('p', value));
+    if (hours.length) {
+      const rows = nodo('ul');
+      rows.append(...hours.map((h) => nodo('li', h)));
+      info.append(desplegable(v2('Horario'), rows));
+    }
+    shell.append(info);
+  }
+  if (pending.length) {
+    const privatePanel = nodo('section', '', 'preview-pending');
+    privatePanel.append(nodo('h3', pending.length + ' ' + previewLabel(9)));
+    const list = nodo('ul');
+    for (const p of pending) list.append(nodo('li', p.nombre || previewLabel(10)));
+    privatePanel.append(list);
+    shell.append(privatePanel);
+  }
+  return shell;
+}
+
 function vistaPrevia() {
+  if (progressive) return progressivePreview();
   const tema = perfilVisual();
   const color = datos.apariencia.color || tema.color;
   const [rojo, verde, azul] = [1, 3, 5].map((i) => {
@@ -899,8 +1734,32 @@ function candidatoWeb(kind, product) {
         });
         const result = await response.json().catch(() => ({}));
         if (!response.ok) throw Error(result.error || texts[6]);
-        const image = result.imagen,
-          max = kind === 'logo' ? 180_000 : esProducto ? 500_000 : 600_000;
+        let image = result.imagen;
+        if (kind === 'logo' && typeof result.svg === 'string') {
+          if (!safeLogoSvg(result.svg)) throw Error(texts[6]);
+          const svgUrl = URL.createObjectURL(new Blob([result.svg], { type: 'image/svg+xml' }));
+          try {
+            const logo = new Image();
+            logo.src = svgUrl;
+            await logo.decode();
+            if (
+              !logo.naturalWidth ||
+              !logo.naturalHeight ||
+              logo.naturalWidth > 1024 ||
+              logo.naturalHeight > 1024
+            )
+              throw Error(texts[6]);
+            const canvas = nodo('canvas');
+            const scale = Math.min(3, 512 / Math.max(logo.naturalWidth, logo.naturalHeight));
+            canvas.width = Math.max(1, Math.round(logo.naturalWidth * scale));
+            canvas.height = Math.max(1, Math.round(logo.naturalHeight * scale));
+            canvas.getContext('2d').drawImage(logo, 0, 0, canvas.width, canvas.height);
+            image = canvas.toDataURL('image/webp', 0.9);
+          } finally {
+            URL.revokeObjectURL(svgUrl);
+          }
+        }
+        const max = kind === 'logo' ? 180_000 : esProducto ? 500_000 : 600_000;
         if (typeof image !== 'string' || image.length > Math.ceil(max / 3) * 4 + 40)
           throw Error(texts[6]);
         const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(image);
@@ -963,15 +1822,23 @@ function candidatoWeb(kind, product) {
 }
 
 function aspecto() {
-  const el = nodo('section', '', 'panel');
+  const el = nodo('section', '', 'panel appearance-step');
+  const controls = nodo('div', '', 'appearance-controls');
+  const layout = nodo('div', '', 'appearance-layout');
   el.append(nodo('h2', ajustesComunes[4]));
   const color = nodo('input');
   color.type = 'color';
-  color.value = datos.apariencia.color || perfilVisual().color;
-  const label = nodo('label', 'Color principal');
+  color.value =
+    datos.apariencia.color ||
+    (currentMaster()?.layout.menuStyle
+      ? currentMaster()?.id === 'restaurantv2'
+        ? '#fff4e5'
+        : '#f5eee4'
+      : perfilVisual().fondo);
+  const label = nodo('label', v2('Color de fondo'));
   label.append(color);
   if (colorWeb(datos))
-    label.append(nodo('small', 'Color sugerido de tu web; puedes cambiarlo.', 'ayuda'));
+    label.append(nodo('small', v2('Color sugerido de tu web; puedes cambiarlo.'), 'ayuda'));
   function actualizarVista() {
     el.querySelector('.vista').replaceWith(vistaPrevia());
   }
@@ -980,17 +1847,38 @@ function aspecto() {
     cambio();
     actualizarVista();
   });
-  el.append(
+  controls.append(
     grupo(
-      selector(
-        'Plantilla visual',
-        datos.plantilla,
-        Object.entries(plantillas).map(([v, item]) => [v, item.nombre]),
-        (v) => {
-          datos.plantilla = v;
-          render();
-        },
-      ),
+      progressive
+        ? grupo(
+            selector(
+              v2('Tipo de comercio'),
+              datos.tienda.tipo,
+              Object.entries(tipos)
+                .filter(([type]) => !['kebab', 'bebidas'].includes(type))
+                .map(([type, label]) => [type, v2(label)]),
+              (value) => {
+                datos.tienda.tipo = value;
+                datos.plantilla = plantillaPara(value);
+                if (selectedTemplate && !templateMatchesType(selectedTemplate, value))
+                  setTemplateChoice(null);
+                render();
+              },
+            ),
+            templateChoiceControl(),
+            ...(!selectedTemplate
+              ? [nodo('p', categoryTemplateText(), 'preview-template-choice')]
+              : []),
+          )
+        : selector(
+            'Plantilla visual',
+            datos.plantilla,
+            Object.entries(plantillas).map(([v, item]) => [v, item.nombre]),
+            (v) => {
+              datos.plantilla = v;
+              render();
+            },
+          ),
       label,
       campoImagen('Logotipo', datos.apariencia.logo, (v) => imagenManual('logo', v), 450, true),
       campoImagen(
@@ -1003,7 +1891,7 @@ function aspecto() {
     ),
   );
   const propuestas = ['logo', 'cabecera'].map(candidatoWeb).filter(Boolean);
-  if (propuestas.length) el.append(grupo(...propuestas));
+  if (propuestas.length) controls.append(grupo(...propuestas));
   if (datos.apariencia.cabecera) {
     const encuadres = ['x', 'y'].map((k, i) => {
       const etiqueta = nodo('label', 'Encuadre ' + (i ? 'vertical' : 'horizontal'));
@@ -1018,40 +1906,307 @@ function aspecto() {
       etiqueta.append(slider);
       return etiqueta;
     });
-    el.append(grupo(...encuadres));
+    controls.append(grupo(...encuadres));
   }
-  el.append(
-    vistaPrevia(),
+  if (progressive) {
+    controls.append(
+      selector(
+        v2('Modo de pedidos'),
+        datos.orderMode || 'full',
+        [
+          ['catalog', v2('Solo carta digital')],
+          ['full', v2('Carta y pedidos')],
+          ['partial', v2('Pedidos parciales')],
+        ],
+        (value) => {
+          datos.orderMode = value;
+          render();
+        },
+      ),
+    );
+    if (datos.orderMode === 'partial') {
+      const section = nodo('fieldset');
+      section.append(nodo('legend', v2('Productos con pedido digital')));
+      datos.productos.forEach((p) =>
+        section.append(
+          casilla(p.nombre || v2('Producto'), p.orderable === true, (v) => {
+            p.orderable = v;
+          }),
+        ),
+      );
+      controls.append(section);
+    }
+    const validity = estadosAlta(datos.productos);
+    let remaining = 90 - datos.extrasGlobales.length;
+    let valid = 0;
+    for (const [i, p] of datos.productos.entries()) {
+      if (validity[i].valid && valid < 60 && remaining >= 1 + p.extras.length) {
+        valid++;
+        remaining -= 1 + p.extras.length;
+      }
+    }
+    controls.append(
+      nodo('p', countV2(valid, datos.productos.length - valid, document.documentElement.lang)),
+    );
+  }
+  const preview = nodo('div', '', 'appearance-preview');
+  preview.append(vistaPrevia());
+  layout.append(preview, controls);
+  el.append(layout);
+  if (!progressive)
+    el.append(
+      casilla(
+        'He revisado los productos, precios, ingredientes, extras y servicios.',
+        datos.confirmados,
+        (v) => {
+          datos.confirmados = v;
+        },
+        true,
+      ),
+    );
+  return el;
+}
+
+function confirmarPublicacion() {
+  const panel = nodo('section', '', 'panel confirmation-panel');
+  const copy = {
+    es: [
+      'Dirección',
+      'Horario',
+      'Categorías',
+      'Pendiente',
+      'Confirmado',
+      'Sin datos',
+      'Revisa los datos antes de crear la tienda. Solo se publicarán los productos válidos.',
+    ],
+    ca: [
+      'Adreça',
+      'Horari',
+      'Categories',
+      'Pendent',
+      'Confirmat',
+      'Sense dades',
+      'Revisa les dades abans de crear la botiga. Només es publicaran els productes vàlids.',
+    ],
+    en: [
+      'Address',
+      'Opening hours',
+      'Categories',
+      'Pending',
+      'Confirmed',
+      'No data',
+      'Review the details before creating the shop. Only valid products will be published.',
+    ],
+    fr: [
+      'Adresse',
+      'Horaires',
+      'Catégories',
+      'En attente',
+      'Confirmé',
+      'Aucune donnée',
+      'Vérifiez les données avant de créer la boutique. Seuls les produits valides seront publiés.',
+    ],
+    de: [
+      'Adresse',
+      'Öffnungszeiten',
+      'Kategorien',
+      'Offen',
+      'Bestätigt',
+      'Keine Daten',
+      'Prüfen Sie die Daten vor der Erstellung. Nur gültige Produkte werden veröffentlicht.',
+    ],
+    nl: [
+      'Adres',
+      'Openingstijden',
+      'Categorieën',
+      'Openstaand',
+      'Bevestigd',
+      'Geen gegevens',
+      'Controleer de gegevens voordat je de winkel aanmaakt. Alleen geldige producten worden gepubliceerd.',
+    ],
+  }[previewLang()];
+  const title = nodo('div', '', 'confirmation-title review-heading');
+  title.append(
+    nodo('h2', v2('Confirmación de la tienda')),
+    helpTooltip('confirmation-help', copy[6], helpLabel(previewLang())),
+  );
+  panel.append(title);
+  function update() {
+    const states = estadosAlta(datos.productos);
+    let remaining = 90 - datos.extrasGlobales.length;
+    let valid = 0;
+    for (const [i, p] of datos.productos.entries()) {
+      if (states[i].valid && valid < 60 && remaining >= 1 + p.extras.length) {
+        valid++;
+        remaining -= 1 + p.extras.length;
+      }
+    }
+    status.textContent =
+      document.documentElement.lang === 'es'
+        ? valid +
+          ' productos visibles · ' +
+          (datos.productos.length - valid) +
+          ' pendientes y ocultos'
+        : countV2(valid, datos.productos.length - valid, document.documentElement.lang);
+  }
+  const status = nodo('p');
+  status.setAttribute('role', 'status');
+  const overview = nodo('div', '', 'confirmation-overview');
+  const identity = nodo('div');
+  identity.append(
+    nodo('p', datos.tienda.nombre || v2('Nombre pendiente'), 'confirmation-name'),
+    status,
+  );
+  const categories = new Map();
+  for (const product of datos.productos) {
+    const category = categoriaAlta(product);
+    categories.set(category, (categories.get(category) ?? 0) + 1);
+  }
+  const suppliedHours = (datos.horario ?? []).filter(Boolean).length;
+  const details = nodo('details', '', 'confirmation-data');
+  details.append(
+    nodo('summary', v2('Datos del comercio') + ' · ' + copy[2] + ': ' + categories.size),
+  );
+  const values = nodo('dl');
+  const add = (label, value) => values.append(nodo('dt', label), nodo('dd', value));
+  add(copy[0], datos.tienda.direccion?.trim() || copy[3]);
+  add(
+    copy[1],
+    suppliedHours
+      ? (datos.horarioRevision === 'confirmado' ? copy[4] : copy[3]) + ' (' + suppliedHours + '/7)'
+      : copy[3],
+  );
+  const days = new Intl.DateTimeFormat(previewLang(), { weekday: 'long', timeZone: 'UTC' });
+  (datos.horario ?? []).forEach((hours, i) => {
+    if (hours) add(days.format(new Date(Date.UTC(2026, 11, 21 + i))), hours);
+  });
+  add(
+    copy[2],
+    [...categories].map(([category, count]) => category + ' (' + count + ')').join(' · ') ||
+      copy[5],
+  );
+  details.append(values);
+  const reviewNames = {
+    es: ['Productos', 'Precio pendiente'],
+    ca: ['Productes', 'Preu pendent'],
+    en: ['Products', 'Price pending'],
+    fr: ['Produits', 'Prix à vérifier'],
+    de: ['Produkte', 'Preis offen'],
+    nl: ['Producten', 'Prijs openstaand'],
+  }[previewLang()];
+  if (datos.productos.length) {
+    const list = nodo('ul', '', 'confirmation-product-list');
+    list.setAttribute('aria-label', reviewNames[0]);
+    const currency = new Intl.NumberFormat(previewLang(), { style: 'currency', currency: 'EUR' });
+    for (const product of datos.productos) {
+      const row = nodo('li');
+      const thumbnail = reviewThumbnail(product);
+      if (thumbnail) row.append(thumbnail);
+      const label = nodo('div', '', 'confirmation-product-name');
+      label.append(nodo('strong', product.nombre || v2('Nombre pendiente')));
+      label.append(nodo('small', categoriaAlta(product)));
+      const price = precioAlta(product);
+      row.append(
+        label,
+        nodo(
+          'span',
+          price === 0 ? currency.format(0) + ' · ' + reviewNames[1] : currency.format(price / 100),
+        ),
+      );
+      list.append(row);
+    }
+    details.append(nodo('h3', reviewNames[0]), list);
+  }
+  overview.append(identity, details);
+  panel.append(
+    overview,
+    nodo(
+      'p',
+      v2('Los productos nuevos empiezan sin stock. Los precios de 0 € son provisionales.'),
+      'ayuda',
+    ),
+  );
+  const review = nodo('div', '', 'confirmation-actions');
+  review.append(
+    boton(
+      v2('Revisar información del comercio'),
+      () => {
+        paso = 0;
+        render();
+      },
+      'secundario',
+    ),
+    boton(
+      v2('Revisar productos pendientes'),
+      () => {
+        paso = 1;
+        datos.filtro = true;
+        render();
+      },
+      'secundario',
+    ),
+    boton(
+      v2('Revisar apariencia'),
+      () => {
+        paso = 2;
+        render();
+      },
+      'secundario',
+    ),
+  );
+  panel.append(
+    review,
     casilla(
-      'He revisado los productos, precios, ingredientes, extras y servicios.',
+      v2('Confirmo publicar solo los productos válidos y guardar los pendientes.'),
       datos.confirmados,
       (v) => {
         datos.confirmados = v;
+        saveDebounced();
       },
       true,
     ),
   );
-  return el;
+  update();
+  return panel;
 }
-
 function render() {
   asistente?.ocultar();
   asistente?.progresoEdicion(paso);
   mostrar('edicion');
+  $('edicion').dataset.reviewStep = pasos[paso];
   $('conteo').textContent =
     datos.productos.length + ' productos · Plantilla ' + perfilVisual().nombre;
   const dudas = $('dudas');
   dudas.hidden = datos.dudas.length === 0;
+  if (paso === 0) {
+    dudas.setAttribute('name', commerceAccordion);
+    dudas.open = !dudas.hidden && commerceSection === 'issues';
+    dudas.ontoggle = () => {
+      if (paso !== 0 || dudas.hidden) return;
+      if (dudas.open) commerceSection = 'issues';
+      else if (commerceSection === 'issues') commerceSection = '';
+    };
+  } else {
+    dudas.removeAttribute('name');
+    dudas.ontoggle = null;
+  }
   dudas.querySelector('ul').replaceChildren(...datos.dudas.map((d) => nodo('li', d)));
   for (const tab of document.querySelectorAll('[data-paso]')) {
     if (tab.dataset.paso === pasos[paso]) tab.setAttribute('aria-current', 'step');
     else tab.removeAttribute('aria-current');
   }
-  $('siguiente').textContent = paso === 2 ? 'Crear tienda con este catálogo' : 'Continuar';
-  const renderizar = [formularioComercio, productos, aspecto][paso];
+  $('siguiente').textContent =
+    paso === (progressive ? 3 : 2) ? v2('Crear tienda con este catálogo') : v2('Continuar');
+  const renderizar = [formularioComercio, productos, aspecto, confirmarPublicacion][paso];
   $('paso').replaceChildren(renderizar());
 }
 
+document.addEventListener('pide-paga:onboarding-language-changed', () => {
+  if (!progressive) return;
+  for (const element of document.querySelectorAll('[data-v2-source]'))
+    localizedStatus(element, element.dataset.v2Source);
+  if (datos && !$('edicion').hidden) render();
+});
 const archivo = $('carga').elements.cartas;
 const zona = $('zona-archivos');
 function mostrarArchivos() {
@@ -1087,28 +2242,33 @@ $('carga').addEventListener('submit', async (e) => {
   controles.forEach((control) => {
     control.disabled = true;
   });
-  mensaje('Analizando la carta. Las fotos grandes pueden tardar más.');
+  mensaje('');
   try {
-    const respuesta = await fetch('/mis-tiendas/nueva/importar/analizar', {
-      method: 'POST',
-      body: formulario,
+    // The browser reads all documents regardless of the website connector.
+    // Never upload original files, even before configuration has loaded.
+    const {
+      draft: borrador,
+      photoFiles,
+      references,
+    } = await analyzeBrowserFiles(archivos, String(formulario.get('texto') ?? ''), {
+      language: document.documentElement.lang,
+      progress: mensaje,
     });
-    const borrador = await respuesta.json().catch(() => ({}));
-    if (!respuesta.ok)
-      throw new Error(
-        borrador.error || 'No se pudo analizar la carta. Comprueba que sigues conectado.',
-      );
     for (const url of fotosOrigen.values()) URL.revokeObjectURL(url);
     fotosOrigen.clear();
-    for (const f of archivos) {
+    for (const [source, file] of references) {
       if (
-        ['image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'text/plain'].includes(f.type)
+        ['image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'text/plain'].includes(
+          file.type,
+        )
       ) {
-        fotosOrigen.set(f.name.slice(0, 120), URL.createObjectURL(f));
+        const previous = fotosOrigen.get(source);
+        if (previous) URL.revokeObjectURL(previous);
+        fotosOrigen.set(source, URL.createObjectURL(file));
       }
     }
     mensaje('Buscando fotos dentro de la carta.');
-    const { fotos, fallos } = await extraerFotos(archivos, borrador.zonasOCR);
+    const { fotos, fallos } = await extraerFotos(photoFiles, borrador.zonasOCR);
     delete borrador.zonasOCR;
     borrador.fotosDetectadas = fotos;
     if (fallos)
@@ -1143,9 +2303,8 @@ $('carga').addEventListener('submit', async (e) => {
     } else activar(borrador);
     if (borrador.ocrWarning) {
       $('dudas').open = true;
-      mensaje(borrador.ocrWarning + ' Los recortes se han preparado por separado.', true);
-    }
-    mensaje('Borrador preparado. Comprueba los datos del comercio.');
+      mensaje(borrador.ocrWarning, true);
+    } else mensaje('Borrador preparado. Comprueba los datos del comercio.');
   } catch (error) {
     mensaje(
       error.message || 'El análisis no está disponible. Puedes crear la tienda a mano.',
@@ -1161,6 +2320,34 @@ $('carga').addEventListener('submit', async (e) => {
 
 function capturaLocal(valor) {
   if (!claveBorrador) return null;
+  if (progressive && serverReady) {
+    if (valor !== undefined) {
+      serverCapture = valor;
+      const previousGeneration = captureGeneration;
+      captureGeneration = crypto.randomUUID();
+      try {
+        const prefix = 'pide-paga:alta-captura-pending:' + claveBorrador + ':';
+        localStorage.setItem(
+          prefix + captureGeneration,
+          JSON.stringify({
+            revision: serverRevision,
+            generation: captureGeneration,
+            updatedAt: Date.now(),
+            value: valor,
+          }),
+        );
+        // A newer edit supersedes only this tab's earlier capture. Each
+        // immutable key is independent, so ACK cannot race with a new write.
+        if (previousGeneration) localStorage.removeItem(prefix + previousGeneration);
+      } catch {}
+      clearTimeout(captureTimer);
+      captureTimer = setTimeout(() => {
+        void saveServerDraft().catch((e) => mensaje(e.message, true));
+      }, 1800);
+      return valor;
+    }
+    return serverCapture;
+  }
   const key = 'pide-paga:alta-captura:' + claveBorrador;
   try {
     if (valor === null) {
@@ -1186,8 +2373,264 @@ function conectarDB() {
   });
 }
 
-async function persistir(valor) {
+// Capture and draft recovery are independent: a response to an earlier save
+// may not replace a more recent, still unsent edit.
+const sameRecoveryValue = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+
+// A read is not an acknowledgement: only the generation observed before a
+// successful POST may be deleted. Keep a distinct failed draft per editing tab.
+async function actualizarRecuperacionesBorrador(update = (entries) => entries) {
+  if (!claveBorrador) return [];
+  const db = await conectarDB();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction('tienda', 'readwrite');
+      const store = tx.objectStore('tienda');
+      const key = claveBorrador + ':recoveries';
+      const legacyKey = claveBorrador + ':recovery';
+      const current = store.get(key);
+      const legacy = store.get(legacyKey);
+      let entries;
+      // Requests in one IndexedDB transaction complete in request order.
+      legacy.onsuccess = () => {
+        const previous = Array.isArray(current.result) ? current.result : [];
+        const old = legacy.result;
+        entries = previous;
+        if (old?.localRecovery) {
+          const { localRecovery, ...draft } = old;
+          entries = [{ generation: crypto.randomUUID(), tab: null, draft }, ...entries];
+          store.delete(legacyKey);
+        }
+        entries = update(entries);
+        if (entries !== previous) {
+          if (entries.length) store.put(entries, key);
+          else store.delete(key);
+        }
+      };
+      tx.oncomplete = () => resolve(entries);
+      tx.onerror = tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+function recordarBorradorFallido(draft) {
+  // Save failures are recorded inside the same queue as the request. A later
+  // edit can replace this tab's recovery, never a different tab's copy.
+  return actualizarRecuperacionesBorrador((entries) => [
+    ...entries.filter((entry) => entry.tab !== draftRecoveryTab),
+    { generation: crypto.randomUUID(), tab: draftRecoveryTab, draft },
+  ]);
+}
+
+function leerRegistroCaptura(key, { strict = false } = {}) {
+  let raw;
+  try {
+    raw = localStorage.getItem(key);
+  } catch (error) {
+    if (strict) throw error;
+    return null;
+  }
+  try {
+    const record = JSON.parse(raw || 'null');
+    return record && Object.hasOwn(record, 'value') ? { raw, record } : null;
+  } catch {
+    // Invalid local data must not hide a different, valid recovery.
+    return null;
+  }
+}
+
+function leerCapturasRecuperacion({ strict = false } = {}) {
+  const recovered = [];
+  if (!claveBorrador) return recovered;
+  const sharedPending = 'pide-paga:alta-captura-pending:' + claveBorrador;
+  const pendingPrefix = sharedPending + ':';
+  const legacyKey = 'pide-paga:alta-captura-sync:' + claveBorrador;
+  const recoveredPrefix = 'pide-paga:alta-captura-recovered:' + claveBorrador + ':';
+  try {
+    // Older versions used shared keys. Migrate each into an immutable entry
+    // even if its value equals the remote, never replacing another edit.
+    for (const [source, prefix] of [
+      [sharedPending, pendingPrefix],
+      [legacyKey, recoveredPrefix],
+    ]) {
+      const legacy = leerRegistroCaptura(source, { strict });
+      if (!legacy) continue;
+      const { raw, record: old } = legacy;
+      const generation = crypto.randomUUID();
+      const fallback = { key: null, value: old.value, pending: source === sharedPending };
+      try {
+        localStorage.setItem(
+          prefix + generation,
+          JSON.stringify({ ...old, generation, updatedAt: old.updatedAt || 0 }),
+        );
+      } catch {
+        // If migration fails (e.g. quota), keep the original recoverable.
+        recovered.push(fallback);
+        continue;
+      }
+      // An older version may have written a new value in the meantime.
+      let current;
+      try {
+        current = localStorage.getItem(source);
+      } catch (error) {
+        if (strict) throw error;
+        recovered.push(fallback);
+        continue;
+      }
+      try {
+        if (current === raw) localStorage.removeItem(source);
+      } catch {
+        recovered.push(fallback);
+      }
+    }
+    for (const key of Object.keys(localStorage)) {
+      const pending = key.startsWith(pendingPrefix);
+      if (!pending && !key.startsWith(recoveredPrefix)) continue;
+      const entry = leerRegistroCaptura(key, { strict });
+      if (entry)
+        recovered.push({
+          key,
+          pending,
+          value: entry.record.value,
+          updatedAt: entry.record.updatedAt || 0,
+        });
+    }
+  } catch (error) {
+    if (strict) throw error;
+  }
+  // Prefer the newest known pending capture, then independent older copies.
+  return recovered.sort(
+    (a, b) => Number(b.pending) - Number(a.pending) || (b.updatedAt || 0) - (a.updatedAt || 0),
+  );
+}
+
+function confirmarCaptura(generation, value, keys) {
+  if (!generation || !claveBorrador) return;
+  try {
+    // Each copy has an immutable storage key. Only the matching generations
+    // observed before this acknowledged POST can be removed; a later writer
+    // uses a different key, even when the new content is identical.
+    for (const key of keys) {
+      const entry = leerRegistroCaptura(key);
+      if (entry && sameRecoveryValue(entry.record.value, value)) localStorage.removeItem(key);
+    }
+  } catch {}
+}
+
+async function copiaRecuperacion() {
+  // A downloadable snapshot must come from a complete read of both stores.
+  const drafts = await actualizarRecuperacionesBorrador();
+  const captures = leerCapturasRecuperacion({ strict: true })
+    .map((entry) => entry.value)
+    .filter((value, i, all) => all.findIndex((other) => sameRecoveryValue(value, other)) === i);
+  if (!drafts.length && !captures.length) return null;
+  const copia = { ...(drafts.at(-1)?.draft ?? {}), localRecovery: true };
+  if (drafts.length > 1) copia.additionalDrafts = drafts.slice(0, -1).map((entry) => entry.draft);
+  if (captures.length) copia.capture = captures[0];
+  if (captures.length > 1) copia.additionalCaptures = captures.slice(1);
+  return copia;
+}
+
+function recoverySection() {
+  let section = $('draft-recovery');
+  if (!section) {
+    section = nodo('div', '', 'panel');
+    section.id = 'draft-recovery';
+    $('mensaje').after(section);
+  }
+  return section;
+}
+
+function mostrarAvisoLecturaRecuperacion(section) {
+  if (section.querySelector('#draft-recovery-read-error')) return;
+  const warning = nodo('div');
+  warning.id = 'draft-recovery-read-error';
+  const notice = nodo('p', '', 'ayuda');
+  notice.setAttribute('role', 'status');
+  localizedStatus(
+    notice,
+    'No se ha podido leer toda la recuperación local. Una copia anterior podría no incluir los últimos cambios.',
+  );
+  const retry = boton('', () => void mostrarRecuperacion().catch(() => {}), 'secundario');
+  localizedStatus(retry, 'Reintentar lectura');
+  warning.append(notice, retry);
+  section.append(warning);
+}
+
+async function mostrarRecuperacion() {
+  if (!claveBorrador) return;
+  let copia;
+  try {
+    copia = await copiaRecuperacion();
+  } catch {
+    // Preserve the last complete snapshot and its download closure. A failed
+    // refresh must neither erase that backup nor replace it with a subset.
+    mostrarAvisoLecturaRecuperacion(recoverySection());
+    return;
+  }
+  if (!copia) {
+    $('draft-recovery')?.remove();
+    return;
+  }
+  const section = recoverySection();
+  const notice = nodo('p', '');
+  localizedStatus(
+    notice,
+    'Hay una copia local de cambios no sincronizados. Descárgala para recuperar tus datos sin sustituir el borrador de tu cuenta.',
+  );
+  const download = boton(
+    '',
+    async () => {
+      // Read the latest local recoveries, including edits in other tabs.
+      // Keep the last complete copy as a fallback, and flag a failed read.
+      try {
+        copia = (await copiaRecuperacion()) ?? copia;
+        section.querySelector('#draft-recovery-read-error')?.remove();
+      } catch {
+        mostrarAvisoLecturaRecuperacion(section);
+      }
+      const latest = copia;
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(latest, null, 2)], { type: 'application/json' }),
+      );
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'pide-paga-borrador-recuperacion.json';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
+    'secundario',
+  );
+  localizedStatus(download, 'Descargar copia de recuperación');
+  section.replaceChildren(notice, download);
+}
+
+async function persistir(valor, editorTarget = paso) {
   if (!claveBorrador) throw new Error('Sesión de tienda requerida.');
+  if (progressive) {
+    if (!serverReady) {
+      const response = await fetch('/mis-tiendas/nueva/importar/borrador', { cache: 'no-store' });
+      if (!response.ok) throw new Error('No se pudo recuperar el borrador de tu cuenta.');
+      const remote = await response.json();
+      serverRevision = remote.revision;
+      serverDraft = remote.value?.draft || null;
+      serverCapture = remote.value?.capture || null;
+      selectedTemplate = selectableTemplateId(remote.value?.templateChoice)
+        ? remote.value.templateChoice
+        : null;
+      serverReady = true;
+    }
+    if (valor !== undefined) {
+      const draftToSave = { ...valor, idPublicacion, editorPaso: editorTarget };
+      serverDraft = draftToSave;
+      await saveServerDraft({ recoverDraft: true });
+      return draftToSave;
+    }
+    // A browser-only legacy draft is not silently uploaded or overwritten.
+    if (serverRevision > 0) return serverDraft;
+  }
   const db = await conectarDB();
   try {
     return await new Promise((resolve, reject) => {
@@ -1217,15 +2660,28 @@ $('volver-borrador').onclick = () => {
   datos = structuredClone(guardado);
   if (asistente) borradorWeb = datos.webBase ? structuredClone(datos.webBase) : undefined;
   idPublicacion = guardado.idPublicacion || crypto.randomUUID();
+  paso =
+    Number.isInteger(guardado.editorPaso) &&
+    guardado.editorPaso >= 0 &&
+    guardado.editorPaso < pasos.length
+      ? guardado.editorPaso
+      : 0;
   render();
 };
 $('guardar').onclick = async () => {
   try {
     guardado = await persistir(structuredClone(datos));
     $('reanudar').hidden = false;
-    mensaje('Borrador guardado en este navegador.');
-  } catch {
-    mensaje('El navegador no ha podido guardar el borrador.', true);
+    mensaje(
+      progressive ? 'Borrador guardado en tu cuenta.' : 'Borrador guardado en este navegador.',
+    );
+  } catch (error) {
+    mensaje(
+      progressive
+        ? error.message || 'No se pudo guardar en tu cuenta. Inténtalo de nuevo.'
+        : 'El navegador no ha podido guardar el borrador.',
+      true,
+    );
   }
 };
 
@@ -1234,21 +2690,53 @@ for (const tab of document.querySelectorAll('[data-paso]')) {
     paso = pasos.indexOf(tab.dataset.paso);
     mensaje('');
     render();
+    saveDebounced();
   };
 }
 
 $('siguiente').onclick = async () => {
   mensaje('');
-  if (paso < 2) {
+  if (
+    selectedTemplate &&
+    !templateMatchesType(selectedTemplate, datos?.tienda?.tipo) &&
+    paso >= 2
+  ) {
+    paso = 2;
+    render();
+    mensaje(templateCopy(previewLang())[6], true);
+    $('paso').querySelector('.template-choice-select')?.focus();
+    return;
+  }
+  if (paso < (progressive ? 3 : 2)) {
     paso++;
     render();
+    saveDebounced();
     $('edicion').scrollIntoView();
     return;
   }
   const errores = validarPublicacion(datos);
   if (errores.length) {
     mensaje(errores.join('\n'), true);
-    $('mensaje').scrollIntoView();
+    if (progressive) {
+      if (!datos.tienda.nombre.trim()) {
+        paso = 0;
+        commerceSection = 'identity';
+        render();
+        $('paso').querySelector('input')?.focus();
+      } else if (!datos.confirmados) $('paso').querySelector('input[type=checkbox]')?.focus();
+      else $('mensaje').scrollIntoView();
+    } else $('mensaje').scrollIntoView();
+    return;
+  }
+  if (progressive && !currentMaster()) {
+    try {
+      const latest = await fetch('/mis-tiendas/nueva/importar/modo');
+      if (latest.ok) masterTemplates = (await latest.json()).templates || {};
+    } catch {}
+    datos.confirmados = false;
+    paso = 2;
+    render();
+    mensaje(currentMaster() ? previewLabel(12) : previewLabel(13), true);
     return;
   }
   $('siguiente').disabled = true;
@@ -1256,17 +2744,26 @@ $('siguiente').onclick = async () => {
     // Save before sending, so a failed network response can be retried with the same import ID.
     try {
       await persistir(structuredClone(datos));
-    } catch {}
+    } catch (error) {
+      if (progressive) throw error;
+    }
     const respuesta = await fetch('/mis-tiendas/nueva/importar/publicar', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         importId: idPublicacion,
+        progressive,
+        ...(selectedTemplate ? { templateChoice: selectedTemplate } : {}),
+        ...(progressive && currentMaster()
+          ? { templatePreview: { id: currentMaster().id, version: currentMaster().version } }
+          : {}),
+        orderMode: datos.orderMode,
         confirmados: datos.confirmados,
         tienda: datos.tienda,
         apariencia: datos.apariencia,
         plantilla: datos.plantilla,
         horario: datos.horario,
+        horarioRevision: datos.horarioRevision,
         servicio: datos.servicio,
         pagos: datos.pagos,
         extrasGlobales: datos.extrasGlobales,
@@ -1278,6 +2775,13 @@ $('siguiente').onclick = async () => {
             ingredientes,
             precio,
             precioOriginal,
+            precioConfirmado,
+            precioConflicto,
+            preciosCandidatos,
+            verificar,
+            fuente,
+            cita,
+            orderable,
             foto,
             extras,
           }) => ({
@@ -1287,6 +2791,13 @@ $('siguiente').onclick = async () => {
             ingredientes,
             precio,
             precioOriginal,
+            precioConfirmado,
+            precioConflicto,
+            preciosCandidatos,
+            verificar,
+            fuente,
+            cita,
+            orderable,
             foto,
             extras,
           }),
@@ -1294,6 +2805,14 @@ $('siguiente').onclick = async () => {
       }),
     });
     const salida = await respuesta.json().catch(() => ({}));
+    if (progressive && !respuesta.ok && /La plantilla ha cambiado/.test(salida.error || '')) {
+      const refreshed = await fetch('/mis-tiendas/nueva/importar/modo');
+      if (refreshed.ok) masterTemplates = (await refreshed.json()).templates || {};
+      salida.error = previewLabel(14);
+      datos.confirmados = false;
+      paso = 2;
+      render();
+    }
     if (!respuesta.ok || !/^\/tiendas\/[a-z0-9-]+$/.test(salida.location || ''))
       throw new Error(salida.error || 'No se pudo crear la tienda. El borrador sigue disponible.');
     try {
@@ -1305,8 +2824,18 @@ $('siguiente').onclick = async () => {
       });
       db.close();
     } catch {}
-    capturaLocal(null);
-    location.assign(salida.location);
+    if (progressive) {
+      clearTimeout(editTimer);
+      clearTimeout(captureTimer);
+      serverDraft = null;
+      capturaLocal(null);
+      clearTimeout(captureTimer);
+      selectedTemplate = null;
+      await saveServerDraft().catch(() => {});
+    } else capturaLocal(null);
+    // The creation API retains its management URL for older callers. The
+    // interactive progressive flow now opens the real customer catalogue.
+    location.assign(salida.location.replace(/^\/tiendas\//, '/comprar/'));
   } catch (error) {
     mensaje(error.message || 'No se pudo crear la tienda.', true);
   } finally {
@@ -1318,6 +2847,7 @@ fetch('/mis-tiendas/nueva/importar/modo')
   .then(async (response) => {
     if (!response.ok) throw new Error('Vuelve a iniciar sesión.');
     const value = await response.json();
+    masterTemplates = value.templates || {};
     claveBorrador = value.draftKey;
     return [
       { status: 'fulfilled', value },
@@ -1335,31 +2865,35 @@ fetch('/mis-tiendas/nueva/importar/modo')
       webImageDisponible = config.value.webImage === true;
       webProductImageDisponible = config.value.webProductImage === true;
     }
-    if (config.status === 'fulfilled') {
-      const formatos = ['.txt'];
-      formatos.push('image/jpeg', 'image/png', 'image/webp');
-      if (config.value.pdf) formatos.push('.pdf');
-      archivo.accept = formatos.join(',');
-    }
-    $('modo').textContent =
-      modo === 'mistral'
-        ? 'El análisis envía la carta a Mistral. Sube material comercial que tengas permiso para usar.'
-        : config.value?.imagenes
-          ? 'OCR local de Windows · JPEG, PNG y WebP. Para PDF escaneado, usa capturas de sus páginas.'
-          : config.value?.ocrStatus === 'offline'
-            ? 'Lector de Windows no conectado. Ejecuta npm run onboarding:ocr en otra terminal.'
-            : config.value?.ocrStatus === 'not-configured'
-              ? 'El servidor local no tiene cargada la configuración del OCR. Reinicia Wrangler.'
-              : 'Puedes pegar texto o cargar TXT. Las fotos sirven para proponer recortes, pero aquí no se lee su texto.';
+    $('modo').textContent = v2(
+      'OCR en tu navegador · fotos y PDF. No se envían archivos a un servicio externo.',
+    );
     $('ejemplo').hidden = modo !== 'local';
     if (anterior.status === 'fulfilled' && anterior.value) {
       guardado = anterior.value;
       $('reanudar').hidden = false;
     }
+    void mostrarRecuperacion().catch(() => {});
     if (asistente) {
       const captura = capturaLocal();
       if (captura?.web && guardado?.webBase) borradorWeb = structuredClone(guardado.webBase);
       asistente.hidratar(captura);
+      // Query parameters indicate a requested preference, not permission to overwrite a draft.
+      const query = new URL(location.href).searchParams;
+      const requested = query.getAll('plantilla');
+      if (serverReady) templateLinkLoading = false;
+      if (requested.length && serverReady) {
+        if (requested.length !== 1 || !templateRecord(masterTemplates, requested[0])) {
+          unavailableTemplate = true;
+        } else if (requested[0] !== selectedTemplate) {
+          // A GET, including an externally shared link, only proposes a template.
+          pendingTemplate = requested[0];
+        }
+        // Reloads and pasted URLs cannot silently reapply a declined choice.
+        const cleanUrl = new URL(location.href);
+        cleanUrl.searchParams.delete('plantilla');
+        history.replaceState(history.state, '', cleanUrl.href);
+      }
       asistente.actualizar();
     }
   })
@@ -1375,18 +2909,24 @@ $('ejemplo').onclick = async () => {
   }
 };
 
-if (new URLSearchParams(location.search).get('asistente') === '1') {
+{
   asistente = iniciarAsistente({
     form: $('carga'),
     archivo,
+    browserOCR: () => true,
     mostrar,
-    manual: () => activar(borradorWeb || combinar([])),
+    manual: () => {
+      // Changing the way data is entered must not discard an active catalogue.
+      if (datos && !datos.publicada) asistente.entradaManual(datos);
+      else activar(borradorWeb || combinar([]), true);
+    },
     editar: (n) => {
       paso = n;
       render();
+      saveDebounced();
     },
-    persistir: async (b) => {
-      guardado = await persistir(structuredClone(b));
+    persistir: async (b, editorTarget) => {
+      guardado = await persistir(structuredClone(b), editorTarget);
     },
     obtieneGuardado: () => guardado,
     reanudar: () => {
@@ -1397,6 +2937,22 @@ if (new URLSearchParams(location.search).get('asistente') === '1') {
     },
     aviso: mensaje,
     guardarCaptura: capturaLocal,
+    opcionesPlantilla: (language, type) => templateOptions(masterTemplates, language, type),
+    miniaturaPlantilla: (type, language, selected, draft) =>
+      templateMiniature(type, language, selected, draft),
+    plantillaElegida: () => selectedTemplate,
+    plantillaPendiente: () => pendingTemplate,
+    plantillaCargando: () => templateLinkLoading,
+    plantillaNoDisponible: () => unavailableTemplate,
+    elegirPlantilla: setTemplateChoice,
+    descartarPlantilla: () => {
+      pendingTemplate = null;
+      unavailableTemplate = false;
+    },
+    guardarCapturaAhora: () => {
+      clearTimeout(captureTimer);
+      return saveServerDraft();
+    },
     tieneWeb: () => Boolean(borradorWeb),
     webDisponible: () => webDisponible,
     webRenderDisponible: () => webRenderDisponible,
@@ -1485,9 +3041,12 @@ if (new URLSearchParams(location.search).get('asistente') === '1') {
     },
   });
   asistente.iniciar();
-} else {
-  const entrada = document.querySelector('.entrada');
-  const enlace = nodo('a', 'Probar el nuevo asistente (experimental)', 'link');
-  enlace.href = '?asistente=1';
-  entrada.append(enlace);
 }
+
+if (progressive)
+  new MutationObserver(() => {
+    const previous = document.querySelector('.vista.progressive-preview');
+    if (previous && datos) previous.replaceWith(progressivePreview());
+    const label = document.querySelector('.preview-template-choice');
+    if (label && datos) label.textContent = categoryTemplateText();
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });

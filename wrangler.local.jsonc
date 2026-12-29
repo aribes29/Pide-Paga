@@ -2,7 +2,10 @@
   "name": "pide-paga-local",
   "main": "dist/server/index.js",
   "compatibility_date": "2026-01-01",
-  "vars": { "APP_ORIGIN": "https://localhost:8787" },
+  "vars": {
+    "APP_ORIGIN": "https://localhost:8787",
+    "ONBOARDING_CLOUD_WEB_HOSTS": "lapiemontesa.com"
+  },
   "d1_databases": [{
     "binding": "DB",
     "database_name": "pide-paga-local",

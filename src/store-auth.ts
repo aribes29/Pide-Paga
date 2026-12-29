@@ -1,4 +1,29 @@
+import { readCartIcon, saveCartIcon } from './cart-appearance.js';
+import { validCartIcon } from './cart-icons.js';
+import {
+  submitImprovement,
+  renderImprovementRequests,
+  changeImprovementStatus,
+} from './design-improvement.js';
+import { transcribeVoice, type VoiceTranscriptionEnv } from './voice-transcription.js';
+import { merchantTableRoute, mesasCss } from './mesas-http.js';
+import { mesasScript } from './mesas-browser.js';
+import { orderModeRoute, orderModeLink } from './order-mode-http.js';
+import { readServiceSettings, otherDeliveryConfigured } from './service-modes.js';
+import {
+  designLibraryPath,
+  storeDesignPath,
+  masterDesignPath,
+  designAsset,
+  designEditorCss,
+  designEditorScript,
+  designEditorStyles,
+  designLibrary,
+  designEndpoint,
+} from './design-editor.js';
+import { templateId } from './domain/store-design.js';
 import { productCategoryRoute } from './product-category-http.js';
+import { ProductCategories } from './adapters/d1-product-categories.js';
 import { automaticTranslationSettings } from './catalog-translation-settings.js';
 import {
   catalogTranslationIsConfigured,
@@ -38,6 +63,24 @@ import {
 import { readBody } from './read-body.js';
 import { accountForSession, consumeBudget, retryHeaders } from './request-limits.js';
 import { teamActor, teamEndpoint, teamPath, teamView, lockedTeamMember } from './noctiva-team.js';
+import {
+  invitationOwnerPath,
+  invitationRecipientPath,
+  invitationRecipientScriptPath,
+  invitationRecipientStylePath,
+  invitationProofCookie,
+  invitationProofSeconds,
+  invitationOwnerEndpoint,
+  invitationRedemption,
+  readInvitationProof,
+  issueInvitationProof,
+} from './noctiva-team-invitation-links.js';
+import {
+  invitationRecipientPage,
+  invitationRecipientScript,
+  invitationRecipientCss,
+} from './noctiva-team-invitation-view.js';
+
 import { invitationPanel, staffInventory, staffPanel, teamCss } from './noctiva-team-view.js';
 import { faviconLink } from './brand.js';
 import { backLink, backLinkCss } from './back-link.js';
@@ -45,7 +88,16 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { d1Orders, validOrderId } from './adapters/d1-orders.js';
 import { ManageMerchantOrder } from './application/manage-merchant-order.ts';
 import { d1DeliveryPoints } from './adapters/d1-delivery-points.js';
-import { deliveryPath, merchantTrashUrl, pointCartPath, pointStorePath } from './delivery-paths.js';
+import {
+  deliveryPath,
+  merchantTrashUrl,
+  pointCartPath,
+  pointStorePath,
+  customerReturnSlug,
+  customerReturnQuery,
+  customerReturnPath,
+  customerReturnFromState,
+} from './delivery-paths.js';
 import { deliveryCss, merchantPoints } from './delivery-http.js';
 import {
   liveOrderTools,
@@ -78,18 +130,29 @@ import {
   sessionAlive,
 } from './platform-users.js';
 import { revocationStream, sessionWatchScript } from './session-watch.js';
+import {
+  platformSessionPolicy,
+  platformSessionPolicies,
+  isSessionKind,
+  validSessionPolicy,
+} from './platform-session-policy.js';
 import { storeIsArchived } from './store-trash.js';
 import {
-  createStoreForm,
+  legacyStoreError,
   storeList,
   storeDeletionPage,
   storeInspectionPage,
 } from './store-list.js';
-import { platformPanel, ownershipPanel, platformCentre } from './platform-panel.js';
+import {
+  platformPanel,
+  ownershipPanel,
+  platformCentre,
+  type PlatformPanelFeedback,
+} from './platform-panel.js';
 import { platformApiUsage } from './platform-api-usage.js';
 import { sbomDownload, sbomId, sbomSummary } from './platform-sbom.js';
 import { platformPanelCss, platformPanelScript } from './platform-assets.js';
-import { platformTheme, platformThemeCss, readPalette } from './platform-theme.js';
+import { platformTheme, platformThemeCss, readPaletteResult } from './platform-theme.js';
 import {
   acceptOwner,
   invitationsFor,
@@ -99,6 +162,7 @@ import {
   storedOrderFee,
   saveDeliveryRadiusLimit,
   saveApiBudget,
+  saveSessionPolicy,
 } from './platform-ops.js';
 import { d1StoreCreators } from './adapters/d1-store-creators.js';
 import { parseOrderFee, formatOrderFee } from './application/platform-fee.js';
@@ -115,22 +179,25 @@ import {
 import { catalogCss, productCss } from './product-view.js';
 
 type Credentials = { id: string; secret: string; owner?: string; returnUri: string };
-export type StoreEnv = TranslationEnv & {
-  DB: Database;
-  APP_ORIGIN?: string;
-  GOOGLE_CLIENT_ID?: string;
-  GOOGLE_CLIENT_SECRET?: string;
-  NOCTIVA_OWNER_EMAIL?: string;
-  STORE_CREATOR_EMAIL?: string;
-  GOOGLE_MAPS_BROWSER_KEY?: string;
-  GOOGLE_MAPS_GEOCODING_KEY?: string;
-  ONBOARDING_WINDOWS_OCR_KEY?: string;
-  CLOUDFLARE_BROWSER_RUN_FREE_VERIFIED?: string;
-  CLOUDFLARE_BROWSER_RUN_ACCOUNT_ID?: string;
-  CLOUDFLARE_BROWSER_RUN_TOKEN?: string;
-  CLOUDFLARE_BROWSER_RUN_HOSTS?: string;
-  PLATFORM_SESSION_SSE?: string;
-};
+export type StoreEnv = TranslationEnv &
+  VoiceTranscriptionEnv & {
+    DB: Database;
+    APP_ORIGIN?: string;
+    GOOGLE_CLIENT_ID?: string;
+    GOOGLE_CLIENT_SECRET?: string;
+    NOCTIVA_OWNER_EMAIL?: string;
+    STORE_CREATOR_EMAIL?: string;
+    GOOGLE_MAPS_BROWSER_KEY?: string;
+    GOOGLE_MAPS_GEOCODING_KEY?: string;
+    ONBOARDING_WINDOWS_OCR_KEY?: string;
+    ONBOARDING_CLOUD_WEB_HOSTS?: string;
+    CLOUDFLARE_BROWSER_RUN_FREE_VERIFIED?: string;
+    CLOUDFLARE_BROWSER_RUN_ACCOUNT_ID?: string;
+    CLOUDFLARE_BROWSER_RUN_TOKEN?: string;
+    CLOUDFLARE_BROWSER_RUN_HOSTS?: string;
+    PLATFORM_SESSION_SSE?: string;
+    PIDE_PAGA_SITES_TEST_ADMIN_EMAIL?: string;
+  };
 type Flow = { state: string; nonce: string; verifier: string };
 type AccessMode = 'store' | 'customer' | 'remembered_customer';
 export type Exchange = (
@@ -163,6 +230,10 @@ const loginBudgetCookie = '__Host-pide-paga-login-budget';
 const jwks = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
 const minute = 60_000;
 const day = 1440 * minute;
+async function merchantSessionDurations(db: Database) {
+  const policy = await platformSessionPolicy(db, 'merchant');
+  return { idleMinutes: policy.idle_minutes, absoluteMinutes: policy.absolute_minutes };
+}
 const encoding = new TextEncoder();
 const base64url = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes))
@@ -354,6 +425,48 @@ export async function merchantRoute(
   now = Date.now(),
   exchange: Exchange = exchangeGoogle,
 ): Promise<Response | null> {
+  const response = await merchantRouteInternal(req, env, now, exchange);
+  const url = new URL(req.url);
+  // Only successful, user-initiated merchant actions extend new sessions.
+  // Read-only status, passive polling, assets and failed actions never do.
+  const navigation =
+    req.method === 'GET' &&
+    response?.status === 200 &&
+    response.headers.get('Content-Type')?.startsWith('text/html') &&
+    (req.headers.get('Sec-Fetch-Dest') === 'document' ||
+      req.headers.get('Accept')?.includes('text/html')) &&
+    req.headers.get('Sec-Fetch-Site') !== 'cross-site';
+  const mutation =
+    req.method === 'POST' &&
+    response &&
+    response.status >= 200 &&
+    response.status < 400 &&
+    req.headers.get('Origin') === configuredOrigin(env.APP_ORIGIN) &&
+    [null, 'same-origin'].includes(req.headers.get('Sec-Fetch-Site'));
+  if (/^\/(?:tiendas|mis-tiendas)(?:\/|$)/.test(url.pathname) && (navigation || mutation)) {
+    const token = fromCookie(req, sessionCookie);
+    if (token) {
+      try {
+        await env.DB.prepare(
+          'UPDATE merchant_account_sessions SET idle=max(idle,min(absolute,?+idle_duration_ms)) WHERE token_hash=? AND idle>? AND absolute>? AND idle_duration_ms IS NOT NULL RETURNING token_hash',
+        )
+          .bind(now, await hash(token), now, now)
+          .first();
+      } catch {
+        // Renewal is optional after authorization: keep the old expiry and original
+        // response, particularly when a business mutation already committed.
+      }
+    }
+  }
+  return response;
+}
+async function merchantRouteInternal(
+  req: Request,
+  env: StoreEnv,
+  now: number,
+  exchange: Exchange,
+): Promise<Response | null> {
+  const wallStart = Date.now();
   const url = new URL(req.url),
     path = url.pathname,
     db = env.DB;
@@ -379,11 +492,28 @@ export async function merchantRoute(
     const token = fromCookie(req, cookie),
       tokenHash = token ? await hash(token) : '';
     const auth = mode === 'cliente' ? 'customer' : 'merchant';
-    if (!tokenHash || !(await sessionAlive(db, tokenHash, auth, now)))
-      return respond(null, 401, {}, [cook(cookie, '', 0)]);
-    const enabled = env.PLATFORM_SESSION_SSE === '1';
-    if (path === '/sesion/estado')
-      return respond(null, 204, { 'X-Session-SSE': enabled ? '1' : '0' });
+    const active = tokenHash
+      ? await db
+          .prepare(
+            mode === 'cliente'
+              ? 'SELECT remembered FROM customer_sessions WHERE token_hash=? AND idle>? AND absolute>?'
+              : 'SELECT 0 AS remembered FROM merchant_account_sessions WHERE token_hash=? AND idle>? AND absolute>?',
+          )
+          .bind(tokenHash, now, now)
+          .first<{ remembered: number }>()
+      : null;
+    if (!active) return respond(null, 401, {}, [cook(cookie, '', 0)]);
+    const enabled = mode === 'tienda' && env.PLATFORM_SESSION_SSE === '1';
+    if (path === '/sesion/estado') {
+      const policy = await platformSessionPolicy(
+        db,
+        mode === 'tienda' ? 'merchant' : active.remembered ? 'remembered' : 'customer',
+      );
+      return respond(null, 204, {
+        'X-Session-SSE': enabled ? '1' : '0',
+        'X-Session-Poll-Seconds': String(policy.poll_seconds),
+      });
+    }
     if (!enabled) return respond(null, 503);
     return respond(
       revocationStream(() => sessionAlive(db, tokenHash, auth, Date.now())),
@@ -488,6 +618,8 @@ export async function merchantRoute(
     return respond(noticeCss, 200, { 'Content-Type': 'text/css; charset=utf-8' });
   if (path === '/avisos.js' && req.method === 'GET')
     return respond(noticesScript, 200, { 'Content-Type': 'text/javascript; charset=utf-8' });
+  if (path === '/mesas.js' && req.method === 'GET')
+    return respond(mesasScript, 200, { 'Content-Type': 'text/javascript; charset=utf-8' });
   if (path === '/puntos-entrega.css' && req.method === 'GET')
     return respond(deliveryCss, 200, { 'Content-Type': 'text/css; charset=utf-8' });
   if (path === '/espacio-dinamico.js' && req.method === 'GET')
@@ -504,6 +636,7 @@ export async function merchantRoute(
         catalogCss +
         backLinkCss +
         merchantNavCss +
+        mesasCss +
         merchantExtrasCss +
         settingsCss +
         teamCss,
@@ -535,6 +668,18 @@ export async function merchantRoute(
       },
     );
   }
+  if (path === designAsset || path === designEditorCss)
+    return req.method === 'GET'
+      ? respond(path === designAsset ? designEditorScript : designEditorStyles, 200, {
+          'Content-Type':
+            path === designAsset ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8',
+        })
+      : respond(null, 405);
+  const designAction = /\/(solicitud|transcribir)$/.exec(path)?.[1];
+  const designBase = designAction ? path.slice(0, -designAction.length - 1) : path;
+  const designMaster = masterDesignPath.exec(designBase);
+  const designShop = storeDesignPath.exec(designBase);
+  const designPath = path === designLibraryPath || !!designMaster || !!designShop;
   const createStorePath = path === '/mis-tiendas/nueva';
   const importPath = path === onboardingPath || path.startsWith(onboardingPath + '/');
   const adminPath = path === '/mis-tiendas/pide-paga';
@@ -545,6 +690,7 @@ export async function merchantRoute(
     !path.startsWith('/auth/google') &&
     !path.startsWith('/tiendas/') &&
     path !== '/mis-tiendas' &&
+    !designPath &&
     !createStorePath &&
     !adminPath &&
     !importPath
@@ -564,6 +710,82 @@ export async function merchantRoute(
           404,
         )
       : respond(null, 404);
+  if (path === invitationRecipientScriptPath || path === invitationRecipientStylePath)
+    return req.method === 'GET'
+      ? respond(
+          path === invitationRecipientScriptPath
+            ? invitationRecipientScript
+            : invitationRecipientCss,
+          200,
+          {
+            'Content-Type':
+              path === invitationRecipientScriptPath
+                ? 'text/javascript; charset=utf-8'
+                : 'text/css; charset=utf-8',
+          },
+        )
+      : respond(null, 405, { Allow: 'GET' });
+  if (path === invitationRecipientPath) {
+    // The owner-private Sites adapter intentionally cannot authenticate a real recipient.
+    // No bypass, proof cookie, or simulated recipient is introduced in that environment.
+    const testOnly = !!env.PIDE_PAGA_SITES_TEST_ADMIN_EMAIL;
+    const configured = !!credentials(env, origin + '/auth/google/callback');
+    const proof = fromCookie(req, invitationProofCookie);
+    const proofHash = proof ? await hash(proof) : '';
+    const identity =
+      !testOnly && configured && proofHash ? await readInvitationProof(db, proofHash, now) : null;
+    if (req.method === 'GET')
+      return respond(
+        invitationRecipientPage(
+          identity?.email ?? '',
+          testOnly,
+          !configured,
+          identity ? await hash('invitation-page:' + proofHash) : '',
+        ),
+        200,
+        {
+          'Content-Type': 'text/html; charset=utf-8',
+        },
+      );
+    if (req.method !== 'POST') return respond(null, 405, { Allow: 'GET, POST' });
+    if (testOnly || !configured) return respond(null, 503);
+    const result = await invitationRedemption(req, db, proofHash, now);
+    if ('response' in result) return result.response;
+    const previous = fromCookie(req, sessionCookie);
+    // Membership was created by the atomic link transition, so the existing
+    // merchant-session use case can now authorize this actual Google identity.
+    const session = await openMerchantSession(
+      {
+        identity: result.accepted,
+        pilotStoreSlug: 'noctiva',
+        now,
+        ...(await merchantSessionDurations(db)),
+      },
+      {
+        sessions,
+        tokens: {
+          async issue() {
+            const value = random();
+            return { value, hash: await hash(value) };
+          },
+          async hashPrevious() {
+            return previous ? hash(previous) : undefined;
+          },
+        },
+      },
+    );
+    const cookies = [cook(invitationProofCookie, '', 0)];
+    if (session.status === 'opened') cookies.push(cook(sessionCookie, session.token));
+    return respond(
+      JSON.stringify({
+        accepted: true,
+        destination: session.status === 'opened' ? '/mis-tiendas' : '/auth/google',
+      }),
+      200,
+      { 'Content-Type': 'application/json; charset=utf-8' },
+      cookies,
+    );
+  }
   if (path === '/auth/google/salir' || path === '/cliente/salir') {
     if (req.method !== 'POST') return respond(null, 405, { Allow: 'POST' });
     const site = req.headers.get('Sec-Fetch-Site');
@@ -572,7 +794,8 @@ export async function merchantRoute(
     // Log out of Pide-Paga in this browser (both roles), leaving Google's own session alone.
     const merchant = fromCookie(req, sessionCookie),
       customer = fromCookie(req, customerCookie),
-      flow = fromCookie(req, flowCookie);
+      flow = fromCookie(req, flowCookie),
+      invitationProof = fromCookie(req, invitationProofCookie);
     const statements = [];
     if (merchant)
       statements.push(
@@ -588,8 +811,19 @@ export async function merchantRoute(
       statements.push(
         db.prepare('DELETE FROM store_login_flows WHERE flow_hash=?').bind(await hash(flow)),
       );
+    if (invitationProof)
+      statements.push(
+        db
+          .prepare('DELETE FROM noctiva_team_invitation_auth WHERE token_hash=?')
+          .bind(await hash(invitationProof)),
+      );
     if (statements.length) await db.batch(statements);
-    return redirect('/', [cook(sessionCookie, '', 0), cook(customerCookie, '', 0), clearFlow]);
+    return redirect('/', [
+      cook(sessionCookie, '', 0),
+      cook(customerCookie, '', 0),
+      clearFlow,
+      ...(invitationProof ? [cook(invitationProofCookie, '', 0)] : []),
+    ]);
   }
   if (customerPath) {
     const t = fromCookie(req, customerCookie),
@@ -600,7 +834,11 @@ export async function merchantRoute(
       (req.headers.get('Origin') !== origin || (site !== null && site !== 'same-origin'))
     )
       return respond(null, 403);
-    if (customerAvailabilityPath.test(path) || customerCartReconcilePath.test(path)) {
+    if (
+      customerAvailabilityPath.test(path) ||
+      customerCartReconcilePath.test(path) ||
+      /\/(?:foto|[^/]+\.(?:js|css|webp|png|jpg|svg))$/.test(path)
+    ) {
       const method = customerCartReconcilePath.test(path) ? 'POST' : 'GET';
       if (req.method !== method) return respond(null, 405, { Allow: method });
       const active =
@@ -619,7 +857,7 @@ export async function merchantRoute(
     const session = tokenHash
       ? await db
           .prepare(
-            `UPDATE customer_sessions SET idle=max(idle,min(absolute,?+CASE WHEN remembered=1 THEN ? ELSE ? END))
+            `UPDATE customer_sessions SET idle=max(idle,min(absolute,?+COALESCE(idle_duration_ms,CASE WHEN remembered=1 THEN ? ELSE ? END)))
       WHERE token_hash=? AND idle>? AND absolute>? RETURNING remembered`,
           )
           .bind(now, 8 * day, 120 * minute, tokenHash, now, now)
@@ -642,12 +880,17 @@ export async function merchantRoute(
         );
       const query = new URLSearchParams({ modo: 'cliente' });
       if (pointSlug && point) query.set('punto', point);
+      else {
+        const returnSlug = customerReturnSlug(pointSlug);
+        if (returnSlug) query.set('tienda', returnSlug);
+      }
       return redirect('/auth/google?' + query.toString(), t ? [cook(customerCookie, '', 0)] : []);
     }
     return customerRoute(req, db, tokenHash, now, respond, env.GOOGLE_MAPS_GEOCODING_KEY);
   }
   const teamAction = path === teamPath,
-    teamStock = path === teamPath + '/inventario';
+    teamStock = path === teamPath + '/inventario',
+    teamLinksAction = path === invitationOwnerPath;
   const catalog = productPath.exec(path),
     orderPage = merchantOrderPath.exec(path),
     orderCheck = merchantOrderStatusPath.exec(path),
@@ -655,6 +898,10 @@ export async function merchantRoute(
   const extras = merchantExtrasPath.exec(path);
   const operatingPath = /^\/tiendas\/([a-z0-9]+(?:-[a-z0-9]+)*)\/ajustes$/.exec(path);
   const categoryPath = /^\/tiendas\/([a-z0-9]+(?:-[a-z0-9]+)*)\/categorias-productos$/.exec(path);
+  const tableLayoutPath = /^\/tiendas\/([a-z0-9]+(?:-[a-z0-9]+)*)\/mesas(?:\/(disponible))?$/.exec(
+    path,
+  );
+  const orderModePath = /^\/tiendas\/([a-z0-9]+(?:-[a-z0-9]+)*)\/modalidad-pedidos$/.exec(path);
   const translationPath = /^\/tiendas\/([a-z0-9]+(?:-[a-z0-9]+)*)\/traducciones$/.exec(path);
   if (
     req.method !== 'GET' &&
@@ -662,14 +909,18 @@ export async function merchantRoute(
     !catalog &&
     !points &&
     !orderPage?.[3] &&
+    !designPath &&
     !createStorePath &&
     !adminPath &&
     !operatingPath &&
     !translationPath &&
     !categoryPath &&
+    !orderModePath &&
+    !tableLayoutPath &&
     !extras &&
     !teamAction &&
     !teamStock &&
+    !teamLinksAction &&
     !importPath
   )
     return respond(null, 405, { Allow: 'GET' });
@@ -678,6 +929,12 @@ export async function merchantRoute(
     if (!cfg)
       return message('El inicio de sesión con Google todavía no está activado.', 503, [clearFlow]);
     if (path === '/auth/google') {
+      const teamInvitation = url.searchParams.has('equipo');
+      if (
+        teamInvitation &&
+        (url.searchParams.toString() !== 'equipo=1' || env.PIDE_PAGA_SITES_TEST_ADMIN_EMAIL)
+      )
+        return respond(null, 422);
       const existingBrowser = fromCookie(req, loginBudgetCookie),
         browser = existingBrowser ?? random();
       const customerToken = fromCookie(req, customerCookie),
@@ -698,7 +955,6 @@ export async function merchantRoute(
       if (!limited.allowed)
         return message(limited.message, limited.status, budgetCookie, retryHeaders(limited));
       const token = random(),
-        state = random(),
         nonce = random(),
         verifier = random();
       const accessMode: AccessMode =
@@ -708,6 +964,11 @@ export async function merchantRoute(
             : 'customer'
           : 'store';
       const candidatePoint = accessMode === 'store' ? null : url.searchParams.get('punto');
+      const returnSlug =
+        accessMode !== 'store' && candidatePoint === null
+          ? customerReturnQuery(url.searchParams)
+          : null;
+      const state = random() + (returnSlug ? '.' + returnSlug : '');
       const point =
         candidatePoint !== null &&
         (url.searchParams.getAll('punto').length !== 1 || !validOrderId.test(candidatePoint))
@@ -724,7 +985,7 @@ export async function merchantRoute(
         db.prepare('DELETE FROM store_login_flows WHERE expires<=?').bind(now),
         db
           .prepare(
-            'INSERT INTO store_login_flows(flow_hash,state,nonce,verifier,expires,access_mode,delivery_point_id) VALUES (?,?,?,?,?,?,?)',
+            'INSERT INTO store_login_flows(flow_hash,state,nonce,verifier,expires,access_mode,delivery_point_id,team_invitation) VALUES (?,?,?,?,?,?,?,?)',
           )
           .bind(
             await hash(token),
@@ -734,6 +995,7 @@ export async function merchantRoute(
             now + 10 * minute,
             accessMode,
             point?.id ?? null,
+            Number(teamInvitation),
           ),
       ]);
       const q = new URLSearchParams({
@@ -765,10 +1027,16 @@ export async function merchantRoute(
       return invalid('return_incomplete');
     const flow = await db
       .prepare(
-        'DELETE FROM store_login_flows WHERE flow_hash=? AND state=? AND expires>? RETURNING state,nonce,verifier,access_mode,delivery_point_id',
+        'DELETE FROM store_login_flows WHERE flow_hash=? AND state=? AND expires>? RETURNING state,nonce,verifier,access_mode,delivery_point_id,team_invitation',
       )
       .bind(await hash(token), state, now)
-      .first<Flow & { access_mode: AccessMode; delivery_point_id: string | null }>();
+      .first<
+        Flow & {
+          access_mode: AccessMode;
+          delivery_point_id: string | null;
+          team_invitation: number;
+        }
+      >();
     if (!flow) return invalid('flow_missing');
     let visitor: VerifiedIdentity;
     try {
@@ -788,10 +1056,32 @@ export async function merchantRoute(
       ))
     )
       return message('No se puede iniciar sesión con esta cuenta.', 403, [clearFlow]);
+    if (flow.team_invitation === 1) {
+      if (
+        flow.access_mode !== 'store' ||
+        flow.delivery_point_id !== null ||
+        env.PIDE_PAGA_SITES_TEST_ADMIN_EMAIL
+      )
+        return denied();
+      const previous = fromCookie(req, invitationProofCookie);
+      const proof = await issueInvitationProof(
+        db,
+        { subject: visitor.subject, email: verifiedEmail },
+        now,
+        previous ? await hash(previous) : undefined,
+      );
+      return proof
+        ? redirect(invitationRecipientPath, [
+            clearFlow,
+            cook(invitationProofCookie, proof, invitationProofSeconds),
+          ])
+        : denied();
+    }
     if (flow.access_mode !== 'store') {
       const previous = fromCookie(req, customerCookie),
         value = random();
       const remembered = flow.access_mode === 'remembered_customer';
+      const policy = await platformSessionPolicy(db, remembered ? 'remembered' : 'customer');
       const previousHash = previous ? await hash(previous) : '';
       const statements = [
         db.prepare('DELETE FROM customer_sessions WHERE idle<=? OR absolute<=?').bind(now, now),
@@ -804,14 +1094,15 @@ export async function merchantRoute(
       statements.push(
         db
           .prepare(
-            'INSERT INTO customer_sessions(token_hash,google_subject,remembered,idle,absolute) VALUES (?,?,?,?,?)',
+            'INSERT INTO customer_sessions(token_hash,google_subject,remembered,idle,absolute,idle_duration_ms) VALUES (?,?,?,?,?,?)',
           )
           .bind(
             newHash,
             visitor.subject,
             Number(remembered),
-            now + (remembered ? 8 * day : 120 * minute),
-            now + (remembered ? 30 * day : day),
+            now + policy.idle_minutes * minute,
+            now + policy.absolute_minutes * minute,
+            policy.idle_minutes * minute,
           ),
       );
       await db.batch(statements);
@@ -820,10 +1111,15 @@ export async function merchantRoute(
       const point = flow.delivery_point_id
         ? await d1DeliveryPoints(db).publicById(flow.delivery_point_id)
         : null;
-      return redirect(point ? pointCartPath(point.store_slug, point.id) : '/comprar', [
-        clearFlow,
-        cook(customerCookie, value, remembered ? (30 * day) / 1000 : undefined),
-      ]);
+      return redirect(
+        point
+          ? pointCartPath(point.store_slug, point.id)
+          : customerReturnPath(customerReturnFromState(flow.state)),
+        [
+          clearFlow,
+          cook(customerCookie, value, remembered ? policy.absolute_minutes * 60 : undefined),
+        ],
+      );
     }
     const previous = fromCookie(req, sessionCookie);
     const result = await openMerchantSession(
@@ -833,6 +1129,7 @@ export async function merchantRoute(
         creatorEmail: env.STORE_CREATOR_EMAIL?.trim().toLowerCase(),
         pilotStoreSlug: 'noctiva',
         now,
+        ...(await merchantSessionDurations(db)),
       },
       {
         sessions,
@@ -867,6 +1164,8 @@ export async function merchantRoute(
     !operatingPath &&
     !translationPath &&
     !categoryPath &&
+    !orderModePath &&
+    !tableLayoutPath &&
     !extras &&
     !catalog &&
     !orderPage &&
@@ -874,7 +1173,9 @@ export async function merchantRoute(
     !points &&
     !teamAction &&
     !teamStock &&
+    !teamLinksAction &&
     path !== '/mis-tiendas' &&
+    !designPath &&
     !createStorePath &&
     !adminPath &&
     !importPath
@@ -885,8 +1186,11 @@ export async function merchantRoute(
   const tokenHash = t ? await hash(t) : undefined;
   const stores = tokenHash ? await sessions.listBySession(tokenHash, now) : null;
   if (!stores) {
+    if (teamLinksAction) return respond(null, 401);
     if (
+      (designPath && req.method !== 'GET') ||
       orderCheck ||
+      tableLayoutPath?.[2] ||
       (importPath && path !== onboardingPath) ||
       ((createStorePath ||
         adminPath ||
@@ -894,6 +1198,8 @@ export async function merchantRoute(
         operatingPath ||
         translationPath ||
         categoryPath ||
+        orderModePath ||
+        tableLayoutPath ||
         extras) &&
         req.method !== 'GET')
     )
@@ -913,6 +1219,93 @@ export async function merchantRoute(
       );
     return redirect('/auth/google', t ? [cook(sessionCookie, '', 0)] : []);
   }
+  if (designPath) {
+    if (!tokenHash || !stores) return respond(null, 401);
+    if (
+      req.method === 'POST' &&
+      (req.headers.get('Origin') !== origin ||
+        ![null, 'same-origin'].includes(req.headers.get('Sec-Fetch-Site')))
+    )
+      return respond(null, 403);
+    if (designAction) {
+      if (req.method !== 'POST') return respond(null, 405);
+      const target =
+        designShop && stores.some((s) => s.slug === designShop[1] && s.accessRole === 'owner')
+          ? { kind: 'store' as const, slug: designShop[1] }
+          : designMaster &&
+              templateId(designMaster[1]) &&
+              (await d1StoreCreators(db).isAdmin(tokenHash, now))
+            ? { kind: 'master' as const, id: designMaster[1] }
+            : null;
+      if (!target) return respond(null, 403);
+      const actor = await accountForSession(db, tokenHash, 'merchant', now);
+      if (!actor) return respond(null, 401);
+      if (designAction === 'solicitud') {
+        const limit = await consumeBudget(
+          db,
+          'design-improvement',
+          { kind: 'account', id: actor.google_subject },
+          now,
+        );
+        if (!limit.allowed) return respond(null, limit.status, retryHeaders(limit));
+        return submitImprovement(req, db, target, tokenHash, now, respond);
+      }
+      if (
+        req.headers.get('Content-Type')?.split(';')[0] !== 'audio/wav' ||
+        req.headers.get('X-Voice-Consent') !== '1'
+      )
+        return respond(null, 415);
+      const audio = await readBody(req, 960044);
+      if (typeof audio === 'number') return respond(null, audio);
+      const result = await transcribeVoice(
+        db,
+        env,
+        await audio.arrayBuffer(),
+        actor.google_subject,
+        now,
+        fetch,
+        () => now + (Date.now() - wallStart),
+      );
+      const status = result.ok
+        ? 200
+        : result.code === 'invalid-audio'
+          ? 422
+          : result.code === 'quota' || result.code === 'rate-limit'
+            ? 429
+            : 503;
+      return respond(JSON.stringify(result), status, {
+        'Content-Type': 'application/json; charset=utf-8',
+      });
+    }
+    if (designShop) {
+      const shop = stores.find((s) => s.slug === designShop[1] && s.accessRole === 'owner');
+      return shop
+        ? designEndpoint(
+            req,
+            db,
+            respond,
+            { kind: 'store', slug: shop.slug, name: shop.name },
+            path,
+            tokenHash,
+            now,
+          )
+        : respond(null, 403);
+    }
+    if (!(await d1StoreCreators(db).isAdmin(tokenHash, now))) return respond(null, 403);
+    if (path === designLibraryPath)
+      return req.method === 'GET' ? designLibrary(db, respond) : respond(null, 405);
+    return designMaster && templateId(designMaster[1])
+      ? designEndpoint(
+          req,
+          db,
+          respond,
+          { kind: 'master', id: designMaster[1] },
+          path,
+          tokenHash,
+          now,
+        )
+      : respond(null, 404);
+  }
   if (templateAsset)
     return req.method === 'GET' && stores.some((s) => s.slug === templateAsset)
       ? renderImportedAsset(db, templateAsset, 'tema.css')
@@ -920,6 +1313,10 @@ export async function merchantRoute(
   if (importPath)
     return tokenHash
       ? merchantOnboarding(req, db, tokenHash, now, env.ONBOARDING_WINDOWS_OCR_KEY, respond, env)
+      : respond(null, 401);
+  if (teamLinksAction)
+    return tokenHash
+      ? invitationOwnerEndpoint(req, db, tokenHash, now, !!env.PIDE_PAGA_SITES_TEST_ADMIN_EMAIL)
       : respond(null, 401);
   if (teamAction || teamStock) {
     if (!tokenHash || !stores) return respond(null, 401);
@@ -943,6 +1340,8 @@ export async function merchantRoute(
     const html = { 'Content-Type': 'text/html; charset=utf-8', 'Referrer-Policy': 'same-origin' };
     const isAdmin = canCreate && (await creators.isAdmin(tokenHash, now));
     if (!createStorePath && !adminPath && req.method === 'GET') {
+      if (url.searchParams.get('vista') === 'plantillas')
+        return isAdmin ? designLibrary(db, respond) : respond(null, 403);
       const team = (await storeIsArchived(db, 'noctiva'))
         ? null
         : await teamActor(db, tokenHash, now);
@@ -992,6 +1391,7 @@ export async function merchantRoute(
       feeDraft?: string,
       userEmail?: string,
       radiusDraft?: string,
+      feedback?: PlatformPanelFeedback,
     ) => {
       const pageText = url.searchParams.get('sbom-pagina') ?? '1';
       const inventoryPage = /^[1-9][0-9]{0,3}$/.test(pageText) ? Number(pageText) : 1;
@@ -1025,12 +1425,22 @@ export async function merchantRoute(
           maxRadius,
           radiusDraft,
           await platformApiUsage(db, env, now),
+          feedback,
+          await renderImprovementRequests(
+            db,
+            /^[1-9][0-9]{0,3}$/.test(url.searchParams.get('solicitudes') ?? '')
+              ? Number(url.searchParams.get('solicitudes'))
+              : 1,
+          ),
+          await platformSessionPolicies(db),
+          env.PLATFORM_SESSION_SSE === '1',
         ),
         status,
         html,
       );
     };
     if (adminPath && req.method === 'GET') {
+      if (url.searchParams.has('solicitudes')) return renderPanel(null, 7);
       if (url.searchParams.get('api-consumo') === '1') {
         if (
           req.headers.get('Sec-Fetch-Site') &&
@@ -1084,6 +1494,7 @@ export async function merchantRoute(
         return renderPanel(selected, 3, 'Tarifa actualizada');
       const saved = url.searchParams.get('guardado');
       if (saved === 'radio') return renderPanel(selected, 3, 'Límite de reparto guardado.');
+      if (saved === 'sesion') return renderPanel(null, 8, 'Política de sesión guardada.');
       if (url.searchParams.has('papelera'))
         return renderPanel(
           selected,
@@ -1107,7 +1518,7 @@ export async function merchantRoute(
       );
     }
     if (createStorePath && !canCreate) return respond(null, 403);
-    if (req.method === 'GET') return respond(createStoreForm(), 200, html);
+    if (req.method === 'GET') return redirect(onboardingPath);
     if (req.method !== 'POST') return respond(null, 405, { Allow: 'GET, POST' });
     const site = req.headers.get('Sec-Fetch-Site');
     if (req.headers.get('Origin') !== origin || (site !== null && site !== 'same-origin'))
@@ -1159,8 +1570,21 @@ export async function merchantRoute(
         action = form.get('action');
       if (action === 'lookup-user' || action === 'revoke-user') {
         const requested = normalEmail(email);
-        if (!requested || form.getAll('action').length !== 1 || form.getAll('email').length !== 1)
+        if (form.getAll('action').length !== 1 || form.getAll('email').length > 1)
           return respond(null, 422);
+        if (!requested) {
+          if (action !== 'lookup-user') return respond(null, 422);
+          return renderPanel(
+            null,
+            2,
+            'Introduce un correo válido.',
+            422,
+            undefined,
+            undefined,
+            undefined,
+            { field: 'lookup-user-email', draft: (form.get('email') ?? '').slice(0, 254) },
+          );
+        }
         if (action === 'lookup-user') return renderPanel(null, 2, '', 200, undefined, requested);
         const confirm = normalEmail(form.get('confirm_email') ?? '');
         if (form.size !== 3 || !confirm || confirm !== requested)
@@ -1171,6 +1595,13 @@ export async function merchantRoute(
             422,
             undefined,
             requested,
+            undefined,
+            !confirm || confirm !== requested
+              ? {
+                  field: 'confirm-revoke-email',
+                  draft: (form.get('confirm_email') ?? '').slice(0, 254),
+                }
+              : undefined,
           );
         const account = await lookupPlatformUser(db, requested, now);
         if (account.protected)
@@ -1200,17 +1631,95 @@ export async function merchantRoute(
           requested,
         );
       }
+      if (action === 'improvement-status') {
+        if (
+          form.size !== 3 ||
+          form.getAll('request').length !== 1 ||
+          form.getAll('status').length !== 1
+        )
+          return respond(null, 422);
+        if (
+          !(await changeImprovementStatus(
+            db,
+            form.get('request') ?? '',
+            form.get('status') ?? '',
+            tokenHash,
+            now,
+          ))
+        )
+          return respond(null, 422);
+        return redirect(platformCentre + '?solicitudes=1#seccion-7');
+      }
+      if (action === 'set-session-policy') {
+        const rawKind = form.get('kind') ?? '';
+        if (
+          !isSessionKind(rawKind) ||
+          form.size !== 5 ||
+          ['action', 'kind', 'idle_minutes', 'absolute_minutes', 'poll_seconds'].some(
+            (key) => form.getAll(key).length !== 1,
+          )
+        )
+          return renderPanel(null, 8, 'Solicitud de sesión no válida.', 422);
+        const integer = (field: string) => {
+          const value = form.get(field) ?? '';
+          return /^[1-9][0-9]{0,4}$/.test(value) ? Number(value) : NaN;
+        };
+        const policy = {
+          kind: rawKind,
+          idle_minutes: integer('idle_minutes'),
+          absolute_minutes: integer('absolute_minutes'),
+          poll_seconds: integer('poll_seconds'),
+        };
+        if (!validSessionPolicy(policy)) {
+          const field =
+            !Number.isSafeInteger(policy.idle_minutes) ||
+            policy.idle_minutes > policy.absolute_minutes
+              ? 'idle_minutes'
+              : !Number.isSafeInteger(policy.absolute_minutes) ||
+                  policy.absolute_minutes >
+                    (rawKind === 'merchant' ? 1440 : rawKind === 'customer' ? 10080 : 43200)
+                ? 'absolute_minutes'
+                : 'poll_seconds';
+          return renderPanel(
+            null,
+            8,
+            'Introduce valores enteros dentro de los límites indicados; la inactividad no puede superar la duración máxima.',
+            422,
+            undefined,
+            undefined,
+            undefined,
+            {
+              field: 'session-' + rawKind + '-' + field,
+              draft: (form.get(field) ?? '').slice(0, 8),
+              rowDraft: Object.fromEntries(
+                ['idle_minutes', 'absolute_minutes', 'poll_seconds'].map((key) => [
+                  'session-' + rawKind + '-' + key,
+                  (form.get(key) ?? '').slice(0, 8),
+                ]),
+              ),
+            },
+          );
+        }
+        if (!(await saveSessionPolicy(db, tokenHash, now, policy)))
+          return renderPanel(null, 8, 'No se pudo guardar la política de sesión.', 403);
+        return redirect(platformCentre + '?guardado=sesion#seccion-8');
+      }
       if (action === 'set-api-budget') {
+        const submitted = form.get('budget') ?? '';
         const cents =
-          form.size === 2 && form.getAll('budget').length === 1
-            ? parseOrderFee(form.get('budget') ?? '')
-            : null;
+          form.size === 2 && form.getAll('budget').length === 1 ? parseOrderFee(submitted) : null;
         if (cents === null)
           return renderPanel(
             null,
             6,
             'Introduce un presupuesto válido en euros, con hasta dos decimales.',
             422,
+            undefined,
+            undefined,
+            undefined,
+            form.getAll('budget').length <= 1 && parseOrderFee(submitted) === null
+              ? { field: 'api-budget', draft: submitted.slice(0, 12) }
+              : undefined,
           );
         if (!(await saveApiBudget(db, tokenHash, now, cents)))
           return renderPanel(null, 6, 'No se ha podido guardar el presupuesto.', 409);
@@ -1231,8 +1740,17 @@ export async function merchantRoute(
             undefined,
             undefined,
             submitted.slice(0, 8),
+            form.getAll('max_km').length <= 1 && parseDeliveryRadiusLimit(submitted) === null
+              ? { field: 'platform-radius' }
+              : undefined,
           );
-        if (!(await saveDeliveryRadiusLimit(db, tokenHash, now, km)))
+        if (!(await saveDeliveryRadiusLimit(db, tokenHash, now, km))) {
+          // A failed write is not necessarily a field error; only identify the
+          // radius when a conflicting store radius actually exists.
+          const conflict = await db
+            .prepare('SELECT 1 AS conflict FROM store_operating_settings WHERE radius_km>? LIMIT 1')
+            .bind(km)
+            .first<{ conflict: number }>();
           return renderPanel(
             null,
             3,
@@ -1241,7 +1759,9 @@ export async function merchantRoute(
             undefined,
             undefined,
             submitted,
+            conflict ? { field: 'platform-radius' } : undefined,
           );
+        }
         return redirect(platformCentre + '?guardado=radio#limite-de-reparto');
       }
       if (action === 'set-order-fee') {
@@ -1249,18 +1769,39 @@ export async function merchantRoute(
         const fee =
           form.size === 2 && form.getAll('fee').length === 1 ? parseOrderFee(submitted) : null;
         if (fee === null)
-          return renderPanel(null, 3, 'No se ha cambiado la tarifa.', 422, submitted.slice(0, 12));
+          return renderPanel(
+            null,
+            3,
+            'No se ha cambiado la tarifa.',
+            422,
+            submitted.slice(0, 12),
+            undefined,
+            undefined,
+            form.getAll('fee').length <= 1 && parseOrderFee(submitted) === null
+              ? { field: 'order-fee' }
+              : undefined,
+          );
         await saveOrderFee(db, tokenHash, now, fee);
         return redirect(platformCentre + '?tarifa=guardada');
       }
       if (action === 'theme') {
-        const palette = form.getAll('action').length === 1 ? readPalette(form) : null;
+        const result =
+          form.getAll('action').length === 1
+            ? readPaletteResult(form, await platformTheme(db))
+            : undefined;
+        const palette = result?.palette;
         if (!palette)
           return renderPanel(
             null,
             5,
-            'Revisa el contraste de Texto de ficha y Acento sobre la Ficha en ambos modos.',
+            result?.error === 'color'
+              ? 'Selecciona un color hexadecimal válido.'
+              : 'Revisa el contraste de Texto de ficha y Acento sobre la Ficha en ambos modos.',
             422,
+            undefined,
+            undefined,
+            undefined,
+            result?.field ? { field: result.field, themeDraft: result.draft } : undefined,
           );
         await updatePlatform(db, tokenHash, now, 'theme', '', '', palette);
         return redirect(platformCentre + '?guardado=apariencia');
@@ -1271,12 +1812,23 @@ export async function merchantRoute(
           slug.length > 60 ||
           form.getAll('store').length !== 1 ||
           form.getAll('action').length !== 1 ||
-          (action === 'invite-owner' &&
-            (form.getAll('email').length !== 1 ||
-              email.length > 254 ||
-              !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)))
+          (action === 'invite-owner' && form.getAll('email').length > 1)
         )
           return respond(null, 422);
+        if (action === 'invite-owner' && !normalEmail(email)) {
+          if (slug === 'pide-paga' || !(await creators.deletionTarget(slug, tokenHash, now)))
+            return respond(null, 422);
+          return renderPanel(
+            slug,
+            3,
+            'Introduce un correo de Google válido.',
+            422,
+            undefined,
+            undefined,
+            undefined,
+            { field: 'owner-email', draft: (form.get('email') ?? '').slice(0, 254) },
+          );
+        }
         if (slug === 'pide-paga') return respond(null, 403);
         if (!(await creators.deletionTarget(slug, tokenHash, now))) return respond(null, 404);
         await updatePlatform(
@@ -1321,7 +1873,8 @@ export async function merchantRoute(
         if (
           !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) ||
           slug.length > 60 ||
-          ['store', 'confirmation', 'action'].some((key) => form.getAll(key).length !== 1)
+          ['store', 'action'].some((key) => form.getAll(key).length !== 1) ||
+          form.getAll('confirmation').length > 1
         )
           return respond(null, 422);
         if (slug === 'pide-paga') return respond(null, 403);
@@ -1329,7 +1882,11 @@ export async function merchantRoute(
         if (!shop) return respond(null, 404);
         if (form.get('confirmation') !== shop.name)
           return respond(
-            storeDeletionPage(shop, 'El nombre escrito no coincide. No se ha borrado la tienda.'),
+            storeDeletionPage(
+              shop,
+              'El nombre escrito no coincide. No se ha borrado la tienda.',
+              (form.get('confirmation') ?? '').slice(0, 80),
+            ),
             422,
             html,
           );
@@ -1354,27 +1911,15 @@ export async function merchantRoute(
     const names = form.getAll('name');
     const candidate = names.length === 1 ? newStore(names[0]) : null;
     if (!candidate || candidate.slug === 'pide-paga')
-      return respond(
-        createStoreForm(names[0]?.slice(0, 80), 'Escribe un nombre válido para la tienda.'),
-        422,
-        html,
-      );
+      return respond(legacyStoreError('Escribe un nombre válido para la tienda.'), 422, html);
     const values = form.getAll('category');
     const category = values.length === 0 ? null : values[0];
     if (values.length > 1 || (category !== null && !initialCategory(category)))
-      return respond(
-        createStoreForm(candidate.name, 'Selecciona un tipo de tienda disponible.'),
-        422,
-        html,
-      );
+      return respond(legacyStoreError('Selecciona un tipo de tienda disponible.'), 422, html);
     if (!(await creators.create(candidate, tokenHash, now, category))) {
       if (!(await creators.canCreate(tokenHash, now))) return respond(null, 403);
       return respond(
-        createStoreForm(
-          candidate.name,
-          'Ya existe una tienda con esa dirección. Prueba otro nombre.',
-          category ?? undefined,
-        ),
+        legacyStoreError('Ya existe una tienda con esa dirección. Prueba otro nombre.'),
         409,
         html,
       );
@@ -1393,6 +1938,8 @@ export async function merchantRoute(
           operatingPath?.[1] ??
           translationPath?.[1] ??
           categoryPath?.[1] ??
+          orderModePath?.[1] ??
+          tableLayoutPath?.[1] ??
           extras?.[1] ??
           storeSlug)),
   );
@@ -1427,6 +1974,29 @@ export async function merchantRoute(
         },
       );
     }
+  }
+  if (tableLayoutPath) {
+    if (selected.accessRole !== 'owner') return respond(null, 403);
+    return merchantTableRoute(
+      req,
+      db,
+      { slug: selected.slug, tokenHash, now },
+      !!tableLayoutPath[2],
+      respond,
+      (body) =>
+        merchantPage(selected.name, 'Mesas', body, {
+          quietHeading: true,
+          nav: { slug: selected.slug, active: 'tables', canManage: true, canManageTables: true },
+        }),
+    );
+  }
+  if (orderModePath) {
+    if (selected.accessRole !== 'owner') return respond(null, 403);
+    return orderModeRoute(req, db, { slug: selected.slug, tokenHash, now }, respond, (body) =>
+      merchantPage(selected.name, 'Modalidad de pedidos', body, {
+        nav: { slug: selected.slug, active: 'settings', canManage: true },
+      }),
+    );
   }
   if (categoryPath) {
     if (selected.accessRole !== 'owner') return respond(null, 403);
@@ -1547,6 +2117,9 @@ export async function merchantRoute(
             .bind(selected.slug)
             .first<{ template: string; color: string; review_json: string }>()
         : null;
+    const services = settings
+      ? await readServiceSettings(db, { slug: selected.slug, tokenHash, now })
+      : null;
     let radiusLimit = settings ? await platformDeliveryRadius(db) : undefined;
     let parsed: ReturnType<typeof parseStoreSettings> | undefined;
     if (operatingPath) {
@@ -1560,11 +2133,21 @@ export async function merchantRoute(
         return respond(null, 415);
       const body = await readBody(req, selected.slug === 'noctiva' ? 12_288 : 4096);
       if (typeof body === 'number') return respond(null, body);
+      const form = new URLSearchParams(await body.text());
+      if (url.searchParams.get('carrito') === '1') {
+        const icon = form.get('cart_icon');
+        if (form.getAll('cart_icon').length !== 1 || !validCartIcon(icon))
+          return respond(null, 422);
+        return (await saveCartIcon(db, { slug: selected.slug, tokenHash, now }, icon))
+          ? redirect(base + '?vista=ajustes&guardado=1&carrito=guardado')
+          : respond(null, 403);
+      }
       parsed = parseStoreSettings(
-        new URLSearchParams(await body.text()),
+        form,
         selected.slug === 'noctiva',
         !!imported,
         radiusLimit,
+        otherDeliveryConfigured(services) > 0,
       );
       if (!parsed.error) {
         if (
@@ -1579,18 +2162,33 @@ export async function merchantRoute(
         radiusLimit = await platformDeliveryRadius(db);
         if (parsed.data.radius_km <= radiusLimit) return respond(null, 403);
         parsed.error = `El límite de reparto ha cambiado. Elige un radio de hasta ${radiusLimit} km.`;
+        parsed.field = { name: 'radius_km' };
       }
     }
-    const [products, orders, operating, pickup, appearance, team] = await Promise.all([
-      settings ? '' : catalogForShop(url, db, selected.slug, tokenHash, now, canManage),
-      canManage ? d1Orders(db).count({ slug: selected.slug, tokenHash, now }) : null,
-      settings ? (parsed?.data ?? loadStoreSettings(db, selected.slug)) : null,
-      settings && selected.slug === 'noctiva'
-        ? d1DeliveryPoints(db).pickupPoints(selected.slug)
-        : [],
-      settings && selected.slug === 'noctiva' ? storedAppearance(db) : null,
-      settings && selected.slug === 'noctiva' ? teamView(db, tokenHash, now, cfg.owner) : undefined,
-    ]);
+    const [products, orders, operating, pickup, appearance, team, categories, translation] =
+      await Promise.all([
+        settings ? '' : catalogForShop(url, db, selected.slug, tokenHash, now, canManage),
+        canManage ? d1Orders(db).count({ slug: selected.slug, tokenHash, now }) : null,
+        settings ? (parsed?.data ?? loadStoreSettings(db, selected.slug)) : null,
+        settings && selected.slug === 'noctiva'
+          ? (services?.pickups.filter((p) => p.id !== services.takeaway_point_id) ?? [])
+          : [],
+        settings && selected.slug === 'noctiva' ? storedAppearance(db) : null,
+        settings && selected.slug === 'noctiva'
+          ? teamView(db, tokenHash, now, cfg.owner)
+          : undefined,
+        settings && selected.slug === 'noctiva'
+          ? new ProductCategories(db).list({ slug: selected.slug, tokenHash, now })
+          : [],
+        settings && selected.slug === 'noctiva'
+          ? db
+              .prepare(
+                'SELECT enabled,source_language FROM store_catalog_translation_settings WHERE store_slug=?',
+              )
+              .bind(selected.slug)
+              .first<{ enabled: number; source_language: string }>()
+          : null,
+      ]);
     const count = canManage ? (orders?.count ?? 0) : undefined;
     const tools =
       count === undefined
@@ -1606,12 +2204,25 @@ export async function merchantRoute(
           draft: parsed.draft,
           paymentDraft: parsed.paymentDraft,
           exceptionDraft: parsed.exceptionDraft,
+          contactErrors: parsed.contactErrors,
+          coordinatesDraft: parsed.coordinatesDraft,
+          field: parsed.field,
         }
       : url.searchParams.get('guardado') === '1'
         ? { saved: true as const }
         : undefined;
     const noctivaSettings = appearance
-      ? { pointCount: pickup.length, tools, name: selected.name, now, appearance, team }
+      ? {
+          pointCount: pickup.length,
+          tools,
+          name: selected.name,
+          now,
+          appearance,
+          team,
+          categories,
+          translation,
+          translationConfigured: catalogTranslationIsConfigured(env),
+        }
       : undefined;
     const body = operating
       ? (noctivaSettings
@@ -1625,13 +2236,21 @@ export async function merchantRoute(
           noctivaSettings,
           imported ? { ...imported, review: importReview(imported.review_json) } : undefined,
           radiusLimit,
+          services,
+          await readCartIcon(db, selected.slug),
+          url.searchParams.get('carrito') === 'guardado',
         ) +
-        '<section class="merchant-settings"><h2 data-i18n="Categorías de productos">Categorías de productos</h2><a href="' +
-        base +
-        '/categorias-productos" data-i18n="Gestionar categorías">Gestionar categorías</a></section>' +
-        '<section class="merchant-settings"><h2>Idiomas de la carta</h2><a href="' +
-        base +
-        '/traducciones">Traducción automática</a></section>'
+        (noctivaSettings
+          ? ''
+          : '<section class="merchant-settings">' +
+            orderModeLink(base) +
+            '</section>' +
+            '<section class="merchant-settings"><h2 data-i18n="Categorías de productos">Categorías de productos</h2><a href="' +
+            base +
+            '/categorias-productos" data-i18n="Gestionar categorías">Gestionar categorías</a></section>' +
+            '<section class="merchant-settings"><h2>Idiomas de la carta</h2><a href="' +
+            base +
+            '/traducciones">Traducción automática</a></section>')
       : tools + products;
     return respond(
       merchantPage(selected.name, selected.name, body, {
