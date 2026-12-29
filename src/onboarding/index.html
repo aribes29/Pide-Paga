@@ -2,17 +2,21 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
+  <meta name="color-scheme" content="only light">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Asistente de alta de comercios de Pide-Paga">
   <title>Crear tienda · Pide-Paga</title>
+  <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg">
   <link rel="stylesheet" href="/mis-tiendas/nueva/importar/estilos.css">
   <script type="module" src="/mis-tiendas/nueva/importar/app.js"></script>
 </head>
 <body>
   <header class="barra"><div><a href="/mis-tiendas">Pide-Paga<span>.</span></a><span>Alta de comercios</span></div></header>
   <main>
-    <div id="mensaje" role="status" aria-live="polite"></div>
-    <section id="subida">
+    <div id="mensaje" role="status" aria-live="polite" aria-atomic="true"></div>
+    <noscript>Activa JavaScript para utilizar el alta de tienda.</noscript>
+    <!-- Internal form used by the progressive assistant to submit files and text. -->
+    <section id="subida" hidden>
       <div class="entrada">
         <h1>Tu carta, en tu<br>nueva tienda.</h1>
         <p>Sube una foto, un PDF o un TXT con tus productos. Podrás corregir el resultado antes de crear la tienda. Los productos empiezan con inventario cero.</p>
@@ -26,7 +30,7 @@
         </label>
         <div id="archivos" class="ayuda" aria-live="polite"></div>
         <label>Pegar texto <textarea name="texto" rows="5" maxlength="20000" placeholder="Tarrina pequeña — 3,50 € — Leche y nata"></textarea></label>
-        <div class="acciones"><button type="submit">Preparar borrador</button><button type="button" id="manual" class="secundario">Introducir productos a mano</button><a href="/mis-tiendas/nueva">Crear tienda sin importar</a></div>
+        <div class="acciones"><button type="submit">Preparar borrador</button><button type="button" id="manual" class="secundario">Introducir productos a mano</button></div>
         <p class="ayuda" id="modo"></p>
         <div id="reanudar" hidden><button type="button" id="volver-borrador" class="link">Continuar borrador guardado</button></div>
       </form>

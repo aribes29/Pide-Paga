@@ -2,9 +2,33 @@
 
 El titular guarda en Ajustes su dirección, un punto fijado en el mapa (o las
 coordenadas escritas) y el horario semanal local. Se pueden informar dos
-franjas ordenadas por día, sin cruces de medianoche. Las tiendas nuevas no
+franjas ordenadas por día, que pueden terminar al día siguiente. Las tiendas nuevas no
 ofrecen reparto por defecto. Para activarlo hacen falta dirección y coordenadas;
 el radio es de 1 a 30 km en línea recta, no distancia por carretera.
+
+## Horario nocturno (24 horas)
+
+Cada franja pertenece a la fecha local de apertura (Europe/Madrid). Por ejemplo,
+el domingo 20:00–02:00 (+1) termina el lunes a las 02:00: marcar lunes «Cerrado»
+significa que no comienza una nueva franja el lunes, no que se interrumpe la
+del domingo. El gráfico de horario reparte la franja entre ambos días. Las
+horas representan el reloj civil local, incluidos los cambios de hora estacional,
+no una duración fija en UTC. Los extremos iguales no implican 24 horas y se
+rechazan; la segunda franja debe empezar en la misma fecha de apertura, sin
+solaparse con la primera ni con la franja del día anterior, incluido domingo/lunes.
+
+Una excepción de calendario sustituye el horario de apertura de su fecha: una
+excepción distinta el lunes interrumpe el horario nocturno del domingo al llegar
+a medianoche; cerrar el domingo mediante excepción también elimina su prolongación.
+Una excepción de horario especial que cubre varias fechas conserva su propia
+franja entre fechas contiguas del mismo rango. Al terminar el rango, la prolongación
+puede alcanzar el día ordinario siguiente si no solapa su apertura. Los rangos
+de excepciones no se pueden solapar.
+
+No hay migración: se mantiene el formato HH:MM de los horarios almacenados y
+cada cierre menor que su apertura indica el día siguiente. Los horarios ordinarios
+se interpretan como antes. La disponibilidad visible utiliza esas reglas, pero
+no modifica el cálculo de antelación ni impide recibir pedidos fuera del horario.
 
 ## Google Maps
 

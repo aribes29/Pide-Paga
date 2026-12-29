@@ -30,7 +30,7 @@ Instrucciones para cualquier asistente de programación que trabaje en este repo
 ## 4. Experiencia de usuario
 
 - Mantener identidad visual y componentes compartidos, modo claro/oscuro, aspecto móvil y escritorio. Evitar recargas completas innecesarias; conservar carrito, borradores y preferencias al navegar o cambiar idioma.
-- Alta progresiva: una decisión principal por paso, indicador de progreso, atrás dentro del flujo, borrador editable y vista previa antes de publicación. Revisar productos y precios en filas compactas. Mantener separados el alta experimental y el flujo existente hasta validación autorizada.
+- Alta progresiva: una decisión principal por paso, indicador de progreso, atrás dentro del flujo, borrador editable y vista previa antes de publicación. Revisar productos y precios en filas compactas. El alta progresiva es el único flujo de entrada desde el 25/12/2026. Conservar compatibilidad de rutas antiguas sin volver a ofrecer el formulario retirado.
 - Textos de interfaz en los seis idiomas admitidos (es, ca, en, fr, de, nl). Contenido comercial traducido mediante datos persistidos, no recompilación, con original y revisión disponibles. No enviar información a un proveedor sin consentimiento y configuración autorizada.
 - Mantener el comportamiento de pedidos, stock, extras, sesiones, QR y pagos individuales centralizado y probado. No prometer que una funcionalidad experimental es estable sin pruebas.
 
@@ -63,7 +63,7 @@ npx wrangler dev --config wrangler.local.jsonc --local-protocol https --port 878
 npm run onboarding:ocr
 ```
 
-La aplicación está en `https://localhost:8787`. El asistente experimental está en `/mis-tiendas/nueva/importar?asistente=1`. No iniciar ni detener los procesos del propietario sin coordinarlo. Para D1 local usar `--local --config wrangler.local.jsonc` y el binding `DB`; nunca reutilizar una base remota.
+La aplicación está en `https://localhost:8787`. El alta progresiva está en `/mis-tiendas/nueva/importar`; la ruta anterior redirige al mismo asistente. No iniciar ni detener los procesos del propietario sin coordinarlo. Para D1 local usar `--local --config wrangler.local.jsonc` y el binding `DB`; nunca reutilizar una base remota.
 
 ## 6. Documentación y entrega
 

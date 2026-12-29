@@ -1,4 +1,4 @@
-export type MeteredApi = 'browser' | 'translation' | 'maps';
+export type MeteredApi = 'browser' | 'translation' | 'maps' | 'whisper';
 export interface ApiSpendPort {
   reserve(service: MeteredApi, upperBoundMicros: number, now: number): Promise<boolean>;
 }
