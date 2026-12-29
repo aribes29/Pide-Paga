@@ -340,7 +340,7 @@ function catalog(
     ? `<nav class="client-categories" aria-label="Categorías de productos" data-i18n-aria-label="Categorías de productos">${[null, ...categories].map((label) => `<a href="${escape(withPoint(categoryUrl(base, label, 1, false, search), point))}"${category === label ? ' aria-current="true"' : ''}>${label === null ? '<span data-i18n="Todas">Todas</span>' : escape(label)}</a>`).join('')}</nav>`
     : '';
   const title = `<div class="client-catalog-title"><p class="client-eyebrow" data-i18n="HAZLO A TU GUSTO">HAZLO A TU GUSTO</p><h2 id="customer-products" tabindex="-1">${category ? escape(category) : customTitle ? escape(customTitle) : '<span data-i18n="La carta">La carta</span>'}</h2></div>`;
-  const count = `<p class="client-catalog-count" role="status" data-live-count>${products.length} ${products.length === 1 ? 'opción' : 'opciones'}</p>`;
+  const count = `<p class="client-catalog-count" role="status" data-inline-only data-live-count>${products.length} ${products.length === 1 ? 'opción' : 'opciones'}</p>`;
   const sidebar = categoryNav
     ? `<aside class="client-catalog-sidebar"><header class="client-section-head">${title}</header>${categoryNav}</aside>`
     : '';

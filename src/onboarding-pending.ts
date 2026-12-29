@@ -406,8 +406,7 @@ export async function pendingProducts(
       merchantPage(
         shop.name,
         phrases.es[1],
-        languageAssets +
-          languageSelector +
+        (slug === 'noctiva' ? '' : languageAssets + languageSelector) +
           translated(1, 'h2') +
           translated(2, 'p') +
           (error !== undefined && !focus ? '<p role="alert">' + translated(error) + '</p>' : '') +

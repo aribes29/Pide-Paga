@@ -79,7 +79,10 @@ test(
         .locator('[data-live-product="' + beer + '"]')
         .waitFor({ state: 'hidden', timeout: 30000 });
       assert.ok(await page.locator('[data-live-product="' + meal + '"]').isVisible());
-      assert.equal(await page.locator('[data-live-count]').innerText(), '1 opción');
+      await page.waitForFunction(
+        () => document.querySelector('[data-live-count]')?.textContent === '1 option',
+      );
+      assert.equal(await page.locator('.catalog-grid>li:visible').count(), 1);
       raw.prepare('UPDATE store_products SET catalog_visible=1 WHERE id=?').run(beer);
       await page
         .locator('[data-live-product="' + beer + '"]')
