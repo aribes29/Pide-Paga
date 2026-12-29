@@ -57,3 +57,10 @@ La CI de la primera ronda (incluidos CodeQL y dependencias) terminó correctamen
 | Catálogo, localidades y cuotas | 3 | Conservar coincidencias exactas de nombres y descripciones además del plegado de acentos; distinguir las comas de los paréntesis en nombres de localidades; intentar liberar ambas reservas cuando no se ha llamado al proveedor, aunque falle el borrado de la reserva de voz. |
 
 La confirmación de recepción de una solicitud de mejora sigue siendo incierta si se pierde la respuesta de red: no se añade idempotencia a ese endpoint ni se reintenta automáticamente. Se advierte expresamente al usuario que compruebe el registro antes de volver a enviar. Las pruebas nuevas de navegador de alta, editor y ajustes quedan incorporadas a la CI junto con las existentes. No se modifica la autenticación, las políticas predeterminadas de sesión, la configuración de proveedores ni la base de datos real.
+
+Validación del código integrado 047791bbcc5f36b040692b4c8dd92b43f73f4e75:
+
+- Compilación, 289 consultas preparadas y Prettier en los 28 archivos TS/MJS editados: correctos.
+- 321/321 pruebas unitarias/de integración (0 fallos, 0 omitidas).
+- 12/12 E2E Chromium dirigidas: recuperación de captura/borrador incluida la carrera A→B→A, OCR real de fotos/PDF en los dos orígenes simulados, importación de carta, edición, apariencia y pagos. Sin proveedores pagados.
+- En la ejecución adicional de catálogo y directorio en Chromium headless, el catálogo superó su caso y el directorio falló por la geometría de texto de la cabecera. El mismo fallo y las mismas coordenadas exactas se reprodujeron en el HEAD de partida 6c101b3 con el mismo navegador. Se conserva esa prueba; la validación del navegador normal de CI sigue pendiente.
