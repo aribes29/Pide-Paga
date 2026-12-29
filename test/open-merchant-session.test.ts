@@ -57,6 +57,7 @@ test('la sesión autorizada tiene plazos explícitos y no persiste el token en c
       tokenHash: 'stored-hash',
       previousTokenHash: 'obsolete-hash',
       now: 1_000,
+      idleDurationMs: 1_800_000,
       idleExpiresAt: 1_801_000,
       absoluteExpiresAt: 28_801_000,
     },

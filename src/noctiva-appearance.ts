@@ -113,11 +113,14 @@ export async function appearanceEndpoint(
             'Confirma expresamente el aviso de contraste del modo ' +
             (mode === 'night' ? 'oscuro' : 'claro') +
             '.',
+          field: 'contrast',
+          mode,
         },
         422,
       );
     const files = form.getAll('photo_' + mode);
-    if (files.length > 1) return json({ error: 'Solo se admite una foto por modo.' }, 422);
+    if (files.length > 1)
+      return json({ error: 'Solo se admite una foto por modo.', field: 'photo', mode }, 422);
     const file = files[0];
     if (file !== undefined) {
       if (
@@ -126,14 +129,23 @@ export async function appearanceEndpoint(
         file.size > maxPhotoBytes ||
         p.image !== 'custom'
       )
-        return json({ error: 'La cabecera debe ser una imagen de hasta 1,5 MB.' }, 422);
+        return json(
+          { error: 'La cabecera debe ser una imagen de hasta 1,5 MB.', field: 'photo', mode },
+          422,
+        );
       const bytes = await file.arrayBuffer(),
         mime = imageType(new Uint8Array(bytes));
       if (!mime || mime !== file.type)
-        return json({ error: 'Usa un JPEG, PNG o WebP válido para la cabecera.' }, 422);
+        return json(
+          { error: 'Usa un JPEG, PNG o WebP válido para la cabecera.', field: 'photo', mode },
+          422,
+        );
       photos[mode] = { bytes, mime };
     } else if (p.image === 'custom' && old.image !== 'custom')
-      return json({ error: 'Selecciona una imagen para la cabecera personalizada.' }, 422);
+      return json(
+        { error: 'Selecciona una imagen para la cabecera personalizada.', field: 'photo', mode },
+        422,
+      );
   }
   const dark = photos.night,
     light = photos.day;

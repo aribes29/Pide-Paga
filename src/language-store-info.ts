@@ -81,6 +81,14 @@ export function localizeSchedule(info: ScheduleInfo) {
     if (language === 'es') return info.caption;
     if (info.closesAt) {
       const t = info.closesAt;
+      if (info.closesTomorrow)
+        return {
+          ca: 'Obert fins demà a les ' + t,
+          en: 'Open until tomorrow at ' + t,
+          fr: 'Ouvert jusqu’à demain à ' + t,
+          de: 'Geöffnet bis morgen um ' + t + ' Uhr',
+          nl: 'Open tot morgen ' + t,
+        }[language];
       return {
         ca: 'Obert fins a les ' + t,
         en: 'Open until ' + t,

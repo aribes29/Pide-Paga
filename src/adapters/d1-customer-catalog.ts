@@ -11,6 +11,12 @@ export type CustomerStore = {
   import_tagline?: string | null;
   import_logo?: number;
   import_cover?: number;
+  order_mode?: 'catalog' | 'full' | 'partial';
+  table_orders_enabled?: number;
+  takeaway_point_id?: string | null;
+  design_json?: string | null;
+  design_template?: string | null;
+  cart_icon?: string | null;
 };
 export type CustomerProduct = {
   id: string;
@@ -18,12 +24,14 @@ export type CustomerProduct = {
   short_name: string | null;
   badge_color: string | null;
   description: string;
+  ingredients?: string | null;
   quantity_milli: number | null;
   unit: string | null;
   price_cents: number;
   sale_units: number;
   has_photo: number;
   has_extras: number;
+  digital_orderable?: number;
 };
 export type CustomerDetail = CustomerProduct & { ingredients: string | null };
 export type CustomerExtra = {
@@ -47,6 +55,7 @@ type CartItem = {
   unit: string | null;
   has_photo: number;
   available: boolean;
+  digital_disabled?: number;
 };
 const available = 'deleted_at IS NULL AND catalog_visible=1';
 export const customerCatalog = (db: Database) => ({
@@ -63,9 +72,9 @@ export const customerCatalog = (db: Database) => ({
   store(slug: string) {
     return db
       .prepare(
-        `SELECT s.slug,s.name,o.directory_category,i.template AS import_template,i.tagline AS import_tagline,
-      i.logo IS NOT NULL AS import_logo,i.cover IS NOT NULL AS import_cover
-      FROM stores s LEFT JOIN store_menu_imports i ON i.slug=s.slug LEFT JOIN store_operating_settings o ON o.store_slug=s.slug WHERE s.slug=? AND s.platform_trashed_at IS NULL`,
+        `SELECT s.slug,s.name,s.order_mode,s.table_orders_enabled,s.takeaway_point_id,c.icon AS cart_icon,o.directory_category,i.template AS import_template,i.tagline AS import_tagline,
+      i.logo IS NOT NULL AS import_logo,i.cover IS NOT NULL AS import_cover,d.published_json AS design_json,CASE WHEN d.uses_template=1 THEN d.template_id END AS design_template
+      FROM stores s LEFT JOIN store_menu_imports i ON i.slug=s.slug LEFT JOIN store_operating_settings o ON o.store_slug=s.slug LEFT JOIN store_designs d ON d.store_slug=s.slug LEFT JOIN store_cart_appearance c ON c.store_slug=s.slug WHERE s.slug=? AND s.platform_trashed_at IS NULL`,
       )
       .bind(slug)
       .first<CustomerStore>();
@@ -86,14 +95,14 @@ export const customerCatalog = (db: Database) => ({
       ...names.filter((name) => !order.includes(name)),
     ];
   },
-  async list(slug: string, page: number, category: string | null) {
+  async list(slug: string, page: number, category: string | null, search = '') {
     const { results } = await db
       .prepare(
-        `SELECT id,name,short_name,badge_color,description,quantity_milli,unit,price_cents,sale_units,(photo_type IS NOT NULL) AS has_photo,
+        `SELECT id,name,short_name,badge_color,description,ingredients,quantity_milli,unit,price_cents,sale_units,digital_orderable,(photo_type IS NOT NULL) AS has_photo,
         EXISTS(SELECT 1 FROM store_available_product_extras e WHERE e.store_slug=store_products.store_slug AND e.product_id=store_products.id) AS has_extras
-      FROM store_products WHERE store_slug=? AND ${available} AND (? IS NULL OR catalog_category=?) ORDER BY created_at DESC,id DESC LIMIT 25 OFFSET ?`,
+      FROM store_products WHERE store_slug=? AND ${available} AND (? IS NULL OR catalog_category=?) AND (?='' OR instr(lower(name),lower(?))>0 OR instr(lower(description),lower(?))>0) ORDER BY created_at DESC,id DESC LIMIT 25 OFFSET ?`,
       )
-      .bind(slug, category, category, (page - 1) * 24)
+      .bind(slug, category, category, search, search, search, (page - 1) * 24)
       .all<CustomerProduct>();
     return { products: results.slice(0, 24), next: results.length > 24 };
   },
@@ -163,7 +172,7 @@ export const customerCatalog = (db: Database) => ({
   detail(slug: string, id: string) {
     return db
       .prepare(
-        `SELECT id,name,short_name,badge_color,description,ingredients,quantity_milli,unit,price_cents,sale_units,(photo_type IS NOT NULL) AS has_photo,
+        `SELECT id,name,short_name,badge_color,description,ingredients,quantity_milli,unit,price_cents,sale_units,digital_orderable,(photo_type IS NOT NULL) AS has_photo,
       EXISTS(SELECT 1 FROM store_available_product_extras e WHERE e.store_slug=store_products.store_slug AND e.product_id=store_products.id) AS has_extras
       FROM store_products WHERE store_slug=? AND id=? AND ${available}`,
       )
@@ -197,7 +206,8 @@ export const customerCatalog = (db: Database) => ({
   async cart(session: string, slug: string): Promise<CartItem[]> {
     const { results } = await db
       .prepare(
-        `SELECT c.product_id AS id,c.name,c.price_cents,c.sale_units,c.units,c.variant,c.extras_label,c.available,
+        `SELECT c.product_id AS id,c.name,c.price_cents,c.sale_units,c.units,c.variant,c.extras_label,CASE WHEN EXISTS(SELECT 1 FROM store_digital_products d WHERE d.store_slug=c.store_slug AND d.id=c.product_id) THEN c.available ELSE 0 END AS available,
+      CASE WHEN p.id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM store_digital_products d WHERE d.store_slug=c.store_slug AND d.id=c.product_id) THEN 1 ELSE 0 END AS digital_disabled,
       (SELECT json_group_array(json_set(j.value,'$.label',coalesce(e.label,json_extract(j.value,'$.name'))))
        FROM json_each(c.extras_snapshot) j
        LEFT JOIN store_extras e ON e.store_slug=c.store_slug AND e.id=json_extract(j.value,'$.id')) AS extras_snapshot,
@@ -213,7 +223,7 @@ export const customerCatalog = (db: Database) => ({
     // All reads and writes run in one D1 batch. Never remove an exhausted extra from
     // a saved cart here; only permanent/administrative retirement changes a variant.
     const liveProduct = `EXISTS(SELECT 1 FROM store_products p WHERE p.store_slug=c.store_slug
-      AND p.id=c.product_id AND p.deleted_at IS NULL AND p.catalog_visible=1)`;
+      AND p.id=c.product_id AND p.deleted_at IS NULL AND p.catalog_visible=1 AND EXISTS(SELECT 1 FROM store_digital_products d WHERE d.store_slug=p.store_slug AND d.id=p.id))`;
     const retainedExtra = `(EXISTS(SELECT 1 FROM store_extras e WHERE e.store_slug=c.store_slug AND e.id=j.value AND e.active=1)
       OR EXISTS(SELECT 1 FROM store_product_extras e WHERE e.product_id=c.product_id AND e.id=j.value))`;
     const scope = `c.session_hash=?1 AND c.store_slug=?2 AND EXISTS(SELECT 1 FROM customer_sessions s
@@ -268,6 +278,7 @@ export const customerCatalog = (db: Database) => ({
       AND EXISTS (SELECT 1 FROM customer_sessions WHERE token_hash=?2 AND idle>?7 AND absolute>?7)
       AND (?1<0 OR EXISTS (SELECT 1 FROM store_products p WHERE p.store_slug=?3 AND p.id=?4
         AND p.deleted_at IS NULL AND p.catalog_visible=1
+        AND EXISTS(SELECT 1 FROM store_digital_products d WHERE d.store_slug=p.store_slug AND d.id=p.id)
         AND min(p.sale_units,p.stock_units)>=?1+(SELECT sum(c.units) FROM customer_cart_items c
           WHERE c.session_hash=?2 AND c.store_slug=?3 AND c.product_id=?4)
         AND json_array_length(?5)=(SELECT count(*) FROM json_each(?5) j JOIN store_available_product_extras e
@@ -295,6 +306,7 @@ export const customerCatalog = (db: Database) => ({
         `INSERT INTO customer_cart_items(session_hash,store_slug,product_id,units,name_at_add,variant)
       SELECT ?1,p.store_slug,p.id,?2,p.name,?3 FROM store_products p
       WHERE p.store_slug=?4 AND p.id=?5 AND p.deleted_at IS NULL AND p.catalog_visible=1
+      AND EXISTS(SELECT 1 FROM store_digital_products d WHERE d.store_slug=p.store_slug AND d.id=p.id)
       AND min(p.sale_units,p.stock_units)>=?2+coalesce((SELECT sum(c.units) FROM customer_cart_items c
         WHERE c.session_hash=?1 AND c.store_slug=?4 AND c.product_id=?5),0)
       AND json_array_length(?3)=(SELECT count(*) FROM json_each(?3) j JOIN store_available_product_extras e ON e.store_slug=p.store_slug AND e.product_id=p.id AND e.id=j.value)

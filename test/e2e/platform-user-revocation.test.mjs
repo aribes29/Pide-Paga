@@ -68,6 +68,7 @@ test(
         Date.now(),
       );
       assert.equal(changed.status, 200);
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
       await moved;
       await page.getByText('Tu sesión ya no está activa.').waitFor();
     } finally {

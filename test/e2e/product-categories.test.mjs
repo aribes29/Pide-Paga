@@ -231,6 +231,7 @@ test(
       await page.goto(localOrigin + '/tiendas/noctiva?vista=ajustes');
       assert.equal(await page.locator('.client-tag').count(), 0);
       assert.equal(await page.locator('#theme').count(), 1);
+      await page.locator('[data-settings-fold="6"] summary').click();
       await page.getByRole('link', { name: 'Gestionar categorías', exact: true }).click();
       await page.getByRole('heading', { name: 'Categorías de productos' }).last().waitFor();
       await page.getByLabel('Nueva categoría').fill('Postres');

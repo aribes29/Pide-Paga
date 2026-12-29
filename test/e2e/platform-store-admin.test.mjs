@@ -68,7 +68,25 @@ test(
       server.listen(0, '127.0.0.1');
       await once(server, 'listening');
       await page.goto('http://127.0.0.1:' + server.address().port + '/mis-tiendas');
-      await page.getByRole('link', { name: /Pide-Paga · Administración/ }).click();
+      for (const width of [360, 1280]) {
+        await page.setViewportSize({ width, height: 800 });
+        const account = page.locator('.ml-account summary');
+        const toggle = page.locator('.ml-user [data-platform-theme-toggle]');
+        assert.equal(await page.locator('.ml-admin').count(), 0);
+        assert.equal(await page.getByRole('link', { name: 'Panel Admin' }).isVisible(), false);
+        const [accountBox, toggleBox] = await Promise.all([
+          account.boundingBox(),
+          toggle.boundingBox(),
+        ]);
+        assert.ok(accountBox.x + accountBox.width <= toggleBox.x);
+        assert.ok(toggleBox.x + toggleBox.width <= width);
+        await account.click();
+        assert.equal(await page.getByRole('link', { name: 'Panel Admin' }).isVisible(), true);
+        await account.click();
+      }
+      await page.setViewportSize({ width: 360, height: 800 });
+      await page.locator('.ml-account summary').click();
+      await page.getByRole('link', { name: 'Panel Admin', exact: true }).click();
       assert.equal(await page.locator('.platform-section[open]').getAttribute('id'), 'seccion-1');
       await page.getByRole('link', { name: 'Papelera de tiendas', exact: true }).click();
       assert.equal(await page.locator('.platform-section[open]').getAttribute('id'), 'seccion-3');

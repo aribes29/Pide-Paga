@@ -1,7 +1,6 @@
 import {
   acotar,
   clave,
-  dias,
   tipoDeclarado,
   reglas,
   servicios,
@@ -9,6 +8,7 @@ import {
   normalizar,
   combinar,
 } from './catalogo.mjs';
+import { createTextHoursReader } from './horario-texto.mjs';
 
 export const MAX_BYTES = 10 * 1024 * 1024;
 export const MAX_ARCHIVOS = 5;
@@ -44,6 +44,18 @@ export function leerTexto(texto, fuente) {
   };
   const diccionario = {
     nombre: 'nombre',
+    comercio: 'nombre',
+    tienda: 'nombre',
+    restaurante: 'nombre',
+    'nombre del comercio': 'nombre',
+    'nombre de la tienda': 'nombre',
+    comerc: 'nombre',
+    botiga: 'nombre',
+    'store name': 'nombre',
+    'business name': 'nombre',
+    'nom du commerce': 'nombre',
+    geschaftsname: 'nombre',
+    winkelnaam: 'nombre',
     direccion: 'direccion',
     telefono: 'telefono',
     correo: 'email',
@@ -67,15 +79,84 @@ export function leerTexto(texto, fuente) {
     'pedido minimo': 'minimo',
     antelacion: 'antelacion',
   };
+  // A plain menu commonly uses headings without Markdown. Recognise common
+  // headings, not arbitrary unmatched lines (which remain for human review).
+  const encabezados = new Set([
+    'entrantes',
+    'entrants',
+    'entradas',
+    'aperitivos',
+    'tapas',
+    'raciones',
+    'para compartir',
+    'ensaladas',
+    'amanides',
+    'sopas',
+    'principales',
+    'platos principales',
+    'plats principals',
+    'primeros',
+    'segundos',
+    'carnes',
+    'pescados',
+    'pasta',
+    'pastas',
+    'pizzas',
+    'hamburguesas',
+    'bocadillos',
+    'sandwiches',
+    'postres',
+    'helados',
+    'bebidas',
+    'begudes',
+    'vinos',
+    'cervezas',
+    'cocteles',
+    'cafes',
+    'desayunos',
+    'tarrinas',
+    'starters',
+    'appetizers',
+    'main courses',
+    'mains',
+    'desserts',
+    'drinks',
+    'beverages',
+    'cocktails',
+    'mocktails',
+    'sin alcohol',
+    "chef's special",
+    "chef's specials",
+    'chefs special',
+    'chefs specials',
+    'specials',
+    'especialidades',
+    'especialidades del chef',
+    'sugerencias del chef',
+    'entrees',
+    'plats',
+    'plats principaux',
+    'boissons',
+    'vorspeisen',
+    'hauptgerichte',
+    'nachspeisen',
+    'getranke',
+    'voorgerechten',
+    'hoofdgerechten',
+    'nagerechten',
+    'dranken',
+  ]);
+  const horarios = createTextHoursReader(bruto.tienda.horario, bruto.dudas);
   let categoria = '';
   for (const linea of texto
-    .split(/\r?\n/)
+    .split(/\r\n|[\r\n\u2028\u2029]/u)
     .map((x) => x.trim())
     .filter(Boolean)) {
     if (linea.startsWith('#')) {
       categoria = acotar(linea.replace(/^#+\s*/, ''), 100);
       continue;
     }
+    if (horarios.read(linea)) continue;
     const propiedad = /^([^:]{1,28}):\s*(.+)$/.exec(linea);
     if (propiedad) {
       const campo = clave(propiedad[1]);
@@ -94,27 +175,46 @@ export function leerTexto(texto, fuente) {
         bruto.servicio[ajustes[campo]] = valor.replace(/\s*€\s*$/, '');
         continue;
       }
+      if (['categoria', 'category', 'categorie', 'kategorie'].includes(campo)) {
+        categoria = acotar(valor, 100);
+        continue;
+      }
       if (campo === 'tipo') {
         bruto.tienda.tipo = tipoDeclarado(valor);
         continue;
       }
-      const dia = dias.findIndex((nombre) => clave(nombre) === campo);
-      if (dia >= 0) {
-        bruto.tienda.horario[dia] = valor;
-        continue;
-      }
     }
-    const fila = /^(.*?)\s*[—–-]\s*(\d{1,5}(?:[,.]\d{1,2})?)\s*€(?:\s*[—–-]\s*(.+))?$/.exec(linea);
-    if (!fila) {
+    if (encabezados.has(clave(linea.replace(/:\s*$/, '')).replace(/[’‘]/g, "'"))) {
+      categoria = acotar(linea.replace(/:\s*$/, ''), 100);
+      continue;
+    }
+    // Preserve the literal price evidence. A bare decimal is a candidate,
+    // not a verified currency; normalizar keeps it pending confirmation.
+    const fila =
+      /^(.*?)\s*[—–-]\s*((?:€\s*)?\d{1,5}(?:[,.]\d{1,2})?(?:\s*(?:€|EUR))?)(?:\s*[—–-]\s*(.+))?$/iu.exec(
+        linea,
+      ) ??
+      /^(.*?)\s+((?:€\s*\d{1,5}(?:[,.]\d{1,2})?|\d{1,5}(?:[,.]\d{1,2})?\s*(?:€|EUR)|\d{1,5}[,.]\d{1,2}))$/iu.exec(
+        linea,
+      );
+    if (
+      !fila ||
+      !fila[1].trim() ||
+      !/\p{L}/u.test(fila[1]) ||
+      /(?:[$£¥]|\b(?:USD|GBP|CHF|JPY)\b)/iu.test(fila[1]) ||
+      /\d[,.]\d{1,2}\s*$/.test(fila[1]) ||
+      /(?:^|\s)[-−]\d/.test(linea)
+    ) {
       bruto.dudas.push(acotar(linea, 250));
       continue;
     }
-    const [, nombre, precio, ingredientes] = fila;
-    const precioOriginal =
-      /^\s*[—–-]\s*(\d{1,5}(?:[,.]\d{1,2})?\s*(?:€|EUR)?)/iu
-        .exec(linea.slice(nombre.length))?.[1]
-        ?.trim() || precio;
+    const [, nombre, precioOriginal, ingredientes] = fila;
+    const precio = precioOriginal.replace(/€|EUR/giu, '').trim();
     if (/^extra:\s*/i.test(nombre)) {
+      if (!/€|EUR/iu.test(precioOriginal)) {
+        bruto.dudas.push(acotar(linea, 250));
+        continue;
+      }
       bruto.extrasGlobales.push({ nombre: nombre.replace(/^extra:\s*/i, ''), precio });
     } else {
       bruto.productos.push({
@@ -128,7 +228,10 @@ export function leerTexto(texto, fuente) {
       });
     }
   }
-  return normalizar(bruto, fuente);
+  const horarioConflictos = horarios.finish();
+  const lectura = normalizar(bruto, fuente);
+  if (horarioConflictos.length) lectura.horarioConflictos = horarioConflictos;
+  return lectura;
 }
 
 const string = { type: ['string', 'null'] };

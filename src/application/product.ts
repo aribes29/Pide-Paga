@@ -1,6 +1,7 @@
 import {
   ProductDefinition,
   ProductPrice,
+  units,
   type ProductDetails,
   type ProductDraft,
   type ProductValidationError,
@@ -28,6 +29,11 @@ export function parseProductPrice(raw: string): number | undefined {
   return ProductPrice.create(decimal(raw.trim(), 2))?.cents;
 }
 
+/** A zero draft price is not a sale price. Stock publication is checked separately. */
+export function parseProvisionalProductPrice(raw: string): number | undefined {
+  return /^0{1,6}(?:[,.]0{1,2})?$/.test(raw.trim()) ? 0 : parseProductPrice(raw);
+}
+
 export type ProductFields = {
   [K in
     | 'name'
@@ -40,7 +46,16 @@ export type ProductFields = {
     | 'price']: string;
 };
 
-export type ProductResult = { product: NewProduct } | { error: string; fields: ProductFields };
+export type ProductFormField =
+  | keyof ProductFields
+  | 'category'
+  | 'stockUnits'
+  | 'saleUnits'
+  | 'photo';
+export type ProductFieldIssue = { field: ProductFormField; error: string };
+export type ProductResult =
+  | { product: NewProduct }
+  | ({ fields: ProductFields } & ProductFieldIssue);
 
 const validationMessages: Record<ProductValidationError, string> = {
   name: 'Escribe un nombre de entre 1 y 120 caracteres.',
@@ -74,7 +89,12 @@ function readProductFields(form: FormData): ProductFields {
   };
 }
 
-function readProductDraft(form: FormData, fields: ProductFields): ProductDraft {
+function readProductDraft(
+  form: FormData,
+  fields: ProductFields,
+  allowProvisionalPrice = false,
+  allowEmptyDescription = false,
+): ProductDraft {
   const badgeSubmitted = form.has('shortName') || form.has('badgeColor');
   const shortNameValid =
     form.getAll('shortName').length === 1 && typeof form.get('shortName') === 'string';
@@ -92,23 +112,62 @@ function readProductDraft(form: FormData, fields: ProductFields): ProductDraft {
     measure: fields.quantity
       ? { quantityMilli: decimal(fields.quantity, 3), unit: fields.unit }
       : null,
-    priceCents: parseProductPrice(fields.price),
+    priceCents: allowProvisionalPrice
+      ? parseProvisionalProductPrice(fields.price)
+      : parseProductPrice(fields.price),
+    allowProvisionalPrice,
+    allowEmptyDescription,
+  };
+}
+
+function issue(error: ProductValidationError, draft: ProductDraft): ProductFieldIssue {
+  const field =
+    error === 'badge-color'
+      ? draft.badge?.shortName === null
+        ? 'shortName'
+        : 'badgeColor'
+      : error === 'short-name'
+        ? 'shortName'
+        : error === 'quantity' &&
+            draft.measure?.quantityMilli !== undefined &&
+            !units.some((unit) => unit === draft.measure?.unit)
+          ? 'unit'
+          : error;
+  return { field, error: validationMessages[error] };
+}
+
+/** Permite presentar los errores en orden de formulario sin duplicar reglas de dominio. */
+export function productInputIssues(
+  form: FormData,
+  allowProvisionalPrice = false,
+  allowEmptyDescription = false,
+) {
+  const fields = readProductFields(form);
+  const draft = readProductDraft(form, fields, allowProvisionalPrice, allowEmptyDescription);
+  return {
+    fields,
+    issues: ProductDefinition.validationErrors(draft).map((error) => issue(error, draft)),
   };
 }
 
 /** Fachada compatible: interpreta el formulario, valida el dominio y comprueba la foto. */
-export async function validateProduct(form: FormData): Promise<ProductResult> {
+export async function validateProduct(
+  form: FormData,
+  allowProvisionalPrice = false,
+  allowEmptyDescription = false,
+): Promise<ProductResult> {
   const fields = readProductFields(form);
-  const result = ProductDefinition.create(readProductDraft(form, fields));
+  const draft = readProductDraft(form, fields, allowProvisionalPrice, allowEmptyDescription);
+  const result = ProductDefinition.create(draft);
 
   if ('error' in result) {
-    return { error: validationMessages[result.error], fields };
+    return { ...issue(result.error, draft), fields };
   }
 
   const photo = await readProductPhoto(form);
 
   if ('error' in photo) {
-    return { error: photo.error, fields };
+    return { field: 'photo', error: photo.error, fields };
   }
 
   return {
