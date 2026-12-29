@@ -56,15 +56,13 @@ export const d1Orders = (db: Database) => ({
     homeAddress: string | null = null,
     payment: PaymentSelection | null = null,
     quote: DeliveryQuote | null = null,
-    requireTakeaway = false,
-    viaPickupQr = false,
   ) {
     // One SQLite statement; the trigger snapshots prices, deducts units and clears the cart atomically.
     await db
       .prepare(
         `WITH candidate AS (
       SELECT count(*) AS size,sum(c.units*c.price_cents) AS total,
-        sum(CASE WHEN c.available=1 AND EXISTS(SELECT 1 FROM store_digital_products d WHERE d.store_slug=c.store_slug AND d.id=c.product_id) THEN 0 ELSE 1 END) AS invalid
+        sum(CASE WHEN c.available=1 THEN 0 ELSE 1 END) AS invalid
       FROM customer_cart_priced c WHERE c.session_hash=? AND c.store_slug=?
     ), selected_point AS (
       SELECT id,kind,code,name,address FROM delivery_points WHERE store_slug=? AND id=? AND active=1
@@ -74,11 +72,7 @@ export const d1Orders = (db: Database) => ({
       SELECT ?,?,s.google_subject,?,candidate.total+?,s.token_hash,p.id,p.kind,p.code,p.name,p.address,?,?,?,?,?,?
       FROM candidate CROSS JOIN customer_sessions s LEFT JOIN selected_point p ON 1=1
       WHERE s.token_hash=? AND s.idle>? AND s.absolute>? AND size>0 AND invalid=0 AND candidate.total=?
-        AND EXISTS(SELECT 1 FROM stores WHERE slug=? AND platform_trashed_at IS NULL AND order_mode<>'catalog'
-          AND (p.kind IS NOT 'table' OR table_orders_enabled=1)
-          AND (?=0 OR p.kind='pickup')
-          AND (p.kind IS NOT 'pickup' OR (?=1 AND p.id=takeaway_point_id AND takeaway_enabled=1)
-            OR (?=0 AND p.id IS NOT takeaway_point_id AND (COALESCE((SELECT pickup_enabled FROM store_operating_settings WHERE store_slug=stores.slug),1)=1 OR ?=1))))
+        AND EXISTS(SELECT 1 FROM stores WHERE slug=? AND platform_trashed_at IS NULL)
         AND (? <> 'noctiva' OR (SELECT payment_json FROM store_operating_settings WHERE store_slug=?) IS ?)
         AND (? IS NULL OR p.id IS NOT NULL)
         AND (? IS NULL OR (p.id IS NULL AND EXISTS (SELECT 1 FROM store_operating_settings WHERE store_slug=? AND home_delivery=1
@@ -86,7 +80,6 @@ export const d1Orders = (db: Database) => ({
           AND lead_hours=? AND radius_km=? AND latitude IS ? AND longitude IS ?)))
         AND (p.id IS NOT NULL OR ? IS NOT NULL OR (
           NOT EXISTS (SELECT 1 FROM delivery_points WHERE store_slug=? AND kind='pickup' AND active=1)
-          AND NOT EXISTS (SELECT 1 FROM stores WHERE slug=? AND takeaway_point_id IS NOT NULL)
           AND NOT EXISTS (SELECT 1 FROM store_operating_settings WHERE store_slug=? AND home_delivery=1)))
     ON CONFLICT(id) DO NOTHING RETURNING id`,
       )
@@ -110,10 +103,6 @@ export const d1Orders = (db: Database) => ({
         now,
         total,
         slug,
-        Number(requireTakeaway),
-        Number(requireTakeaway),
-        Number(requireTakeaway),
-        Number(viaPickupQr),
         slug,
         slug,
         payment?.config ?? null,
@@ -128,7 +117,6 @@ export const d1Orders = (db: Database) => ({
         quote?.rules.latitude ?? null,
         quote?.rules.longitude ?? null,
         homeAddress,
-        slug,
         slug,
         slug,
       )
@@ -209,12 +197,10 @@ export const d1Orders = (db: Database) => ({
   async detail(scope: Scope, id: string) {
     const order = await db
       .prepare(
-        `SELECT ${publicFields},
-          (SELECT i.email FROM platform_identities i WHERE i.google_subject=customer_orders.customer_subject) AS customer_email
-        FROM customer_orders WHERE store_slug=? AND merchant_trashed_at IS NULL AND ${owner} AND id=?`,
+        `SELECT ${publicFields} FROM customer_orders WHERE store_slug=? AND merchant_trashed_at IS NULL AND ${owner} AND id=?`,
       )
       .bind(...merchantArgs(scope), id)
-      .first<Order & { customer_email: string | null }>();
+      .first<Order>();
     if (!order) return null;
     const { results } = await db
       .prepare(

@@ -1,19 +1,3 @@
-import type { SettingsErrorField } from './settings-focus.js';
-import {
-  isLocalTime,
-  overlappingWeeklyStart,
-  rangeLabel,
-  rangesOverlap,
-  type TimeRange,
-} from './domain/hours-range.ts';
-import {
-  hoursSlotSpan,
-  hoursSpan,
-  hoursVariantAttr,
-  renderWeeklyTimeline,
-  summarizeSettingsWeek,
-} from './settings-hours-presentation.ts';
-
 const days = {
   mon: 'Lunes',
   tue: 'Martes',
@@ -24,136 +8,68 @@ const days = {
   sun: 'Domingo',
 } as const;
 type Day = keyof typeof days;
+type TimeRange = Readonly<{ start: string; end: string }>;
 type DayHours = Readonly<{ closed: boolean; first: TimeRange | null; second: TimeRange | null }>;
 export type StoreHours = Readonly<Record<Day, DayHours>>;
 const keys = Object.keys(days) as Day[];
 const slots = ['first', 'second'] as const;
-
+const isoTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 export function defaultStoreHours(): StoreHours {
   return Object.fromEntries(
     keys.map((day) => [day, { closed: true, first: null, second: null }]),
   ) as StoreHours;
 }
-type ParseResult =
-  | { ok: true; hours: StoreHours }
-  | { ok: false; error: string; field: SettingsErrorField };
+type ParseResult = { ok: true; hours: StoreHours } | { ok: false; error: string };
 
 export function parseStoreHours(form: URLSearchParams): ParseResult {
   const hours = { ...defaultStoreHours() };
   for (const day of keys) {
     const field = 'hours_' + day;
     const mode = form.getAll(field + '_mode');
-    const invalid = (detail: string, suffix: string): ParseResult => ({
+    const invalid = (detail: string): ParseResult => ({
       ok: false,
       error: days[day] + ': ' + detail,
-      field: { name: field + '_' + suffix },
     });
     if (mode.length !== 1 || !['open', 'closed'].includes(mode[0]))
-      return invalid('indica si está abierto o cerrado.', 'mode');
+      return invalid('indica si está abierto o cerrado.');
     if (mode[0] === 'closed') continue;
     const ranges: (TimeRange | null)[] = [];
     for (const slot of slots) {
       const starts = form.getAll(field + '_' + slot + '_start');
       const ends = form.getAll(field + '_' + slot + '_end');
-      if (starts.length > 1 || ends.length > 1)
-        return invalid('hay horas duplicadas.', slot + (starts.length > 1 ? '_start' : '_end'));
+      if (starts.length > 1 || ends.length > 1) return invalid('hay horas duplicadas.');
       const [start = ''] = starts,
         [end = ''] = ends;
       if (!start && !end) {
         ranges.push(null);
         continue;
       }
-      if (!isLocalTime(start) || !isLocalTime(end))
+      if (!isoTime.test(start) || !isoTime.test(end))
+        return invalid('completa las dos horas de cada franja.');
+      if (start >= end)
         return invalid(
-          'completa las dos horas de cada franja.',
-          slot + (!isLocalTime(start) ? '_start' : '_end'),
+          'la hora de cierre debe ser posterior a la de apertura. No se puede cruzar medianoche.',
         );
-      if (start === end) return invalid('apertura y cierre no pueden coincidir.', slot + '_end');
       ranges.push({ start, end });
     }
     const [first, second] = ranges;
-    if (!first) return invalid('indica la primera franja de apertura.', 'first_start');
-    if (second && rangesOverlap(first, second))
-      return invalid(
-        'la segunda franja debe empezar al terminar la primera o más tarde.',
-        'second_start',
-      );
+    if (!first) return invalid('indica la primera franja de apertura.');
+    if (second && first.end > second.start)
+      return invalid('la segunda franja debe empezar al terminar la primera o más tarde.');
     hours[day] = { closed: false, first, second };
   }
-  const overlap = overlappingWeeklyStart(
-    keys.map((day) => {
-      const row = hours[day];
-      return row.closed ? [] : [row.first, row.second].filter((slot): slot is TimeRange => !!slot);
-    }),
-  );
-  if (overlap !== -1)
-    return {
-      ok: false,
-      error: days[keys[overlap]] + ': la primera franja se solapa con el cierre del día anterior.',
-      field: { name: 'hours_' + keys[overlap] + '_first_start' },
-    };
   return { ok: true, hours };
 }
 
-export function renderStoreHours(hours: StoreHours, noctiva = false, visual = false): string {
-  const safeTime = (time?: string) => (time && isLocalTime(time) ? time : '');
-  const label = (source: string) => (visual ? hoursSpan(source) : source);
-  const tr = (source: string) => (visual ? ' ' + hoursVariantAttr(source) : '');
-  const draft = keys.map((day) => {
-    const row = hours[day];
-    return {
-      open: !row.closed,
-      second: !!row.second,
-      fields: [
-        safeTime(row.first?.start),
-        safeTime(row.first?.end),
-        safeTime(row.second?.start),
-        safeTime(row.second?.end),
-      ],
-    };
-  });
+export function renderStoreHours(hours: StoreHours, noctiva = false): string {
+  const safeTime = (time?: string) => (time && isoTime.test(time) ? time : '');
   return (
-    '<fieldset class="store-hours" data-weekly-hours><legend' +
-    tr('Horario semanal') +
-    '>Horario semanal</legend>' +
+    '<fieldset class="store-hours" data-weekly-hours><legend>Horario semanal</legend>' +
     (noctiva
-      ? '<p class="store-hours-policy"' +
-        tr(
-          'Puedes recibir pedidos fuera del horario. No se programan automáticamente: la tienda confirma cuándo puede atenderlos.',
-        ) +
-        '>Puedes recibir pedidos fuera del horario. No se programan automáticamente: la tienda confirma cuándo puede atenderlos.</p>'
-      : '<p>Horas locales. Si el cierre es anterior a la apertura, termina el día siguiente (+1). Un día cerrado no inicia nuevas franjas; puede continuar la del día anterior.</p>') +
-    (visual ? renderWeeklyTimeline(draft) : '') +
-    '<div class="store-hours-overview">' +
-    (visual
-      ? '<div class="settings-week-summary-card"><strong' +
-        tr('Resumen del horario') +
-        '>Resumen del horario</strong><p class="store-hours-week-summary" data-hours-week-summary>' +
-        summarizeSettingsWeek(draft, 'es') +
-        '</p><small' +
-        tr('Las excepciones tienen prioridad en las fechas indicadas.') +
-        '>Las excepciones tienen prioridad en las fechas indicadas.</small></div>'
-      : '<p class="store-hours-week-summary" data-hours-week-summary></p>') +
-    '<div class="store-hours-tools" hidden>' +
-    (visual ? '<div class="store-hours-copy">' : '') +
-    '<button type="button" data-copy-monday aria-describedby="copy-monday-explainer"' +
-    tr('Copiar lunes a laborables') +
-    '>Copiar lunes a laborables</button><small id="copy-monday-explainer"' +
-    tr('Sustituye el horario de martes a viernes.') +
-    '>Sustituye el horario de martes a viernes.</small>' +
-    (visual
-      ? '</div><div class="store-hours-copy"><button type="button" data-copy-all aria-describedby="copy-all-explainer"' +
-        tr('Copiar lunes a todos') +
-        '>Copiar lunes a todos</button><small id="copy-all-explainer"' +
-        tr('Sustituye el horario de martes a domingo.') +
-        '>Sustituye el horario de martes a domingo.</small></div>'
-      : '') +
-    '<span data-copy-notice role="status"></span></div></div>' +
-    (visual
-      ? '<h3 class="settings-hours-editor-title"' +
-        tr('Edita las franjas de cada día') +
-        '>Edita las franjas de cada día</h3>'
-      : '') +
+      ? '<p class="store-hours-policy">Puedes recibir pedidos fuera del horario. No se programan automáticamente: la tienda confirma cuándo puede atenderlos.</p>'
+      : '<p>Horas locales. Las franjas no pueden cruzar medianoche.</p>') +
+    '<div class="store-hours-overview"><p class="store-hours-week-summary" data-hours-week-summary></p>' +
+    '<div class="store-hours-tools" hidden><button type="button" data-copy-monday aria-describedby="copy-monday-explainer">Copiar lunes a laborables</button><small id="copy-monday-explainer">Sustituye el horario de martes a viernes.</small><span data-copy-notice role="status"></span></div></div>' +
     keys
       .map((day) => {
         const field = 'hours_' + day;
@@ -162,19 +78,19 @@ export function renderStoreHours(hours: StoreHours, noctiva = false, visual = fa
           ? 'Cerrado'
           : [row.first, row.second]
               .filter(Boolean)
-              .map((slot) => rangeLabel({ start: safeTime(slot?.start), end: safeTime(slot?.end) }))
+              .map((slot) => safeTime(slot?.start) + '–' + safeTime(slot?.end))
               .join(' · ');
         return (
-          `<fieldset class="store-hours-day" data-hour-day="${day}"><legend${tr(days[day])}>${days[day]}</legend>
-        <div class="store-hours-head"><span class="store-hours-day-name" aria-hidden="true"${tr(days[day])}>${days[day]}</span>
-        <label data-hour-fallback>${label('Estado')} <select name="${field}_mode"><option value="closed"${row.closed ? ' selected' : ''}${tr('Cerrado')}>Cerrado</option><option value="open"${row.closed ? '' : ' selected'}${tr('Abierto')}>Abierto</option></select></label>
+          `<fieldset class="store-hours-day" data-hour-day="${day}"><legend>${days[day]}</legend>
+        <div class="store-hours-head"><span class="store-hours-day-name" aria-hidden="true">${days[day]}</span>
+        <label data-hour-fallback>Estado <select name="${field}_mode"><option value="closed"${row.closed ? ' selected' : ''}>Cerrado</option><option value="open"${row.closed ? '' : ' selected'}>Abierto</option></select></label>
         <label class="store-hours-switch" hidden><input type="checkbox" role="switch" aria-label="Abrir el ${days[day].toLowerCase()}" data-hour-switch${row.closed ? '' : ' checked'}> <span data-hour-state></span></label>
         <span class="store-hours-summary" data-hour-summary>${summary}</span></div>` +
           `<div class="store-hours-ranges" data-hour-ranges>` +
           slots
             .map(
               (slot, i) =>
-                `<div class="store-hours-slot" data-hour-slot="${slot}"><label>${visual ? hoursSlotSpan('Apertura', i + 1) : 'Apertura ' + (i + 1)} <input type="text" inputmode="text" placeholder="HH:MM" maxlength="5" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" data-time-24h name="${field}_${slot}_start" value="${safeTime(row[slot]?.start)}"></label><label>${visual ? hoursSlotSpan('Cierre', i + 1) : 'Cierre ' + (i + 1)} <input type="text" inputmode="text" placeholder="HH:MM" maxlength="5" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" data-time-24h name="${field}_${slot}_end" value="${safeTime(row[slot]?.end)}"></label></div>`,
+                `<div class="store-hours-slot" data-hour-slot="${slot}"><label>Apertura ${i + 1} <input type="text" inputmode="text" placeholder="HH:MM" maxlength="5" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" data-time-24h name="${field}_${slot}_start" value="${safeTime(row[slot]?.start)}"></label><label>Cierre ${i + 1} <input type="text" inputmode="text" placeholder="HH:MM" maxlength="5" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" data-time-24h name="${field}_${slot}_end" value="${safeTime(row[slot]?.end)}"></label></div>`,
             )
             .join('') +
           '<button type="button" data-hour-second hidden>Añadir segunda franja</button></div>' +
@@ -190,11 +106,7 @@ export function renderStoreHours(hours: StoreHours, noctiva = false, visual = fa
       })
       .join('') +
     (noctiva
-      ? '<p class="store-hours-zone"' +
-        tr(
-          'Horas locales: Europe/Madrid. Un cierre anterior a la apertura termina al día siguiente (+1). Un día cerrado no inicia nuevas franjas; puede continuar la del día anterior.',
-        ) +
-        '>Horas locales: Europe/Madrid. Un cierre anterior a la apertura termina al día siguiente (+1). Un día cerrado no inicia nuevas franjas; puede continuar la del día anterior.</p>'
+      ? '<p class="store-hours-zone">Horas locales: Europe/Madrid. Las franjas no pueden cruzar medianoche.</p>'
       : '') +
     '</fieldset>'
   );
@@ -279,61 +191,6 @@ export const noctivaHoursCss = `
 .noctiva-settings [data-hours-ready] [data-hour-error]{grid-column:1/-1}
 .noctiva-settings .settings-exceptions label,.noctiva-settings .settings-exceptions fieldset,
 .noctiva-settings .settings-exceptions :is(input,select){min-inline-size:0;max-inline-size:100%}
-/* The timeline is purely presentational; all submitted fields and validation remain in the editor. */
-.noctiva-settings .settings-week-visual{
-  background:#fff7e9;color:#2b1d3a;border:1px solid #d8bfa5;border-radius:12px;padding:12px;
-}
-.noctiva-settings .settings-week-visual h3,.noctiva-settings .settings-hours-editor-title{margin:0 0 .6rem;font-size:1.04rem;line-height:1.3}
-.noctiva-settings .settings-week-axis{
-  display:flex;justify-content:space-between;margin:0 8.25rem 3px 3rem;
-  font-size:.69rem;color:#615063;font-variant-numeric:tabular-nums;
-}
-.noctiva-settings .settings-week-lines{list-style:none;padding:0;margin:0;display:grid;gap:6px}
-.noctiva-settings .settings-week-lines li{
-  display:grid;grid-template-columns:2.6rem minmax(0,1fr) 8rem;gap:6px;align-items:center;
-}
-.noctiva-settings .settings-week-day{font-weight:650;font-size:.81rem}
-.noctiva-settings .settings-week-track{
-  position:relative;height:12px;border-radius:4px;background:repeating-linear-gradient(90deg,#e9e1d5 0,#e9e1d5 calc(25% - 1px),#d2c2ad calc(25% - 1px),#d2c2ad 25%);overflow:hidden;
-}
-.noctiva-settings .settings-week-track>span{position:absolute;height:100%;border-radius:3px;background:#52734e}
-.noctiva-settings .settings-week-range{font-size:.76rem;overflow-wrap:normal;font-variant-numeric:tabular-nums;text-align:right}
-.noctiva-settings .settings-week-summary-card{
-  min-width:0;width:100%;display:grid;gap:4px;padding:.65rem .8rem;border:1px solid #809b73;
-  background:#e6eadb;color:#294632;border-radius:10px;
-}
-.noctiva-settings .settings-week-summary-card .store-hours-week-summary{padding:0;background:transparent;overflow-wrap:anywhere;line-height:1.4}
-.noctiva-settings .settings-week-summary-card small{font-size:.77rem;line-height:1.4}
-.noctiva-settings .store-hours-overview .store-hours-tools{
-  width:100%;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;align-items:start;
-}
-.noctiva-settings .store-hours-copy{display:grid;gap:4px;min-width:0;font-size:.78rem}
-.noctiva-settings .store-hours-copy button{
-  display:block;width:100%;min-height:44px;background:#e6eadb;color:#315b38;text-align:left;border:1px solid #6f8d68;border-radius:9px;
-  padding:.42rem .65rem;font-weight:650;overflow-wrap:break-word;
-}
-.noctiva-settings .store-hours-tools [data-copy-notice]{grid-column:1/-1}
-.noctiva-settings [data-settings-fold="4"] .settings-exception{
-  border-radius:11px;background:#fff7e9;color:#2b1d3a;padding:10px;overflow-wrap:anywhere;
-}
-.noctiva-settings [data-settings-fold="4"] .settings-exception-heading{
-  grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:start;
-  padding-block:4px 8px;border-bottom:1px solid #d8bfa5;line-height:1.35;
-}
-.noctiva-settings [data-settings-fold="4"] .settings-exception-heading strong{min-width:0;font-size:.93rem}
-.noctiva-settings [data-settings-fold="4"] .settings-exception-heading span{
-  font-size:.75rem;color:#553b49;background:#eaded6;padding:4px 7px;border-radius:8px;
-}
-.noctiva-settings [data-settings-fold="4"] .settings-exception [data-remove-exception]{min-height:44px}
-.noctiva-settings [data-settings-fold="4"] [data-exception-empty]{margin:0;padding:10px;background:#fff7e9;border-radius:8px}
-@container(max-width:410px){
-  .noctiva-settings .settings-week-axis{margin-inline:2.65rem 0}
-  .noctiva-settings .settings-week-lines li{grid-template-columns:2.25rem minmax(0,1fr);gap:3px 6px}
-  .noctiva-settings .settings-week-range{grid-column:2;text-align:left}
-  .noctiva-settings .store-hours-overview .store-hours-tools{grid-template-columns:1fr}
-  .noctiva-settings [data-settings-fold="4"] .settings-exception-heading{grid-template-columns:1fr}
-  .noctiva-settings [data-settings-fold="4"] .settings-exception-heading span{justify-self:start}
-}
 @container (min-width: 470px){
   .noctiva-settings [data-hours-ready] .store-hours-ranges{
     grid-template-columns:repeat(2,minmax(0,14.5rem)) max-content;

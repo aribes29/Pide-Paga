@@ -63,8 +63,8 @@ export function d1MerchantSessions(db: Database): MerchantSessions {
       statements.push(
         db
           .prepare(
-            `INSERT INTO merchant_account_sessions(token_hash,google_subject,idle,absolute,idle_duration_ms)
-        SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM store_memberships WHERE google_subject=?)
+            `INSERT INTO merchant_account_sessions(token_hash,google_subject,idle,absolute)
+        SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM store_memberships WHERE google_subject=?)
         OR EXISTS(SELECT 1 FROM store_creators WHERE google_subject=? AND enabled=1)
         OR EXISTS(SELECT 1 FROM noctiva_team_people WHERE email=? AND status='pending' AND expires_at>? AND (subject IS NULL OR subject=?))
         OR EXISTS(SELECT 1 FROM platform_owner_invites WHERE email=? AND expires_at>? AND accepted_subject IS NULL)`,
@@ -74,7 +74,6 @@ export function d1MerchantSessions(db: Database): MerchantSessions {
             record.subject,
             record.idleExpiresAt,
             record.absoluteExpiresAt,
-            record.idleDurationMs,
             record.subject,
             record.subject,
             record.verifiedEmail ?? null,

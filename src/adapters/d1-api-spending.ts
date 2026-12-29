@@ -7,7 +7,7 @@ export class D1ApiSpend implements ApiSpendPort {
   constructor(private readonly db: Database) {}
   async reserve(service: MeteredApi, micros: number, now: number) {
     if (
-      !['browser', 'translation', 'maps', 'whisper'].includes(service) ||
+      !['browser', 'translation', 'maps'].includes(service) ||
       !Number.isSafeInteger(micros) ||
       micros <= 0 ||
       micros > 999999990000 ||

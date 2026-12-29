@@ -1,17 +1,9 @@
 import { translations } from './language-dictionary.js';
 import { extraTranslations } from './language-extra-dictionary.js';
-import { settingsContactTranslations } from './settings-contact-language.js';
-import { teamInvitationTranslations } from './team-invitation-language.js';
-const primaryCopies: Record<string, Partial<Record<string, string>>> = {
-  ...teamInvitationTranslations,
-  ...translations,
-  ...settingsContactTranslations,
-};
-const additionalCopies: Record<string, Partial<Record<string, string>>> = extraTranslations;
 const dictionary = Object.fromEntries(
-  Object.entries(primaryCopies).map(([text, variants]) => [
+  Object.entries(translations).map(([text, variants]) => [
     text,
-    { ...variants, ...additionalCopies[text] },
+    { ...variants, ...extraTranslations[text as keyof typeof extraTranslations] },
   ]),
 );
 
@@ -96,7 +88,7 @@ function translate(root) {
 }
 function dynamic(root) {
   if (!root) return;
-  const selector='[data-directory-count],[data-directory-notice] strong,[data-directory-notice] span,[data-directory-bell-status],[data-directory-geo-status],[data-directory-place-status],[data-directory-pages] button,[data-live-sold],[data-product-stock],[data-live-stock],[data-live-count],[data-cart-count],[data-checkout-count],#noctiva-product-max,[data-summary-extras][data-empty-summary],[data-cart-message],[data-cart-mutation-feedback],p[data-address-error],#checkout-point-error,[data-extra-sold-out],.noctiva-quick-feedback,[data-workspace-error]';
+  const selector='[data-directory-notice] strong,[data-directory-notice] span,[data-directory-bell-status],[data-directory-geo-status],[data-directory-pages] button,[data-live-sold],[data-product-stock],[data-live-stock],[data-live-count],[data-cart-count],[data-checkout-count],#noctiva-product-max,[data-summary-extras][data-empty-summary],[data-cart-message],[data-cart-mutation-feedback],p[data-address-error],#checkout-point-error,[data-extra-sold-out],.noctiva-quick-feedback,[data-workspace-error]';
   for (const node of [...(root.matches?.(selector) ? [root] : []), ...(root.querySelectorAll?.(selector) || [])]) {
     const current=node.textContent.trim();
     const previous=node.dataset.uiTranslated;
@@ -113,8 +105,6 @@ function dynamic(root) {
         nl:['optie','opties','artikel','artikelen']
       };
       if(m) value=m[1]+' '+words[language][(m[2].startsWith('op')?0:2)+(m[1]==='1'?0:1)];
-      const templates=source.match(/^Mostrando (\\d+) de (\\d+) plantillas?$/);
-      if(templates){const [,a,b]=templates;value={ca:'Mostrant '+a+' de '+b+' '+(b==='1'?'plantilla':'plantilles'),en:'Showing '+a+' of '+b+' '+(b==='1'?'template':'templates'),fr:a+' sur '+b+' '+(b==='1'?'modèle':'modèles'),de:a+' von '+b+' '+(b==='1'?'Vorlage':'Vorlagen'),nl:a+' van '+b+' '+(b==='1'?'sjabloon':'sjablonen')}[language];}
       const stock=source.match(/^Qued(?:a|an) (\\d+)$/);
       const rate=source.match(/^Has hecho varias solicitudes seguidas\. Vuelve a intentarlo en (\\d+) s\.$/);
       if(rate){

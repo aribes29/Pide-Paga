@@ -138,11 +138,11 @@ export async function teamEndpoint(req: Request, db: Database, token: string, no
   if (ownAction.has(action) && actor.access_role !== 'owner')
     return json({ error: 'Solo el encargado puede gestionar el equipo.' }, 403);
   if (['invite', 'resend', 'remove', 'role', 'transfer'].includes(action) && !verifiedEmail(email))
-    return json({ error: 'Introduce un email válido.', field: 'email' }, 422);
+    return json({ error: 'Introduce un email válido.' }, 422);
   if (ownAction.has(action) && email && email === actor.email)
     return json({ error: 'No puedes cambiar tu propio acceso desde este formulario.' }, 422);
   if (['invite', 'role', 'transfer'].includes(action) && !isTeamRole(role))
-    return json({ error: 'Selecciona un rol válido.', field: 'role' }, 422);
+    return json({ error: 'Selecciona un rol válido.' }, 422);
   if (['remove', 'transfer', 'accept-transfer'].includes(action) && data.get('confirm') !== '1')
     return json({ error: 'Confirma la acción antes de continuar.' }, 422);
   const auth = [token, now, now] as const;

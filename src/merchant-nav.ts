@@ -8,19 +8,14 @@ export type MerchantSection =
   | 'new-point'
   | 'trash'
   | 'settings'
-  | 'extras'
-  | 'design'
-  | 'tables';
+  | 'extras';
 export type MerchantNavigation = Readonly<{
   slug: string;
   active: MerchantSection;
   canManage: boolean;
   count?: number;
-  canManageTables?: boolean;
 }>;
 const icons: Record<MerchantSection, string> = {
-  tables: 'M4 5h16v14H4z M8 2v3 M16 2v3 M8 19v3 M16 19v3',
-  design: 'M3 4h18v16H3z M3 9h18 M9 9v11',
   products: 'M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10',
   'new-product': 'M3 7l7-4 7 4v5 M3 7v10l7 4 3-2 M3 7l7 4 7-4 M10 11v10 M18 14v8 M14 18h8',
   orders: 'M7 4h10 M7 4v3h10V4 M7 5H5v16h14V5h-2 M8 11h8 M8 15h8',
@@ -33,8 +28,6 @@ const icons: Record<MerchantSection, string> = {
     'm10 3-.6 2.4-2 .9-2.2-1.1-2 2 1.1 2.2-.9 2L1 12v2.8l2.4.6.9 2-1.1 2.2 2 2 2.2-1.1 2 .9.6 2.4h2.8l.6-2.4 2-.9 2.2 1.1 2-2-1.1-2.2.9-2 2.4-.6V12l-2.4-.6-.9-2 1.1-2.2-2-2-2.2 1.1-2-.9L12.8 3z M11.4 10.1a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6z',
 };
 const mobileLabels: Record<MerchantSection, string> = {
-  tables: 'Mesas',
-  design: 'Diseño',
   products: 'Productos',
   'new-product': 'Nuevo',
   orders: 'Pedidos',
@@ -44,13 +37,7 @@ const mobileLabels: Record<MerchantSection, string> = {
   trash: 'Papelera',
   settings: 'Ajustes',
 };
-export function merchantNav({
-  slug,
-  active,
-  canManage,
-  count,
-  canManageTables,
-}: MerchantNavigation): string {
+export function merchantNav({ slug, active, canManage, count }: MerchantNavigation): string {
   const base = '/tiendas/' + encodeURIComponent(slug);
   const items: Array<[MerchantSection, string, string]> = [['products', 'Productos', base]];
   if (canManage)
@@ -62,26 +49,21 @@ export function merchantNav({
       ['extras', 'Extras', base + '/extras'],
       ['trash', 'Papelera', merchantTrashUrl(slug)],
       ['settings', 'Ajustes', base + '?vista=ajustes'],
-      ['design', 'Diseño', base + '/diseno'],
     );
-  if (canManage && canManageTables !== false) items.push(['tables', 'Mesas', base + '/mesas']);
   const noctiva = slug === 'noctiva';
   const utility =
     noctiva &&
     (['points', 'new-point', 'extras', 'trash', 'orders'] as MerchantSection[]).includes(active);
-  return `<script type="module" src="/editor-plantillas.js"></script>${canManage ? '<script type="module" src="/mesas.js"></script>' : ''}<nav class="merchant-nav" aria-label="Opciones de tienda"${utility ? ' data-utility-nav aria-describedby="merchant-scroll-hint"' : ''}>${items
+  return `<nav class="merchant-nav" aria-label="Opciones de tienda"${utility ? ' data-utility-nav aria-describedby="merchant-scroll-hint"' : ''}>${items
     .map(([id, label, href]) => {
       const icon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${icons[id]}"/></svg>`;
       const pill =
         id === 'orders' && (count !== undefined || noctiva)
           ? `<strong data-live-count>${count ?? '…'}</strong>`
           : '';
-      const name = `<span class="merchant-nav-label"${id === 'trash' ? ' data-points-width-anchor' : ''}${id === 'design' ? ' data-design-copy="Diseño"' : ''}${id === 'tables' ? ' data-mesas="nav"' : ''}>${label}</span>`;
-      const link = `<a class="merchant-nav-link${id === 'settings' ? ' merchant-nav-settings' : ''}${noctiva && id === 'orders' ? ' merchant-nav-orders' : ''}" href="${href}" title="${label}" aria-label="${label}"${id === 'tables' ? ' data-mesas-nav' : ''}${id === 'design' ? ' data-design-title="Diseño" data-design-aria="Diseño"' : ''}${active === id ? ' aria-current="page"' : ''}>
-    ${noctiva ? `<span class="merchant-nav-icon">${icon}${pill}</span>${name}<span class="merchant-nav-short" aria-hidden="true"${id === 'design' ? ' data-design-copy="Diseño"' : ''}${id === 'tables' ? ' data-mesas="nav"' : ''}>${mobileLabels[id]}</span>` : `${icon}${name}${pill}`}</a>`;
-      return id === 'tables' && !canManageTables
-        ? `<template data-mesas-template>${link}</template>`
-        : link;
+      const name = `<span class="merchant-nav-label"${id === 'trash' ? ' data-points-width-anchor' : ''}>${label}</span>`;
+      return `<a class="merchant-nav-link${id === 'settings' ? ' merchant-nav-settings' : ''}${noctiva && id === 'orders' ? ' merchant-nav-orders' : ''}" href="${href}" title="${label}" aria-label="${label}"${active === id ? ' aria-current="page"' : ''}>
+    ${noctiva ? `<span class="merchant-nav-icon">${icon}${pill}</span>${name}<span class="merchant-nav-short" aria-hidden="true">${mobileLabels[id]}</span>` : `${icon}${name}${pill}`}</a>`;
     })
     .join(
       '',

@@ -61,34 +61,18 @@ function primaryOnDark(c: string) {
   }
   return '#000000';
 }
-// A draft may have insufficient contrast, but only validated HEX colors
-// reach controls and the preview. Published palettes retain the old checks.
-export function readPaletteResult(input: URLSearchParams, fallback: PlatformTheme = defaults) {
-  const result = structuredClone(fallback);
-  let field: string | undefined;
-  let error: 'color' | 'contrast' | undefined;
+export function readPalette(input: URLSearchParams): PlatformTheme | null {
+  const result = structuredClone(defaults);
   for (const mode of modes) {
     for (const key of keys) {
-      const name = mode + '-' + key;
-      const values = input.getAll(name);
-      if (values.length !== 1 || !hex.test(values[0])) {
-        if (!field) {
-          field = name;
-          error = 'color';
-        }
-      } else result[mode][key] = values[0].toUpperCase();
+      const values = input.getAll(mode + '-' + key);
+      if (values.length !== 1 || !hex.test(values[0])) return null;
+      result[mode][key] = values[0].toUpperCase();
     }
     const p = result[mode];
-    if (!field) {
-      if (contrast(p.text, p.surface) < 4.5) field = mode + '-text';
-      else if (contrast(p.accent, p.surface) < 4.5) field = mode + '-accent';
-      if (field) error = 'contrast';
-    }
+    if (contrast(p.text, p.surface) < 4.5 || contrast(p.accent, p.surface) < 4.5) return null;
   }
-  return { palette: field ? null : result, draft: result, field, error };
-}
-export function readPalette(input: URLSearchParams): PlatformTheme | null {
-  return readPaletteResult(input).palette;
+  return result;
 }
 export async function platformTheme(db: Database): Promise<PlatformTheme> {
   try {

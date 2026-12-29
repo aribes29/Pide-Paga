@@ -3,39 +3,6 @@ import { merchantListingCss } from './merchant-listing-css.js';
 
 export const platformPanelScript = `
 const less=matchMedia('(prefers-reduced-motion: reduce)');
-function focusField(field){
-  if(!field||field.matches(':disabled,[type=hidden]'))return;
-  const section=field.closest('details');
-  if(section)section.open=true;
-  const previous=document.activeElement;
-  field.focus();
-  requestAnimationFrame(()=>{
-    if(document.activeElement===previous)field.focus();
-    if(document.activeElement===field)field.scrollIntoView({block:'nearest'});
-  });
-}
-let firstInvalid=null;
-document.addEventListener('invalid',event=>{
-  if(!(event.target instanceof HTMLElement))return;
-  if(firstInvalid){event.preventDefault();return;}
-  firstInvalid=event.target;
-  focusField(firstInvalid);
-  queueMicrotask(()=>{firstInvalid=null;});
-},true);
-const failedField=document.querySelector('[data-admin-error-focus]');
-if(failedField){
-  // Fragment navigation (e.g. #usuarios-plataforma) can claim focus after
-  // modules start. Restore the exact field after the page is displayed,
-  // unless the user has already started another interaction.
-  let interacted=false;
-  for(const name of ['pointerdown','keydown','input'])document.addEventListener(name,()=>{interacted=true;},{capture:true,once:true});
-  const restore=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
-    if(!interacted&&failedField.isConnected)focusField(failedField);
-  }));
-  focusField(failedField);
-  if(document.readyState==='complete')restore();
-  else window.addEventListener('pageshow',restore,{once:true});
-}
 for(const details of document.querySelectorAll('.platform-section')){
   const body=details.querySelector('.platform-section-body');
   details.addEventListener('toggle',()=>{
@@ -47,69 +14,14 @@ for(const details of document.querySelectorAll('.platform-section')){
 for(const palette of document.querySelectorAll('[data-palette]')){
   const preview=palette.querySelector('[data-platform-preview]'),fields=palette.querySelectorAll('[data-swatch]');
   const update=()=>{
-    for(const field of fields)if(['background','surface','text','primary','accent'].includes(field.dataset.swatch)&&/^#[0-9a-f]{6}$/i.test(field.value))preview.style.setProperty('--example-'+field.dataset.swatch,field.value);
+    for(const field of fields)preview.style.setProperty('--example-'+field.dataset.swatch,field.value);
     const c=palette.querySelector('[data-swatch=primary]').value;
-    if(!/^#[0-9a-f]{6}$/i.test(c))return;
     const luminance=c.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0);
     preview.style.setProperty('--example-ink',luminance<=.18333?'#fff':'#000');
   };
   palette.addEventListener('input',update);update();
 }
 document.querySelector('[data-platform-picker] select')?.addEventListener('change',event=>event.target.form.requestSubmit());
-// Session guidance floats above the table; keyboard, touch and pointer all work.
-let activeSessionTip=null, sessionTipTimer, sessionTipPinned=false;
-function closeSessionTip(){
-  clearTimeout(sessionTipTimer);
-  if(!activeSessionTip)return;
-  const {trigger,tip}=activeSessionTip;
-  if(typeof tip.hidePopover==='function'&&tip.matches(':popover-open'))tip.hidePopover();
-  tip.hidden=true;
-  trigger.setAttribute('aria-expanded','false');
-  activeSessionTip=null;sessionTipPinned=false;
-}
-function positionSessionTip(){
-  if(!activeSessionTip)return;
-  const {trigger,tip}=activeSessionTip;
-  const anchor=trigger.getBoundingClientRect(),box=tip.getBoundingClientRect();
-  const left=Math.max(12,Math.min(innerWidth-box.width-12,anchor.left+anchor.width/2-box.width/2));
-  const below=anchor.bottom+7;
-  const top=below+box.height<=innerHeight-12?below:Math.max(12,anchor.top-box.height-7);
-  tip.style.left=left+'px';tip.style.top=top+'px';
-}
-function openSessionTip(trigger,pin=false){
-  clearTimeout(sessionTipTimer);
-  if(activeSessionTip?.trigger===trigger){if(pin)sessionTipPinned=true;return;}
-  closeSessionTip();
-  const tip=document.getElementById(trigger.dataset.sessionTip);
-  if(!tip)return;
-  activeSessionTip={trigger,tip};sessionTipPinned=pin;
-  tip.hidden=false;
-  if(typeof tip.showPopover==='function')tip.showPopover();
-  trigger.setAttribute('aria-expanded','true');
-  positionSessionTip();
-}
-function delayCloseSessionTip(){
-  clearTimeout(sessionTipTimer);
-  sessionTipTimer=setTimeout(()=>{
-    if(activeSessionTip&&!sessionTipPinned&&document.activeElement!==activeSessionTip.trigger&&
-      !activeSessionTip.trigger.matches(':hover')&&!activeSessionTip.tip.matches(':hover'))closeSessionTip();
-  },160);
-}
-for(const trigger of document.querySelectorAll('[data-session-tip]')){
-  const tip=document.getElementById(trigger.dataset.sessionTip);
-  trigger.addEventListener('pointerenter',()=>openSessionTip(trigger));
-  trigger.addEventListener('pointerleave',delayCloseSessionTip);
-  trigger.addEventListener('focus',()=>openSessionTip(trigger));
-  trigger.addEventListener('blur',delayCloseSessionTip);
-  trigger.addEventListener('click',()=>{if(activeSessionTip?.trigger===trigger&&sessionTipPinned)closeSessionTip();else openSessionTip(trigger,true);});
-  tip?.addEventListener('pointerenter',()=>clearTimeout(sessionTipTimer));
-  tip?.addEventListener('pointerleave',delayCloseSessionTip);
-}
-document.addEventListener('keydown',event=>{if(event.key==='Escape'&&activeSessionTip){closeSessionTip();event.preventDefault();}});
-document.addEventListener('pointerdown',event=>{if(activeSessionTip&&!activeSessionTip.trigger.contains(event.target)&&!activeSessionTip.tip.contains(event.target))closeSessionTip();});
-addEventListener('resize',positionSessionTip);
-addEventListener('scroll',positionSessionTip,true);
-document.getElementById('seccion-8')?.addEventListener('toggle',event=>{if(!event.target.open)closeSessionTip();});
 const apiSection=document.getElementById('seccion-6');
 const updated=apiSection?.querySelector('[data-api-updated]');
 let refreshing=false;
@@ -198,62 +110,11 @@ html.platform-skin :focus-visible{outline:2px solid currentColor;outline-offset:
 .platform-section[open] summary i::after{transform:translateY(3px) rotate(225deg)}
 .platform-section-body{padding:0 16px 18px;overflow-wrap:anywhere}
 .platform-section-body p:first-child{margin-top:0}
-/* One compact table; mobile keeps a single three-column value heading. */
-#seccion-8 .platform-section-body{padding:10px 26px 28px}
-#seccion-8>summary{border-bottom:1px solid color-mix(in srgb,currentColor 17%,transparent)}
-.session-policy-table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:8px 16px;color:inherit}
-.session-policy-table :is(th,td){min-width:0;padding:0;vertical-align:middle;border:0}
-.session-policy-table thead th{text-align:center;font-size:.88rem;line-height:1.2;font-weight:750}
-.session-policy-table thead th:first-child{width:32%}
-.session-policy-table thead th:last-child{width:14%}
-.session-policy-mode{text-align:left;line-height:1.25;font-size:.92rem;font-weight:750}
-.session-mode-content{display:flex;align-items:center;gap:7px;min-width:0}
-.session-mode-label{min-width:0;overflow-wrap:anywhere}
-.session-mode-label .session-tip{margin-inline-start:2px}
-@media(min-width:741px){.session-mode-tail{white-space:nowrap}}
-.session-mode-icon{flex:0 0 auto;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;color:#fff7e9}
-.session-mode-icon svg{width:23px;height:23px}
-.session-mode-customer{background:#819b71}.session-mode-remembered{background:#718c99}.session-mode-merchant{background:#a67d43}
-#seccion-8 .session-policy-value input{display:block;width:100%;min-width:0;box-sizing:border-box;min-height:44px;background:color-mix(in srgb,var(--platform-surface) 78%,white);color:var(--platform-text);border:1px solid color-mix(in srgb,var(--platform-text) 28%,transparent);font-weight:700;font-variant-numeric:tabular-nums;text-align:right;border-radius:10px;padding:.5rem .65rem}
-/* Desktop keeps the approved 110 × 38 px dimensions. The right padding
-   relaxes only when a narrow cell or larger text would clip five digits. */
-@media(min-width:741px){
-  #seccion-8 .session-policy-value input{width:min(100%,max(110px,calc(5ch + 18px)));max-width:100%;height:38px;min-height:38px;margin-inline:auto;padding:0 8px;padding-inline-end:clamp(8px,calc(min(110px,100%) - 5ch - 12px),41px);appearance:textfield}
-  #seccion-8 .session-policy-value input::-webkit-inner-spin-button,#seccion-8 .session-policy-value input::-webkit-outer-spin-button{appearance:none;margin:0}
-}
-.session-policy-value .platform-field-error{display:block;margin-top:4px;overflow-wrap:anywhere}
-.session-policy-save form{display:flex;justify-content:center;margin:0}
-#seccion-8 .session-save-button{width:100%;min-width:0;padding:.5rem .4rem;background:#3f704b;color:#fff;border:1px solid #3f704b;border-radius:10px}
-#seccion-8 :is(.session-save-button,.session-tip-trigger):focus-visible{outline:2px solid #593c70;outline-offset:3px}
-#seccion-8 .session-save-button:hover{background:#315c3c}
-.session-sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.session-tip{display:inline-flex;vertical-align:middle;flex:0 0 auto;align-items:center;justify-content:center}
-#seccion-8 .session-tip-trigger{display:inline-grid;place-items:center;min-height:28px;min-width:28px;padding:0;background:transparent;color:#70552f;border:0;border-radius:50%;font-size:1.1rem;cursor:help;line-height:1}
-#seccion-8 .session-tip-trigger:hover{background:#eedec4}
-.session-tooltip{position:fixed;inset:auto;z-index:90;margin:0;box-sizing:border-box;width:max-content;max-width:min(275px,calc(100vw - 24px));padding:10px 12px;border:1px solid #cdbb9a;border-radius:9px;background:#fffaf0;color:#24162f;font-size:.84rem;line-height:1.45;box-shadow:0 5px 16px #24162f26;text-align:left;white-space:normal;overflow-wrap:anywhere}
-.session-tooltip[hidden]{display:none}
-.session-tooltip strong{display:block}
-@media(max-width:740px){
-  #seccion-8 .platform-section-body{padding:10px 12px 20px}
-  .session-policy-table{display:block;border-spacing:0}
-  .session-policy-table :is(thead,tbody){display:block}
-  .session-policy-table tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
-  .session-policy-table thead .session-mode-heading{grid-column:1/-1;width:auto;text-align:left}
-  .session-policy-table thead .session-save-heading{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-  .session-policy-table thead th{font-size:.77rem;min-width:0;align-self:center}
-  .session-policy-table .session-policy-row{padding:10px 0 8px;grid-template-areas:"mode mode save" "idle max poll"}
-  .session-policy-mode{grid-area:mode;font-size:.82rem}.session-mode-content{gap:5px}
-  .session-policy-value:nth-child(2){grid-area:idle}.session-policy-value:nth-child(3){grid-area:max}.session-policy-value:nth-child(4){grid-area:poll}
-  .session-policy-save{grid-area:save;align-self:center}
-  .session-mode-icon{width:28px;height:28px}.session-mode-icon svg{width:18px;height:18px}
-  #seccion-8 .session-policy-value input{padding:.35rem 6px;padding-inline-end:clamp(6px,calc(100% - 5ch - 10px),24px);font-size:.86rem}
-  #seccion-8 .session-save-button{font-size:.83rem;padding:.4rem .2rem}
-}
 .platform-table{overflow:auto;max-height:26rem}.platform-table table{border-collapse:collapse;width:100%;font-size:.88rem}.platform-table td,.platform-table th{text-align:left;padding:.55rem;border-bottom:1px solid color-mix(in srgb,currentColor 17%,transparent)}
 .platform-dashboard button,.platform-dashboard input,.platform-dashboard select{font:inherit;border:1px solid color-mix(in srgb,var(--platform-text) 28%,transparent);border-radius:10px;padding:.5rem .75rem;min-height:44px;max-width:100%}
 .platform-dashboard button{background:var(--platform-primary);color:var(--platform-button-ink);cursor:pointer}
 .platform-dashboard input,.platform-dashboard select{background:var(--platform-surface);color:var(--platform-text)}
-.platform-field-error{color:#8e2239;background:#fff0ee;border-radius:6px;padding:.3rem .5rem}.platform-dashboard label{font-weight:650}.platform-dashboard a{color:inherit;text-underline-offset:.2em}
+.platform-dashboard label{font-weight:650}.platform-dashboard a{color:inherit;text-underline-offset:.2em}
 .platform-section .platform-danger{display:inline-flex;align-items:center;min-height:44px;border-radius:8px;padding:.35rem .7rem;background:#F7D8D6;color:#731F29}
 .platform-form-row,.platform-dashboard footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
 .platform-dashboard footer{justify-content:space-between;margin-top:1.2rem}

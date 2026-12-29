@@ -30,8 +30,8 @@ export const d1Products = (db: Database) => ({
     const row = await db
       .prepare(
         `INSERT INTO store_products
-      (id,store_slug,name,short_name,badge_color,description,ingredients,quantity_milli,unit,price_cents,photo,photo_type,created_at,stock_units,sale_units,catalog_category,digital_orderable)
-      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CASE WHEN (SELECT order_mode FROM stores WHERE slug=?)='full' THEN 1 ELSE 0 END WHERE ${membership(true)} AND EXISTS (SELECT 1 FROM store_product_categories WHERE store_slug=? AND name=?) RETURNING id`,
+      (id,store_slug,name,short_name,badge_color,description,ingredients,quantity_milli,unit,price_cents,photo,photo_type,created_at,stock_units,sale_units,catalog_category)
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${membership(true)} AND EXISTS (SELECT 1 FROM store_product_categories WHERE store_slug=? AND name=?) RETURNING id`,
       )
       .bind(
         id,
@@ -50,7 +50,6 @@ export const d1Products = (db: Database) => ({
         levels.stock,
         levels.sale,
         category,
-        scope.slug,
         ...auth(scope),
         scope.slug,
         category,
@@ -74,7 +73,6 @@ export const d1Products = (db: Database) => ({
       stock_units=COALESCE(?,stock_units),sale_units=COALESCE(?,sale_units)
       WHERE store_slug=? AND id=? AND deleted_at IS NULL
       AND stock_units=COALESCE(?,stock_units) AND sale_units=COALESCE(?,sale_units)
-      AND (? > 0 OR COALESCE(?,sale_units)=0)
       AND ${membership(true)} AND EXISTS (SELECT 1 FROM store_product_categories WHERE store_slug=? AND name=?) RETURNING id`,
         )
         .bind(
@@ -95,8 +93,6 @@ export const d1Products = (db: Database) => ({
           id,
           previous?.stock ?? null,
           previous?.sale ?? null,
-          p.priceCents,
-          levels?.sale ?? null,
           ...auth(scope),
           scope.slug,
           category,
@@ -116,7 +112,7 @@ export const d1Products = (db: Database) => ({
       .prepare(
         `UPDATE store_products SET stock_units=?,sale_units=?,price_cents=?
       WHERE store_slug=? AND id=? AND deleted_at IS NULL AND stock_units=? AND sale_units=? AND price_cents=?
-      AND ? BETWEEN 0 AND ? AND ? BETWEEN 0 AND ? AND (? > 0 OR ?=0) AND ${membership(true)} RETURNING id`,
+      AND ? BETWEEN 0 AND ? AND ? BETWEEN 0 AND ? AND ${membership(true)} RETURNING id`,
       )
       .bind(
         levels.stock,
@@ -131,8 +127,6 @@ export const d1Products = (db: Database) => ({
         maxStockUnits,
         levels.sale,
         levels.stock,
-        priceCents,
-        levels.sale,
         ...auth(scope),
       )
       .first<{ id: string }>();
@@ -153,9 +147,9 @@ export const d1Products = (db: Database) => ({
       .prepare(
         `UPDATE store_products SET sale_units=sale_units+?
       WHERE store_slug=? AND id=? AND deleted_at IS NULL AND sale_units+? BETWEEN 0 AND stock_units
-        AND (price_cents>0 OR sale_units+?=0) AND ${membership(true)} RETURNING sale_units`,
+        AND ${membership(true)} RETURNING sale_units`,
       )
-      .bind(delta, scope.slug, id, delta, delta, ...auth(scope))
+      .bind(delta, scope.slug, id, delta, ...auth(scope))
       .first<{ sale_units: number }>();
   },
   async setTrashed(scope: Scope, id: string, trashed: boolean) {

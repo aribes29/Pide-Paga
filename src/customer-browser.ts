@@ -148,7 +148,7 @@ function trackAvailability(
   const root = document.querySelector<HTMLElement>('[data-workspace]');
   if (
     !root?.dataset.workspace ||
-    !root.querySelector('[data-live-product],[data-order-mode-product],#customer-products') ||
+    !root.querySelector('[data-live-product],#customer-products') ||
     typeof fetch !== 'function'
   )
     return;
@@ -157,22 +157,8 @@ function trackAvailability(
   const products = [...root.querySelectorAll<HTMLElement>('[data-live-product]')];
   const detail = products.find((el) => el.matches('article'));
   const tiles = [...(detail?.querySelectorAll<HTMLInputElement>('input[data-extra]') ?? [])];
-  const renderedMode = root.dataset.orderMode;
-  const modeProducts = [...root.querySelectorAll<HTMLElement>('[data-order-mode-product]')];
-  const query = new URLSearchParams(
-    (modeProducts.length
-      ? modeProducts.map((el) => el.dataset.orderModeProduct!)
-      : products.map((el) => el.dataset.liveProduct!)
-    ).map((id) => ['id', id]),
-  );
-  const enabled = modeProducts
-    .filter((el) => el.dataset.orderModeEnabled === '1')
-    .map((el) => el.dataset.orderModeProduct!)
-    .sort()
-    .join(',');
+  const query = new URLSearchParams(products.map((el) => ['id', el.dataset.liveProduct!]));
   if (detail) query.set('detalle', detail.dataset.liveProduct!);
-  const point = new URL(location.href).searchParams.get('punto');
-  if (point) query.set('punto', point);
   const announced = new Set<string>();
   let version: number | undefined,
     cartPending = false,
@@ -345,23 +331,6 @@ function trackAvailability(
       if (!ready() || current.signal.aborted) return;
       if (response.status === 401) {
         suspended = true;
-        return;
-      }
-      const currentMode = response.headers.get('X-Order-Mode');
-      const currentEnabled = response.headers.get('X-Digital-Products');
-      if (
-        renderedMode &&
-        currentMode &&
-        (currentMode !== renderedMode ||
-          (modeProducts.length > 0 && currentEnabled !== null && currentEnabled !== enabled))
-      ) {
-        if (busy()) {
-          rerun = true;
-          return;
-        }
-        // Ordering controls changed administratively; reload once to render the new policy.
-        suspended = true;
-        location.reload();
         return;
       }
       if (response.status !== 304) {
@@ -754,30 +723,15 @@ function mountCustomerControls() {
     )
       return false;
     const delivery = selectedDelivery()?.value;
-    const oldTakeawayPoint = cartBody.querySelector<HTMLInputElement>(
-      'input[name=takeaway_point]',
-    )?.value;
     const address = cartBody.querySelector<HTMLInputElement>('#checkout-address')?.value;
     // The response is same-origin server-rendered HTML; customer/catalog text is escaped.
     cartBody.innerHTML = data.cart;
     const selection = cartBody.querySelector<HTMLSelectElement>('#checkout-point');
-    const sameTakeaway =
-      delivery !== 'para-llevar' ||
-      (!!oldTakeawayPoint &&
-        cartBody.querySelector<HTMLInputElement>('input[name=takeaway_point]')?.value ===
-          oldTakeawayPoint);
-    if (!sameTakeaway) {
-      if (selection) selection.value = '';
-      cartBody.querySelectorAll<HTMLInputElement>('[data-delivery-option]').forEach((input) => {
-        input.checked = false;
-      });
-    }
     const radio = [...cartBody.querySelectorAll<HTMLInputElement>('[data-delivery-option]')].find(
       (input) => input.value === delivery,
     );
     if (
       delivery &&
-      sameTakeaway &&
       (radio ||
         (selection && Array.from(selection.options).some((option) => option.value === delivery)))
     ) {
@@ -789,15 +743,10 @@ function mountCustomerControls() {
     updateHomeAddress();
     for (const node of document.querySelectorAll('[data-cart-count]'))
       node.textContent = data.count;
-    const cartUnits = Number.parseInt(data.count, 10);
-    for (const node of document.querySelectorAll('[data-cart-badge]')) {
-      node.textContent = String(cartUnits);
-      node.closest<HTMLElement>('.client-cart-badge')?.toggleAttribute('hidden', cartUnits === 0);
-    }
     for (const node of document.querySelectorAll('[data-cart-total]'))
       node.textContent = data.total;
     if (open) {
-      const empty = cartUnits === 0;
+      const empty = Number.parseInt(data.count, 10) === 0;
       if (empty) {
         open.setAttribute('aria-disabled', 'true');
         open.tabIndex = -1;

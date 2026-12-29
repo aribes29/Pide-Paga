@@ -119,39 +119,6 @@ export const d1DeliveryPoints = (db: Database) => ({
       .bind(id)
       .first<DeliveryPoint>();
   },
-  // Keep the reserved counter separate even while paused; ordinary pickup must not bypass it.
-  orderablePoint(slug: string, id: string, viaQr = false) {
-    return db
-      .prepare(
-        `SELECT ${fields} FROM delivery_points p WHERE p.store_slug=? AND p.id=? AND p.active=1
-        AND EXISTS(SELECT 1 FROM stores s LEFT JOIN store_operating_settings o ON o.store_slug=s.slug
-          WHERE s.slug=p.store_slug AND s.platform_trashed_at IS NULL AND (p.kind='table' AND s.table_orders_enabled=1 OR p.kind='pickup' AND (
-            p.id=s.takeaway_point_id AND s.takeaway_enabled=1 OR p.id IS NOT s.takeaway_point_id AND (COALESCE(o.pickup_enabled,1)=1 OR ?=1))))`,
-      )
-      .bind(slug, id, Number(viaQr))
-      .first<DeliveryPoint>();
-  },
-  takeawayPoint(slug: string) {
-    return db
-      .prepare(
-        `SELECT ${fields} FROM delivery_points p WHERE p.store_slug=? AND p.kind='pickup' AND p.active=1
-       AND EXISTS(SELECT 1 FROM stores s WHERE s.slug=p.store_slug AND s.platform_trashed_at IS NULL AND s.takeaway_enabled=1 AND s.takeaway_point_id=p.id)`,
-      )
-      .bind(slug)
-      .first<DeliveryPoint>();
-  },
-  async ordinaryPickupPoints(slug: string) {
-    const { results } = await db
-      .prepare(
-        `SELECT ${fields} FROM delivery_points p WHERE p.store_slug=? AND p.kind='pickup' AND p.active=1
-       AND EXISTS(SELECT 1 FROM stores s LEFT JOIN store_operating_settings o ON o.store_slug=s.slug
-         WHERE s.slug=p.store_slug AND s.platform_trashed_at IS NULL AND p.id IS NOT s.takeaway_point_id AND COALESCE(o.pickup_enabled,1)=1)
-       ORDER BY p.code COLLATE NOCASE,p.id`,
-      )
-      .bind(slug)
-      .all<DeliveryPoint>();
-    return results;
-  },
   async pickupPoints(slug: string) {
     const { results } = await db
       .prepare(

@@ -2,9 +2,7 @@ import { noticeAssets } from './platform-notices.js';
 import { appearanceLink } from './noctiva-appearance.js';
 import { noctivaUtilitiesCss } from './noctiva-utilities-style.js';
 import { shopActions } from './merchant-footer.js';
-import { faviconLink, brandWordmark } from './brand.js';
-import { languageAssets, languageSelector } from './language.js';
-import { platformThemeButton } from './platform-theme.js';
+import { faviconLink } from './brand.js';
 import { brasaSlug } from './brasa.js';
 import { merchantNav } from './merchant-nav.js';
 import type { MerchantNavigation } from './merchant-nav.js';
@@ -38,7 +36,6 @@ function merchantBrandedPage(
   const themeCss = brasa ? '/panel-tienda.css' : base + '/portada.css';
   const themeScript = brasa ? '' : `<script type="module" src="${base}/portada.js"></script>`;
   const lead = true;
-  const settingsLanguage = !brasa && nav.active === 'settings';
   const scope = '/tiendas/' + encodeURIComponent(nav.slug);
   const cover = brasa
     ? commerceCover(
@@ -57,9 +54,9 @@ function merchantBrandedPage(
         lead ? 'Yocool · Fermentos lácteos artesanos' : undefined,
       );
   return `<!doctype html><html lang="es"><head><meta charset="utf-8">${brasa ? '' : '<meta name="color-scheme" content="dark" data-preserve-palette>'}<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${escape(title)} · Pide-Paga</title>${faviconLink}${noticeAssets}
-  <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="${themeCss}">${themeScript}${merchantAssets}${settingsLanguage ? languageAssets : ''}${brasa ? '' : appearanceLink}</head>
+  <link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="${themeCss}">${themeScript}${merchantAssets}${brasa ? '' : appearanceLink}</head>
   <body class="commerce-ui ${brasa ? 'brasa-ui' : 'noctiva-ui'} merchant-ui${lead ? ' merchant-home' : ''}${nav ? ' merchant-workspace' : ''}"><a class="client-skip" href="#merchant-main">Saltar al contenido</a>
-  ${commerceHeader('tienda', '/mis-tiendas', !brasa, cover, settingsLanguage)}<main class="client-shell has-shop-actions" id="merchant-main" data-workspace="${scope}" tabindex="-1">
+  ${commerceHeader('tienda', '/mis-tiendas', !brasa, cover)}<main class="client-shell has-shop-actions" id="merchant-main" data-workspace="${scope}" tabindex="-1">
   ${merchantNav(nav)}${dashboard ? '' : `<h2 class="merchant-title${quietHeading ? ' sr-only' : ''}">${escape(title)}</h2>`}${body}</main>${shopActions(!brasa)}</body></html>`;
 }
 export function merchantPage(name: string, title: string, body: string, options: Options): string {
@@ -68,7 +65,7 @@ export function merchantPage(name: string, title: string, body: string, options:
     return merchantBrandedPage(slug === brasaSlug, title, body, options);
   const scope = '/tiendas/' + encodeURIComponent(slug);
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · Pide-Paga</title>${faviconLink}${noticeAssets}<link rel="stylesheet" href="/comercio-productos.css"><link rel="stylesheet" href="${scope}/tema.css">${merchantAssets}</head>
-  <body class="merchant-workspace merchant-category-shop"><main class="has-shop-actions" data-workspace="${scope}" tabindex="-1"><div class="merchant-menu-toolbar"><a class="merchant-menu-brand" href="/mis-tiendas">${brandWordmark}</a>${body.includes('<select data-language-picker') ? '' : `<div class="merchant-menu-tools">${languageSelector}${platformThemeButton}</div>`}</div><header class="merchant-template-banner"><h1>${escape(name)}</h1></header>
+  <body class="merchant-workspace merchant-category-shop"><main class="has-shop-actions" data-workspace="${scope}" tabindex="-1"><header class="merchant-template-banner"><h1>${escape(name)}</h1></header>
   ${merchantNav(options.nav)}${options.dashboard ? '' : `<h2${options.quietHeading ? ' class="sr-only"' : ''}>${escape(title)}</h2>`}${body}</main>${shopActions()}</body></html>`;
 }
 

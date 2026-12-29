@@ -11,7 +11,6 @@ export const categories = [
   'Hamburgueserías',
   'Fermentos',
   'Bar / coctelería',
-  'Otros comercios',
 ] as const;
 const legacyCategories = [
   'Kebab',
@@ -132,11 +131,6 @@ export function publicDirectory(rows: readonly DirectoryRow[], now: number) {
   });
 }
 export type DirectoryCard = ReturnType<typeof publicDirectory>[number];
-// Shared by the server, rendered slider and client filter; preserve short urban distances.
-export const directoryRadiusChoices = [
-  0, 0.5, 1, 2, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50,
-] as const;
-export const directoryDefaultRadiusIndex = 1;
 // Coordinates of internal logistics centres never go into the HTML or JSON.
 export function directoryDistances(rows: readonly DirectoryRow[], position: Position) {
   return rows.flatMap((r) => {
@@ -146,7 +140,7 @@ export function directoryDistances(rows: readonly DirectoryRow[], position: Posi
       {
         slug: r.slug,
         km: Math.round(km * 10) / 10,
-        searchRadius: directoryRadiusChoices.find((radius) => km <= radius) ?? null,
+        searchRadius: [0.5, 1, 2, 5, 10].find((radius) => km <= radius) ?? null,
         within: r.home_delivery === 1 && r.radius_km !== null && km <= r.radius_km,
       },
     ];
@@ -157,10 +151,9 @@ function initDirectory(){
 for(const root of document.querySelectorAll('[data-directory]:not([data-directory-ready])')){
   root.dataset.directoryReady='';
   const cards=[...root.querySelectorAll('[data-directory-store]')],list=root.querySelector('.directory-list'),query=root.querySelector('[data-directory-query]'),category=root.querySelector('[data-directory-category]'),locality=root.querySelector('[data-directory-locality]'),radius=root.querySelector('[data-directory-radius]'),out=root.querySelector('[data-directory-radius-output]'),notice=root.querySelector('[data-directory-notice]'),pages=root.querySelector('[data-directory-pages]');
-  const choices=${JSON.stringify(directoryRadiusChoices)},fmt=n=>n.toLocaleString('es-ES',{maximumFractionDigits:1}),normalize=s=>s.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().trim();
+  const choices=[.5,1,2,5,10],fmt=n=>n.toLocaleString('es-ES',{maximumFractionDigits:1}),normalize=s=>s.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().trim();
   const pageSize=Number(root.dataset.directoryPageSize)||8,count=root.querySelector('[data-directory-count]');
   const words=s=>normalize(s).replace(/[^\\p{L}\\p{N}]+/gu,' ').trim().split(/ +/).filter(Boolean);
-  const templates=root.hasAttribute('data-directory-templates');
   const client=root.hasAttribute('data-customer-directory'),chips=[...root.querySelectorAll('[data-directory-chip]')],favoritesOnlyButton=root.querySelector('[data-directory-favorites]');
   const desktop=client?matchMedia('(min-width:740px)'):null;
   const storageKey='pide-paga:tiendas-favoritas';
@@ -171,25 +164,27 @@ for(const root of document.querySelectorAll('[data-directory]:not([data-director
   function refresh(focusPage=false){
     if(client)favoritesOnly=category.value==='@favoritas';
     const term=normalize(query?.value||''),tokens=count||client?words(term):[];
-    const matchesName=c=>{const name=normalize(c.dataset.name+(templates?' '+c.textContent:''));return count||client?tokens.every(word=>name.includes(word)):name.includes(term);};
-    let result=cards.filter(c=>(!favoritesOnly||favorites.has(c.dataset.directoryStore))&&matchesName(c)&&(!category?.value||favoritesOnly||category.value===c.dataset.category)&&(!locality?.value||client||normalize(c.dataset.locality).includes(normalize(locality.value))));
+    const matchesName=c=>{const name=normalize(c.dataset.name);return count||client?tokens.every(word=>name.includes(word)):name.includes(term);};
+    let result=cards.filter(c=>(!favoritesOnly||favorites.has(c.dataset.directoryStore))&&matchesName(c)&&(!category?.value||favoritesOnly||category.value===c.dataset.category)&&(!locality?.value||normalize(c.dataset.locality).includes(normalize(locality.value))));
     if(cards.length||!count)notice.textContent='';
     if(client){document.querySelector('.cd-bell')?.removeAttribute('data-has-notice');const panel=document.querySelector('[data-directory-bell-status]');if(panel)panel.textContent='La ubicaci\u00f3n es opcional. Puedes buscar por nombre, categor\u00eda o ciudad.';}
     if(radius&&out){out.textContent=fmt(choices[Number(radius.value)])+' km';radius.setAttribute('aria-valuetext',out.textContent);for(const t of root.querySelectorAll('[data-radius-tick]'))t.toggleAttribute('data-current',t.dataset.radiusTick===radius.value);}
     if(distances){
       const limit=choices[Number(radius.value)],known=result.filter(c=>distances.has(c.dataset.directoryStore)).sort((a,b)=>distances.get(a.dataset.directoryStore).km-distances.get(b.dataset.directoryStore).km);
       const near=known.filter(c=>distances.get(c.dataset.directoryStore).searchRadius!==null&&distances.get(c.dataset.directoryStore).searchRadius<=limit);
-      if(!near.length&&result.length)message('No hay tiendas a '+fmt(limit)+' km','Amplía el radio o cambia el filtro.',true);
-      result=near;
+      const covered=known.filter(c=>distances.get(c.dataset.directoryStore).within&&!near.includes(c));
+      const unknown=result.filter(c=>!distances.has(c.dataset.directoryStore));
+      if(!near.length&&known.length)message('No hay tiendas a '+fmt(limit)+' km',covered.length?'Te mostramos la m\u00e1s cercana y las que reparten hasta tu ubicaci\u00f3n.':'Te mostramos la m\u00e1s cercana.',true);
+      result=[...new Set([...near,...(!near.length?known.slice(0,1):[]),...covered,...unknown])];
       for(const c of cards){const d=distances.get(c.dataset.directoryStore),label=c.querySelector('[data-distance]');if(!label)continue;label.textContent=d?fmt(d.km)+' km':'';label.parentElement.hidden=!d;label.parentElement.title=d?'Distancia aproximada en l\u00ednea recta'+(d.within?' \u00b7 Reparto disponible':''):'';}
     }
     const paged=pages&&(!desktop||desktop.matches);
     const total=paged?Math.max(1,Math.ceil(result.length/pageSize)):1;page=Math.min(page,total);
     const visible=paged?result.slice((page-1)*pageSize,page*pageSize):result;
     cards.forEach(c=>c.hidden=true);visible.forEach(c=>{c.hidden=false;list.append(c);});
-    if(!result.length&&(cards.length||!count)&&!notice.textContent)message(favoritesOnly?(favorites.size?'No hay tiendas favoritas que coincidan.':'Todav\\u00eda no tienes favoritas. Selecciona Todas y pulsa el coraz\\u00f3n de tus tiendas.'):templates?'No hay plantillas que coincidan.':cards.length?'No hay tiendas que coincidan.':'Todav\u00eda no hay tiendas disponibles.');
+    if(!result.length&&(cards.length||!count))message(favoritesOnly?(favorites.size?'No hay tiendas favoritas que coincidan.':'Todav\\u00eda no tienes favoritas. Selecciona Todas y pulsa el coraz\\u00f3n de tus tiendas.'):cards.length?'No hay tiendas que coincidan.':'Todav\u00eda no hay tiendas disponibles.');
     if(client){for(const chip of chips)chip.setAttribute('aria-pressed',String(!favoritesOnly&&chip.dataset.directoryChip===category.value));favoritesOnlyButton.setAttribute('aria-pressed',String(favoritesOnly));for(const c of cards)c.querySelector('[data-directory-favorite]').setAttribute('aria-pressed',String(favorites.has(c.dataset.directoryStore)));}
-    if(count)count.textContent=result.length&&(!client||paged)?'Mostrando '+visible.length+' de '+result.length+(templates?(result.length===1?' plantilla':' plantillas'):(result.length===1?' tienda':' tiendas')):'';
+    if(count)count.textContent=result.length&&(!client||paged)?'Mostrando '+visible.length+' de '+result.length+(result.length===1?' tienda':' tiendas'):'';
     if(pages){
       if(!paged||(count&&!result.length)||(client&&total===1)){pages.replaceChildren();return;}
       pages.replaceChildren();
@@ -201,9 +196,9 @@ for(const root of document.querySelectorAll('[data-directory]:not([data-director
   }
   const filter=()=>{page=1;refresh()};
   desktop?.addEventListener('change',filter);
-  for(const field of [query,category,client?null:locality,radius])field?.addEventListener('input',filter);
+  for(const field of [query,category,locality,radius])field?.addEventListener('input',filter);
   query?.addEventListener('search',filter);
-  if(!templates)query?.addEventListener('change',filter);
+  query?.addEventListener('change',filter);
   if(client){
     root.querySelector('.cd-chips').hidden=false;
     function updateClear(){root.querySelector('[data-directory-clear]').disabled=!query.value;}
@@ -215,53 +210,15 @@ for(const root of document.querySelectorAll('[data-directory]:not([data-director
     for(const c of cards)c.querySelector('[data-directory-favorite]').addEventListener('click',()=>{const control=c.querySelector('[data-directory-favorite]'),focused=document.activeElement===control,slug=c.dataset.directoryStore;if(favorites.has(slug))favorites.delete(slug);else favorites.add(slug);try{localStorage.setItem(storageKey,JSON.stringify([...favorites].slice(0,500)));}catch{}filter();if(focused)(c.hidden?(favoritesOnlyButton.getClientRects().length?favoritesOnlyButton:category):control).focus({preventScroll:true});});
     for(const photo of root.querySelectorAll('.cd-photo img')){const fallback=()=>{photo.hidden=true;};photo.addEventListener('error',fallback);if(photo.complete&&!photo.naturalWidth)fallback();}
   }
-  const geo=root.querySelector('[data-directory-geo]'),status=root.querySelector('[data-directory-geo-status]'),placeForm=root.querySelector('[data-directory-place-form]'),placeStatus=root.querySelector('[data-directory-place-status]'),placeOptions=root.querySelector('[data-directory-place-options]'),originLabel=root.querySelector('[data-directory-location-label]');
-  let locating=false;
-  const placeSubmit=placeForm?.querySelector('button[type=submit]');
-  const placeDetails=placeForm?.closest('details');
-  const placeSummary=placeDetails?.querySelector('summary');
-  // Focus within the activation gesture, including keyboard activation and mobile taps.
-  placeSummary?.addEventListener('click',event=>{
-    event.preventDefault();
-    placeDetails.open=!placeDetails.open;
-    if(placeDetails.open)locality?.focus({preventScroll:true});
-    else placeSummary.focus({preventScroll:true});
-  });
-  function busy(value){locating=value;if(geo)geo.disabled=value;if(placeSubmit)placeSubmit.disabled=value;}
-  async function locationResponse(params){const response=await fetch('/comprar',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(params)});if(!response.ok)throw Error();return response.json();}
-  function useDistances(rows,label){
-    distances=new Map(rows.map(d=>[d.slug,d]));
-    if(originLabel){if(label){originLabel.removeAttribute('data-i18n');originLabel.textContent=label;originLabel.title=label;}else{originLabel.setAttribute('data-i18n','A tu alrededor');originLabel.textContent='A tu alrededor';originLabel.removeAttribute('title');}}
-    if(status)status.textContent='';if(placeStatus)placeStatus.textContent='';if(placeOptions)placeOptions.replaceChildren();if(locality)locality.value=label||'';
-    if(placeForm)placeForm.closest('details').open=false;
-    filter();
-  }
-  function requestLocation(){
-    if(!geo||locating)return;
+  const geo=root.querySelector('[data-directory-geo]'),status=root.querySelector('[data-directory-geo-status]');
+  geo?.addEventListener('click',()=>{
     if(!navigator.geolocation){status.textContent='Ubicación no disponible. Escribe una ciudad o código postal.';return;}
-    busy(true);status.textContent='Solicitando ubicación.';
+    geo.disabled=true;status.textContent='Solicitando ubicación…';
     navigator.geolocation.getCurrentPosition(async p=>{
-      try{useDistances(await locationResponse({lat:p.coords.latitude,lng:p.coords.longitude}),null);}
-      catch{status.textContent='No se pudo calcular la distancia. Busca por ciudad o código postal.';}finally{busy(false);}
-    },()=>{busy(false);status.textContent='No se ha compartido la ubicación. Busca por ciudad o código postal.';},{timeout:10000,maximumAge:60000});
-  }
-  async function selectPlace(place){
-    if(locating)return;busy(true);placeStatus.textContent='Calculando distancias.';
-    try{useDistances(await locationResponse({lat:place.lat,lng:place.lng}),place.label);}
-    catch{placeStatus.textContent='No se pudo calcular la distancia. Inténtalo de nuevo.';}finally{busy(false);}
-  }
-  placeForm?.addEventListener('submit',async e=>{
-    e.preventDefault();const term=locality.value.trim();if(!term||locating)return;busy(true);placeOptions.replaceChildren();placeStatus.textContent='Buscando ubicación.';
-    try{const result=await locationResponse({locality:term});
-      if(result.place){useDistances(result.distances,result.place);return;}
-      if(!result.places.length){placeStatus.textContent='No se encontró esa localidad o código postal. Comprueba el nombre.';return;}
-      placeStatus.textContent=result.truncated?'Refina la búsqueda con la provincia.':'Elige la localidad:';
-      for(const place of result.places){const button=document.createElement('button');button.type='button';button.textContent=place.label;button.addEventListener('click',()=>selectPlace(place));placeOptions.append(button);}
-    }catch{placeStatus.textContent='No se pudo buscar la localidad. Inténtalo de nuevo.';}finally{busy(false);}
+      try{const response=await fetch('/comprar',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({lat:p.coords.latitude,lng:p.coords.longitude})});if(!response.ok)throw Error();distances=new Map((await response.json()).map(d=>[d.slug,d]));status.textContent='Ubicación disponible. Distancias aproximadas.';refresh();}
+      catch{status.textContent='No se pudo calcular la distancia. Busca por ciudad o código postal.';}finally{geo.disabled=false;}
+    },()=>{geo.disabled=false;status.textContent='No se ha compartido la ubicación. Busca por ciudad o código postal.';},{timeout:10000,maximumAge:60000});
   });
-  locality?.addEventListener('input',()=>{if(placeOptions)placeOptions.replaceChildren();if(placeStatus&&!locating)placeStatus.textContent='';});
-  geo?.addEventListener('click',requestLocation);
-  radius?.addEventListener('change',()=>{if(!distances&&!locating)requestLocation();});
   refresh();
 }
 }

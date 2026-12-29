@@ -1,9 +1,5 @@
 import { themeColors, defaultAppearance } from './noctiva-theme-model.js';
 import type { Appearance, ThemeColor } from './noctiva-theme-model.js';
-import {
-  appearanceLabel as label,
-  appearanceLabelAttr as labelAttr,
-} from './noctiva-appearance-labels.js';
 
 const esc = (s: string) =>
   s.replace(
@@ -15,14 +11,11 @@ const shapes = [
   ['soft', 'Suaves'],
   ['square', 'Rectas'],
 ] as const;
-const shapeOptions = shapes
-  .map(([id, text]) => `<option value="${id}" ${labelAttr(text)}>${text}</option>`)
-  .join('');
+const shapeOptions = shapes.map(([id, text]) => `<option value="${id}">${text}</option>`).join('');
 export const appearanceSummary = (a: Appearance) =>
   a.night.colors.bg === defaultAppearance().night.colors.bg
     ? 'Modo oscuro · Noche ciruela'
     : 'Modo oscuro · Personalizado';
-const appearanceExampleLabel = label;
 const stateColors = [
   'tab',
   'tabHover',
@@ -42,7 +35,7 @@ const sampleStates = (
   keys
     .map(
       (key, i) =>
-        `<span class="palette-demo-state"><span data-palette-sample="${key}">${label.startsWith('<svg') ? label : appearanceExampleLabel(label)}</span><small>${appearanceExampleLabel(names[i])}</small></span>`,
+        `<span class="palette-demo-state"><span data-palette-sample="${key}">${label}</span><small>${names[i]}</small></span>`,
     )
     .join('');
 const bin =
@@ -55,7 +48,7 @@ const paletteGroups = [
       ['card', 'Ficha'],
       ['accent', 'Acento'],
     ],
-    `<div class="palette-demo-surface">${label('Tienda')}<div>Yocool <b>6,50 €</b></div></div>`,
+    '<div class="palette-demo-surface"><span>Tienda</span><div>Yocool <b>6,50 €</b></div></div>',
   ],
   [
     'Pestañas de navegación',
@@ -98,7 +91,7 @@ const paletteGroups = [
       ['navBg', 'Menú'],
       ['summaryBg', 'Resumen'],
     ],
-    `<div class="palette-demo-nav">${label('Productos')} · ${label('Pedidos')}</div><div class="palette-demo-summary">${label('Resumen para el cliente')}</div>`,
+    '<div class="palette-demo-nav">Productos · Pedidos</div><div class="palette-demo-summary">Resumen para el cliente</div>',
   ],
   [
     'Textos',
@@ -114,7 +107,7 @@ const paletteGroups = [
       ['border', 'Borde'],
       ['focus', 'Foco'],
     ],
-    `<div class="palette-demo-fields"><span ${labelAttr('Dirección')}>Dirección</span><span ${labelAttr('Localidad')}>Localidad</span></div>`,
+    '<div class="palette-demo-fields"><span>Dirección</span><span>Localidad</span></div>',
   ],
   [
     'Avisos',
@@ -122,7 +115,7 @@ const paletteGroups = [
       ['error', 'Error'],
       ['success', 'Éxito'],
     ],
-    `<div class="palette-demo-notices"><span ${labelAttr('Revisa este campo')}>Revisa este campo</span><span ${labelAttr('Cambios guardados')}>Cambios guardados</span></div>`,
+    '<div class="palette-demo-notices"><span>Revisa este campo</span><span>Cambios guardados</span></div>',
   ],
 ] as const satisfies readonly (readonly [
   string,
@@ -133,10 +126,10 @@ const renderPalette = (saved: Appearance) =>
   paletteGroups
     .map(
       ([name, entries, preview]) =>
-        `<fieldset class="appearance-color-group"><legend>${label(name)}</legend><div class="appearance-color-row"><div class="appearance-color-fields" data-color-count="${entries.length}">${entries
+        `<fieldset class="appearance-color-group"><legend>${name}</legend><div class="appearance-color-row"><div class="appearance-color-fields" data-color-count="${entries.length}">${entries
           .map(
             ([key, label]) => `<div class="appearance-color">
-      <span class="appearance-color-title" title="${themeColors[key]}" ${labelAttr(label)}>${label}</span>
+      <span class="appearance-color-title" title="${themeColors[key]}">${label}</span>
       <input type="color" aria-label="Elegir color: ${themeColors[key]}" data-palette-picker="${key}" value="${saved.night.colors[key]}">
       <input aria-label="${themeColors[key]}" data-palette-text="${key}" type="text" inputmode="text" maxlength="7" spellcheck="false" value="${saved.night.colors[key]}">
     </div>`,
@@ -146,119 +139,49 @@ const renderPalette = (saved: Appearance) =>
           )}</div><div class="palette-demo" aria-label="${name}: ejemplos"><div class="palette-demo-content">${preview}</div></div></div></fieldset>`,
     )
     .join('');
-// A smaller and wider layout sample respond to the same draft CSS variables as
-// the detailed examples and the real customer summary in the settings sidebar.
-const layoutExample = (
-  kind: 'mobile' | 'desktop',
-) => `<figure class="appearance-layout-example" data-appearance-viewport="${kind}">
-  <figcaption>${label(kind === 'mobile' ? 'Móvil' : 'Escritorio')}</figcaption>
-  <div class="appearance-layout-screen" aria-hidden="true">
-    <strong>${label('Tienda')}</strong>
-    <div class="appearance-layout-nav">${label('Productos')} · ${label('Pedidos')}</div>
-    <div class="appearance-layout-products">${Array.from(
-      { length: 2 },
-      () => `<div class="appearance-layout-product">
-      <span class="appearance-layout-photo"></span><span>${label('Producto de ejemplo')}</span>
-      <span class="appearance-layout-price">6,50 €</span><span class="appearance-layout-button">${label('Comprar')}</span>
-    </div>`,
-    ).join('')}</div>
-  </div>
-</figure>`;
-
 export function renderAppearance(saved: Appearance, revision: number) {
   return `<section class="appearance-editor" data-appearance-editor data-appearance-saved="${esc(JSON.stringify(saved))}" data-appearance-revision="${revision}">
-    <section class="appearance-panel appearance-mode-panel" aria-labelledby="appearance-mode-title">
-      <h3 id="appearance-mode-title">${label('Tema de la tienda')}</h3>
-      <p>${label('Edita cada modo por separado. El selector superior cambia el modo del panel, no estos valores.')}</p>
-      <div class="appearance-mode-controls" role="group" aria-labelledby="appearance-mode-title">
-        <button type="button" aria-pressed="true" data-appearance-mode="night"><span class="appearance-mode-mini dark" aria-hidden="true"><span>☾</span><i></i><i></i><b></b></span>${label('Modo oscuro')}</button>
-        <button type="button" aria-pressed="false" data-appearance-mode="day"><span class="appearance-mode-mini light" aria-hidden="true"><span>☀</span><i></i><i></i><b></b></span>${label('Modo claro')}</button>
-      </div>
-    </section>
-    <section class="appearance-panel appearance-identity-panel">
-      <h3>${label('Identidad visible')}</h3>
-      <div class="appearance-identity"><label>${label('Nombre de la tienda')}<input data-appearance-identity="name" maxlength="64" value="${esc(saved.name)}"></label>
-      <label>${label('Lema')}<input data-appearance-identity="tagline" maxlength="100" value="${esc(saved.tagline)}"></label></div>
-    </section>
-    <section class="appearance-panel appearance-preview-panel" aria-labelledby="appearance-preview-title">
-      <h3 id="appearance-preview-title">${label('Vista previa en vivo')}</h3>
-      <p>${label('Muestra ilustrativa de los colores y las formas del modo seleccionado. No es una ficha real ni publica cambios.')}</p>
-      <div class="appearance-layout-examples">${layoutExample('mobile')}${layoutExample('desktop')}</div>
-    </section>
-    <section class="appearance-panel appearance-palette-panel">
-      <h3>${label('Colores')}</h3>
-      <p>${label('Paleta completa para el modo seleccionado. La vista previa se aplica a la tienda al guardar.')}</p>
-      <div class="appearance-palette">
-        <div class="appearance-colors">
-          <div class="appearance-examples-heading"><h4>${label('Ejemplos')}</h4></div>
-          ${renderPalette(saved)}
-        </div>
-      </div>
-      <small>${label('El contraste se comprueba antes de guardar.')}</small>
-      <p class="settings-error" data-theme-warning role="status" data-inline-only hidden></p>
-      <label class="appearance-confirm-contrast" data-theme-confirm-label hidden><input type="checkbox" data-theme-confirm> ${label('Confirmo que quiero conservar este contraste.')}</label>
-    </section>
-    <section class="appearance-panel">
-      <h3>${label('Formas')}</h3>
-      <p>${label('Personaliza las esquinas de los botones y las tarjetas.')}</p>
-      <div class="appearance-shapes">
-        <label>${label('Forma de botones')} <select data-theme-value="buttons">${shapeOptions}</select></label>
-        <label>${label('Forma de tarjetas')} <select data-theme-value="cards">${shapeOptions}</select></label>
-        <label>${label('Color de la ficha')} <input type="color" data-palette-picker="card" value="${saved.night.colors.card}"></label>
-      </div>
-    </section>
-    <section class="appearance-panel appearance-header-panel">
-      <h3>${label('Imagen de cabecera')}</h3>
-      <figure class="appearance-header-sample"><img alt="" data-appearance-image src="/tiendas/noctiva/noche.webp">
-        <figcaption data-appearance-image-state>Imagen actual</figcaption><strong data-appearance-cover-name>${esc(saved.name)}</strong></figure>
-      <div class="appearance-tools"><label class="appearance-file">${label('Cambiar imagen')}<input type="file" accept="image/jpeg,image/png,image/webp" data-appearance-file></label>
-        <button type="button" data-appearance-builtin>${label('Usar imagen original')}</button>
-        <button type="button" data-appearance-none>${label('Quitar imagen')}</button></div>
-      <small>${label('Solo se muestra la imagen del modo seleccionado.')}</small>
-      <div class="appearance-focal"><label>${label('Encuadre horizontal')} <input type="range" min="0" max="100" step="1" aria-describedby="appearance-focal-info" data-theme-value="x" value="${saved.night.x}"></label>
-        <label>${label('Encuadre vertical')} <input type="range" min="0" max="100" step="1" data-theme-value="y" value="${saved.night.y}"></label></div>
-      <small id="appearance-focal-info">${label('El encuadre horizontal se aprecia donde sobra imagen a los lados, como en la vista estrecha del resumen.')}</small>
-    </section>
-    <div class="appearance-panel appearance-discard-panel">
-      <button type="button" data-appearance-discard>${label('Descartar cambios de apariencia')}</button>
-      <small>${label('Recupera el último diseño guardado, no una plantilla distinta.')}</small>
-      <p class="settings-error" data-appearance-error role="alert" data-inline-only hidden></p>
+    <div class="appearance-mode-controls" role="group" aria-label="Modo de la tienda">
+      <button type="button" aria-pressed="true" data-appearance-mode="night"><span aria-hidden="true">☾</span> Modo oscuro</button>
+      <button type="button" aria-pressed="false" data-appearance-mode="day"><span aria-hidden="true">☀</span> Modo claro</button>
     </div>
+    <h3>Imagen de cabecera</h3>
+    <figure class="appearance-header-sample"><img alt="" data-appearance-image src="/tiendas/noctiva/noche.webp">
+      <figcaption data-appearance-image-state>Imagen actual</figcaption><strong data-appearance-cover-name>${esc(saved.name)}</strong></figure>
+    <div class="appearance-tools"><label class="appearance-file"><span>Cambiar imagen</span><input type="file" accept="image/jpeg,image/png,image/webp" data-appearance-file></label>
+      <button type="button" data-appearance-builtin>Usar imagen original</button>
+      <button type="button" data-appearance-none>Quitar imagen</button></div>
+    <small>Solo se muestra la imagen del modo seleccionado. Al pasar a modo claro verás su imagen.</small>
+    <div class="appearance-focal"><label>Encuadre horizontal <input type="range" min="0" max="100" step="1" aria-describedby="appearance-focal-info" data-theme-value="x" value="${saved.night.x}"></label>
+      <label>Encuadre vertical <input type="range" min="0" max="100" step="1" data-theme-value="y" value="${saved.night.y}"></label></div>
+    <small id="appearance-focal-info">El encuadre horizontal se aprecia donde sobra imagen a los lados, como en la vista estrecha del resumen.</small>
+    <h3>Colores</h3>
+    <p>La vista previa se aplica a la tienda al guardar.</p>
+    <div class="appearance-palette">
+      <div class="appearance-colors">
+        <div class="appearance-examples-heading"><h4>Ejemplos</h4></div>
+        ${renderPalette(saved)}
+      </div>
+    </div>
+    <p class="settings-error" data-theme-warning role="status" data-inline-only hidden></p>
+    <label class="appearance-confirm-contrast" data-theme-confirm-label hidden><input type="checkbox" data-theme-confirm> Confirmo que quiero conservar este contraste.</label>
+    <div class="appearance-shapes">
+      <label>Forma de botones <select data-theme-value="buttons">${shapeOptions}</select></label>
+      <label>Forma de tarjetas <select data-theme-value="cards">${shapeOptions}</select></label>
+      <label>Color de la ficha <input type="color" data-palette-picker="card" value="${saved.night.colors.card}"></label>
+    </div>
+    <div class="appearance-identity"><h3>Identidad visible</h3><label>Nombre de la tienda <input data-appearance-identity="name" maxlength="64" value="${esc(saved.name)}"></label>
+      <label>Lema <input data-appearance-identity="tagline" maxlength="100" value="${esc(saved.tagline)}"></label></div>
+    <button type="button" data-appearance-discard>Descartar cambios de apariencia</button>
+    <p class="settings-error" data-appearance-error role="alert" data-inline-only hidden></p>
   </section>`;
 }
 
 export const appearanceEditorCss = `
-.appearance-editor{min-width:0;display:grid;gap:10px;color:#2b1d3a}
-.appearance-panel{display:grid;min-width:0;gap:8px;padding:12px;border:1px solid #d6bda5;border-radius:12px;background:#fff8ee;color:#2b1d3a;overflow-wrap:anywhere}
-.appearance-panel>p,.appearance-panel>small{font-size:.84rem;line-height:1.45;color:#584861}
-.appearance-panel>h3{font-size:1.08rem}
-.appearance-palette-panel{padding-inline:7px}
-.appearance-mode-controls{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
-.appearance-mode-controls button{display:grid;gap:7px;min-width:0;text-align:center;align-content:space-between;font-size:.86rem;font-weight:650}
-.appearance-mode-mini{height:clamp(54px,8vw,82px);padding:7px 8px;display:grid;grid-template-rows:auto 1fr 1fr 1fr;gap:4px;text-align:left;background:#2e1d35;color:#fff4e5;border-radius:8px;position:relative;overflow:hidden}
-.appearance-mode-mini.light{background:#fffcf4;color:#46354d}
-.appearance-mode-mini>i{height:3px;border-radius:4px;background:currentColor;opacity:.5;width:65%}
-.appearance-mode-mini>i+i{width:45%;opacity:.25}
-.appearance-mode-mini>b{height:9px;border-radius:8px;background:#8fae8b;width:33%;justify-self:end}
-.appearance-mode-controls button[aria-pressed=true] .appearance-mode-mini::after{content:'✓';position:absolute;top:5px;right:5px;width:19px;height:19px;border-radius:50%;display:grid;place-items:center;background:#56774f;color:#fff;font-size:.77rem}
-.appearance-layout-examples{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);align-items:end;gap:8px}
-.appearance-layout-example{min-width:0;margin:0;display:grid;gap:5px;align-content:start}
-.appearance-layout-example figcaption{font-size:.77rem;font-weight:700}
-.appearance-layout-screen{display:grid;gap:5px;background:var(--n-custom-bg);color:var(--n-custom-bg-text);border:1px solid var(--n-custom-shell-line);border-radius:8px;padding:6px;min-width:0;font-size:.72rem}
-.appearance-layout-nav{padding:3px 4px;background:var(--n-custom-navBg);color:var(--n-custom-navBg-text);border-radius:var(--n-custom-card-radius);font-size:.66rem}
-.appearance-layout-products{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
-.appearance-layout-example[data-appearance-viewport=mobile] .appearance-layout-products{grid-template-columns:1fr}
-.appearance-layout-product{display:grid;gap:3px;padding:4px;background:var(--n-custom-card);color:var(--n-custom-text);border-radius:var(--n-custom-card-radius);min-width:0;line-height:1.25}
-.appearance-layout-photo{height:15px;background:var(--n-custom-accent-soft);border-radius:var(--n-custom-card-radius)}
-.appearance-layout-price{color:var(--n-custom-price);font-weight:bold;font-size:.7rem}
-.appearance-layout-button{background:var(--n-custom-confirm);color:var(--n-custom-confirm-text);border-radius:var(--n-custom-button-radius);padding:3px;display:block;text-align:center;font-weight:650;font-size:.68rem}
-.appearance-discard-panel{text-align:center}
-.appearance-discard-panel button{width:100%;font-weight:650}
-@media(max-width:450px){.appearance-layout-examples{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)}.appearance-layout-screen{padding:4px}.appearance-layout-products{gap:2px}.appearance-panel{padding-inline:7px}.appearance-palette-panel{padding-inline:0;border-inline:0;background:transparent}}
-
+.appearance-editor{min-width:0;display:grid;gap:8px;color:#2b1d3a}
 .appearance-editor h3,.appearance-editor p{margin:0}
 .appearance-editor [hidden],.settings-preview-cover [hidden]{display:none!important}
-.appearance-tools,.appearance-focal{display:flex!important;gap:8px;align-items:center;flex-wrap:wrap}
+.appearance-mode-controls,.appearance-tools,.appearance-focal{display:flex!important;gap:8px;align-items:center;flex-wrap:wrap}
 .appearance-focal label{flex:1;min-width:min(100%,10rem)}
 .appearance-mode-controls button,.appearance-tools :is(button,label),.appearance-editor [data-appearance-discard]{min-height:44px;background:#f1ddc2;color:#2b1d3a;border:1px solid #bc9e87;border-radius:12px;padding:.45rem .65rem}
 .noctiva-settings .appearance-mode-controls button{border:2px solid transparent}
@@ -309,7 +232,7 @@ export const appearanceEditorCss = `
 .palette-demo-content:has(> .palette-demo-state){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:3px}
 .palette-demo-state{flex-direction:column;gap:3px;min-width:0;text-align:center}
 .palette-demo-state small{font-size:.68rem;overflow-wrap:anywhere}
-.palette-demo-content .palette-demo-state [data-palette-sample]{max-width:100%;padding-inline:4px;white-space:normal;overflow-wrap:anywhere;font-size:.72rem}
+.palette-demo-content .palette-demo-state [data-palette-sample]{max-width:100%;padding-inline:4px;white-space:nowrap;font-size:.72rem}
 .palette-demo [data-palette-sample]{display:grid;place-items:center;min-height:28px;padding:3px 6px;font-size:.76rem;font-weight:700;border-radius:var(--n-custom-button-radius)}
 ${stateColors.map((key) => '.palette-demo [data-palette-sample=' + key + ']{background:var(--n-custom-' + key + ');color:var(--n-custom-' + key + '-text)}').join('')}
 .palette-demo :is(.palette-demo-surface,.palette-demo-nav,.palette-demo-summary,.palette-demo-ink,.palette-demo-fields>span,.palette-demo-notices>span){padding:4px 7px;border-radius:8px;font-size:.75rem;line-height:1.25;max-width:100%;overflow-wrap:anywhere}

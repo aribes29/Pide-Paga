@@ -1,5 +1,3 @@
-import { merchantMenuStyleEnabled } from './merchant-menu-style.js';
-import { pendingProducts, pendingLink } from './onboarding-pending.js';
 import { catalogTranslationEditor } from './catalog-translation-editor.js';
 import { merchantPage } from './showcase.js';
 import { readTrashConfirmation } from './trash-confirm.js';
@@ -8,24 +6,12 @@ import { orderTrashSection } from './order-view.js';
 import { readBody } from './read-body.js';
 import { d1DeliveryPoints } from './adapters/d1-delivery-points.js';
 import { pointTrashSection } from './delivery-http.js';
-import {
-  inspectStockLevels,
-  maxStockUnits,
-  parseStockLevels,
-  parseStockUnits,
-} from './application/inventory.js';
+import { maxStockUnits, parseStockLevels, parseStockUnits } from './application/inventory.js';
 import type { Database } from './d1.js';
 import { ProductCategories } from './adapters/d1-product-categories.js';
 import { categoryName, isNewCategory } from './application/product-category.js';
 import { d1Products } from './adapters/d1-products.js';
-import {
-  maxPhotoBytes,
-  parseProvisionalProductPrice,
-  productInputIssues,
-  validateProduct,
-  type ProductFormField,
-} from './application/product.js';
-import { readProductPhoto } from './application/product-photo.js';
+import { maxPhotoBytes, parseProductPrice, validateProduct } from './application/product.js';
 import {
   catalogSection,
   productDetail,
@@ -50,14 +36,13 @@ async function readForm(req: Request): Promise<FormData | 413 | 415 | 400> {
 }
 const uuid = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 export const productPath = new RegExp(
-  '^/tiendas/([a-z0-9]+(?:-[a-z0-9]+)*)/productos/(?:(nuevo|papelera|pendientes)|(' +
+  '^/tiendas/([a-z0-9]+(?:-[a-z0-9]+)*)/productos/(?:(nuevo|papelera)|(' +
     uuid +
     ')(?:/(foto|editar|traducciones|borrar|recuperar|eliminar|stock|quitar-stock|poner-a-la-venta|retirar-de-la-venta|ajustar-existencias))?)$',
 );
 type ProductAction =
   | 'nuevo'
   | 'papelera'
-  | 'pendientes'
   | 'detalle'
   | 'foto'
   | 'editar'
@@ -95,7 +80,6 @@ export async function catalogForShop(
   const repo = d1Products(db),
     scope = { slug, tokenHash, now };
   const { products, hasNext } = await repo.list(scope, page);
-  const inlineStock = slug === 'noctiva' || (await merchantMenuStyleEnabled(db, slug));
   const saved = products.some((p) => p.id === url.searchParams.get('guardado'));
   const restored = url.searchParams.get('recuperado') === '1';
   const moved = url.searchParams.get('borrado') === '1';
@@ -113,7 +97,7 @@ export async function catalogForShop(
   const levelNotice = url.searchParams.get('existencias');
   const levelId = url.searchParams.get('producto') ?? '';
   const inline =
-    canManage && inlineStock && products.some((p) => p.id === levelId)
+    canManage && slug === 'noctiva' && products.some((p) => p.id === levelId)
       ? levelNotice === 'guardadas'
         ? { id: levelId, text: 'Cambios guardados.', error: false }
         : levelNotice === 'invalidas'
@@ -122,43 +106,33 @@ export async function catalogForShop(
               text: 'Introduce números enteros. Las unidades a la venta no pueden superar el inventario.',
               error: true,
             }
-          : levelNotice === 'precio-provisional'
+          : levelNotice === 'precio'
             ? {
                 id: levelId,
-                text: 'Indica un precio mayor que cero antes de poner unidades a la venta.',
+                text: 'Indica un precio en euros mayor que cero, con hasta dos decimales.',
                 error: true,
               }
-            : levelNotice === 'precio'
+            : levelNotice === 'conflicto'
               ? {
                   id: levelId,
-                  text: 'Indica un precio en euros mayor que cero, con hasta dos decimales.',
+                  text: 'El inventario o el precio han cambiado. Revisa los valores antes de guardar de nuevo.',
                   error: true,
                 }
-              : levelNotice === 'conflicto'
-                ? {
-                    id: levelId,
-                    text: 'El inventario o el precio han cambiado. Revisa los valores antes de guardar de nuevo.',
-                    error: true,
-                  }
-                : undefined
+              : undefined
       : undefined;
-  return (
-    (canManage ? await pendingLink(db, slug, tokenHash, now) : '') +
-    catalogSection(
-      '/tiendas/' + encodeURIComponent(slug),
-      products,
-      page,
-      hasNext,
-      canManage,
-      notice,
-      stock === '1'
-        ? 'Stock añadido al inventario.'
-        : stock === 'quitado'
-          ? 'Stock retirado del inventario.'
-          : undefined,
-      inline,
-      inlineStock,
-    )
+  return catalogSection(
+    '/tiendas/' + encodeURIComponent(slug),
+    products,
+    page,
+    hasNext,
+    canManage,
+    notice,
+    stock === '1'
+      ? 'Stock añadido al inventario.'
+      : stock === 'quitado'
+        ? 'Stock retirado del inventario.'
+        : undefined,
+    inline,
   );
 }
 
@@ -180,13 +154,11 @@ export async function productRoute(
   const owner = shop.accessRole === 'owner';
   const publicToMembers = action === 'detalle' || action === 'foto';
   if (!publicToMembers && !owner) return reply(null, 403);
-  if (action === 'pendientes') return pendingProducts(req, db, shop, tokenHash, now, reply);
   const formAction = action === 'nuevo' || action === 'editar';
   const stockAction = action === 'stock' || action === 'quitar-stock';
   const saleAction = action === 'poner-a-la-venta' || action === 'retirar-de-la-venta';
   const levelsAction = action === 'ajustar-existencias';
-  if (levelsAction && shop.slug !== 'noctiva' && !(await merchantMenuStyleEnabled(db, shop.slug)))
-    return reply(null, 404);
+  if (levelsAction && shop.slug !== 'noctiva') return reply(null, 404);
   const mutation =
     action === 'borrar' || action === 'recuperar' || stockAction || saleAction || levelsAction;
   const allowed =
@@ -305,7 +277,7 @@ export async function productRoute(
     (req.headers.get('Accept') ?? '').split(',').some((t) => t.trim() === 'application/json');
   const formPage = (status = 200, feedback?: Parameters<typeof productsPage>[2]) =>
     enhanced && feedback
-      ? reply(JSON.stringify({ error: feedback.error, field: feedback.field }), status, json)
+      ? reply(JSON.stringify({ error: feedback.error }), status, json)
       : reply(
           productsPage(shop.name, base, feedback, item ?? undefined, categories),
           status,
@@ -336,26 +308,23 @@ export async function productRoute(
       previous = parseStockLevels(values, { previous: true });
     const price = values.getAll('price'),
       oldPrice = values.getAll('previousPrice');
-    const priceCents = price.length === 1 ? parseProvisionalProductPrice(price[0]) : undefined;
-    const previousPriceCents =
-      oldPrice.length === 1 ? parseProvisionalProductPrice(oldPrice[0]) : undefined;
+    const priceCents = price.length === 1 ? parseProductPrice(price[0]) : undefined;
+    const previousPriceCents = oldPrice.length === 1 ? parseProductPrice(oldPrice[0]) : undefined;
     const result =
       !levels || !previous
         ? 'invalidas'
-        : priceCents === undefined || previousPriceCents === undefined
+        : !priceCents || !previousPriceCents
           ? 'precio'
-          : priceCents === 0 && levels.sale > 0
-            ? 'precio-provisional'
-            : (await repo.setCatalogValues(
-                  scope,
-                  id,
-                  levels,
-                  previous,
-                  priceCents,
-                  previousPriceCents,
-                ))
-              ? 'guardadas'
-              : 'conflicto';
+          : (await repo.setCatalogValues(
+                scope,
+                id,
+                levels,
+                previous,
+                priceCents,
+                previousPriceCents,
+              ))
+            ? 'guardadas'
+            : 'conflicto';
     if (result === 'conflicto' && !(await repo.detail(scope, id))) return reply(null, 404);
     const destination = new URLSearchParams({
       pagina: String(pageNumber(url)),
@@ -387,11 +356,9 @@ export async function productRoute(
       const updated = await repo.detail(scope, id);
       if (!updated) return reply(null, 404);
       const error = saleAction
-        ? !removing && updated.price_cents === 0
-          ? 'Indica un precio mayor que cero antes de poner unidades a la venta.'
-          : removing
-            ? 'No puedes quitar más unidades de las que ya están a la venta.'
-            : 'No puedes poner a la venta más unidades de las que hay en stock.'
+        ? removing
+          ? 'No puedes quitar más unidades de las que ya están a la venta.'
+          : 'No puedes poner a la venta más unidades de las que hay en stock.'
         : removing
           ? units > updated.stock_units
             ? 'No puedes quitar más unidades de las que hay en stock.'
@@ -426,7 +393,6 @@ export async function productRoute(
   const form = await readForm(req);
   if (typeof form === 'number')
     return formPage(form, {
-      field: form === 413 ? 'photo' : undefined,
       error:
         form === 413
           ? 'La foto supera el tamaño permitido.'
@@ -435,88 +401,40 @@ export async function productRoute(
   const updatingLevels =
     action === 'editar' &&
     ['stockUnits', 'saleUnits', 'previousStock', 'previousSale'].some((key) => form.has(key));
-  const checkedLevels =
+  const levels =
     action === 'nuevo'
-      ? inspectStockLevels(form, { allowEmpty: true })
+      ? parseStockLevels(form, { allowEmpty: true })
       : updatingLevels
-        ? inspectStockLevels(form)
+        ? parseStockLevels(form)
         : undefined;
-  const levels = checkedLevels && 'levels' in checkedLevels ? checkedLevels.levels : undefined;
   const previous = updatingLevels ? parseStockLevels(form, { previous: true }) : undefined;
-  const picked = form.getAll('category');
-  const category = picked.length === 1 ? categoryName(picked[0]) : undefined;
-  const categoryValid =
-    !!category &&
-    categories.includes(category) &&
-    (isNewCategory(category) || item?.catalog_category === category);
-  const input = productInputIssues(form, action === 'editar', item?.description === '');
-  const submitted = (key: string, fallback = '') => {
-    const value = form.get(key);
-    return typeof value === 'string' ? value.slice(0, 100) : fallback;
-  };
-  const draft = {
-    fields: input.fields,
-    category: submitted('category'),
-    levels: {
-      stock: submitted('stockUnits', String(item?.stock_units ?? 0)),
-      sale: submitted('saleUnits', String(item?.sale_units ?? 0)),
-    },
-    photoNeedsReselect: form
-      .getAll('photo')
-      .some((value) => typeof value !== 'string' && !!value.name),
-  };
-  const stockError =
-    'Introduce cantidades enteras. Las unidades a la venta no pueden superar el inventario.';
-  if (action === 'nuevo') {
-    // Match the visible form: generic stores place Foto before Precio;
-    // NOCTIVA places it after Existencias. The domain still validates every field.
-    const order: ProductFormField[] = [
-      'name',
-      'shortName',
-      'badgeColor',
-      'category',
-      'description',
-      'ingredients',
-      ...(shop.slug === 'noctiva' ? [] : ['photo' as const]),
-      'quantity',
-      'unit',
-      'price',
-      'stockUnits',
-      'saleUnits',
-      ...(shop.slug === 'noctiva' ? ['photo' as const] : []),
-    ];
-    const issues = [...input.issues];
-    if (!categoryValid)
-      issues.push({ field: 'category', error: 'Selecciona una categoría de producto válida.' });
-    if (checkedLevels && 'field' in checkedLevels)
-      issues.push({ field: checkedLevels.field, error: stockError });
-    let first = order.map((field) => issues.find((issue) => issue.field === field)).find(Boolean);
-    if (first && order.indexOf(first.field) > order.indexOf('photo')) {
-      const photo = await readProductPhoto(form);
-      if ('error' in photo) first = { field: 'photo', error: photo.error };
-    }
-    if (first) return formPage(422, { ...draft, ...first });
-  } else if (updatingLevels && (!levels || !previous)) {
+  if ((action === 'nuevo' && !levels) || (updatingLevels && (!levels || !previous))) {
+    const product = await validateProduct(form);
+    const get = (k: string) => {
+      const value = form.get(k);
+      return typeof value === 'string' ? value.slice(0, 6) : '';
+    };
     return formPage(422, {
-      ...draft,
-      error: stockError,
-      field: checkedLevels && 'field' in checkedLevels ? checkedLevels.field : undefined,
+      error:
+        'Introduce cantidades enteras. Las unidades a la venta no pueden superar el inventario.',
+      fields: 'fields' in product ? product.fields : undefined,
+      levels: { stock: get('stockUnits'), sale: get('saleUnits') },
     });
   }
-  const result = await validateProduct(form, action === 'editar', item?.description === '');
-  if ('error' in result) return formPage(422, { ...draft, ...result });
-  if (result.product.priceCents === 0 && (levels?.sale ?? item?.sale_units ?? 0) > 0)
+  const result = await validateProduct(form);
+  if ('error' in result)
     return formPage(422, {
-      ...draft,
-      field: 'price',
-      error: 'Indica un precio mayor que cero antes de poner unidades a la venta.',
+      ...result,
+      levels: levels ? { stock: String(levels.stock), sale: String(levels.sale) } : undefined,
     });
-  if (!categoryValid || !category)
-    return formPage(422, {
-      ...draft,
-      field: 'category',
-      error: 'Selecciona una categoría de producto válida.',
-    });
+  const picked = form.getAll('category');
+  const category = picked.length === 1 ? categoryName(picked[0]) : undefined;
+  if (
+    !category ||
+    !categories.includes(category) ||
+    (!isNewCategory(category) && item?.catalog_category !== category)
+  )
+    return formPage(422, { error: 'Selecciona una categoría de producto válida.' });
   let location: string;
   if (action === 'editar' && id) {
     if (!(await repo.update(scope, id, result.product, category, levels, previous))) {
