@@ -64,3 +64,22 @@ Validación del código integrado 047791bbcc5f36b040692b4c8dd92b43f73f4e75:
 - 321/321 pruebas unitarias/de integración (0 fallos, 0 omitidas).
 - 12/12 E2E Chromium dirigidas: recuperación de captura/borrador incluida la carrera A→B→A, OCR real de fotos/PDF en los dos orígenes simulados, importación de carta, edición, apariencia y pagos. Sin proveedores pagados.
 - En la ejecución adicional de catálogo y directorio en Chromium headless, el catálogo superó su caso y el directorio falló por la geometría de texto de la cabecera. El mismo fallo y las mismas coordenadas exactas se reprodujeron en el HEAD de partida 6c101b3 con el mismo navegador. Se conserva esa prueba; la validación del navegador normal de CI sigue pendiente.
+
+## Tercera ronda: revisión del commit 3098b3e (#69)
+
+CodeRabbit señaló dos incidencias nuevas (una importante, una menor). Alberto autorizó contrastar y corregir ambas y verificar los cinco hilos anteriores aún abiertos. Ambas se reprodujeron antes de corregirlas.
+
+- **Capturas pendientes entre pestañas:** el contenido remoto idéntico no demuestra que la generación local haya sido aceptada. La confirmación de la petición asociada a esa generación exacta es necesaria para retirar su copia recuperable. La regresión reproduce la lectura de la segunda pestaña entre dos guardados, el error 503, la descarga del dato pendiente tras recargar y su retirada al confirmar el reintento. Si no consta el reconocimiento (incluidas las capturas antiguas), se conserva la copia por prudencia.
+- **CSS de cartas web:** se ignoran los delimitadores históricos `<!--` y `-->` únicamente entre reglas de nivel superior, sin eliminar el contenido encerrado ni alterar cadenas, valores, reglas anidadas o selectores ambiguos. Se mantienen los controles de identidad, consentimiento y URL; no se ejecuta CSS ni se descargan hojas externas.
+
+### Comprobación de los cinco hilos anteriores
+
+| Hilo | Evidencia |
+| --- | --- |
+| [Captura más reciente](https://github.com/aribes29/Pide-Paga/pull/69#discussion_r5085069871) | E2E: B se acepta, C falla; C permanece descargable y el remoto conserva B. |
+| [Retirar copia sincronizada](https://github.com/aribes29/Pide-Paga/pull/69#discussion_r5085069878) | E2E: reintento correcto retira panel; una copia distinta permanece recuperable. |
+| [Validador de pagos con varias descripciones accesibles](https://github.com/aribes29/Pide-Paga/pull/69#discussion_r5085069913) | E2E de Ajustes: Bizum e IBAN, visibilidad de errores y conservación de `aria-describedby` con dos identificadores, sin errores JavaScript. |
+| [Diagnóstico OCR](https://github.com/aribes29/Pide-Paga/pull/69#discussion_r5085764338) | Regresión de extracción textual: se retira solo el diagnóstico de ausencia de productos cuando se recupera Sopa; se conservan las demás dudas y el fallo legítimo. |
+| [Reglas CSS independientes](https://github.com/aribes29/Pide-Paga/pull/69#discussion_r5085764346) | Regresiones con `@import` y `@media`; se conserva la foto asociada sin descargar CSS externo. |
+
+Validación del código integrado, en Windows con Node 24.22.0: compilación correcta, 289 consultas SQL, Prettier en los cuatro archivos de código y pruebas editados, 323/323 pruebas unitarias/de integración (reporter dot, salida 0), 40/40 dirigidas de importación web y OCR y 7/7 E2E dirigidas en Microsoft Edge (captura, revisión, dos casos de carta enlazada, dos de variante de menú y pagos). No es una batería completa de Edge. Pruebas con fixtures aislados, sin proveedores de pago, cuentas ni datos reales. Las comprobaciones de CI y la nueva revisión de CodeRabbit quedan pendientes tras la subida del nuevo HEAD. No se modifica la autenticación, las bases de datos reales ni staging/main.
