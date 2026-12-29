@@ -130,7 +130,7 @@ export function renderPayments(raw: string | null, draft?: PaymentDraft) {
   const textarea = (key: string, value: string) =>
     `<label class="payment-setting-field">${paymentText('Instrucciones para el cliente (opcional)')}<small>${paymentText('El cliente verá este texto si elige este método.')}</small><textarea name="${key}" maxlength="280" rows="2">${esc(value.slice(0, 280))}</textarea></label>`;
   const group = (id: string, fields: string) =>
-    `<div class="settings-payment-fields payment-fields" data-payment-fields="${id}"${enabled.includes(id) ? '' : ' hidden'}>${fields}</div>`;
+    `<div class="settings-payment-fields payment-fields" data-payment-fields="${id}">${fields}</div>`;
   const bizumFields = group(
     'bizum',
     `<label class="payment-setting-field">${paymentText('Número de Bizum')}<small>${paymentText('Número de móvil al que pueden enviar el pago.')}</small><input type="tel" name="payment_phone" maxlength="24" value="${esc(draft?.phone ?? bizum?.recipient ?? '')}" placeholder="+34 612 345 678" aria-describedby="payment-phone-error"><small>${paymentText('Formato español: +34 opcional, móvil de 9 cifras.')}</small><small id="payment-phone-error" class="settings-error" hidden>${paymentText('Indica un móvil español válido.')}</small></label>

@@ -68,6 +68,21 @@ test(
       await bizum.press('Space');
       await assertMethodSwitch(bizum, 'on');
       assert.equal(await bizum.evaluate((input) => document.activeElement === input), true);
+      // Reproduce the accessible association added when a server-side validation error
+      // restores focus: the field has two independent descriptive IDs, not a CSS selector.
+      const errors = [];
+      page.on('pageerror', (error) => errors.push(String(error)));
+      await page.evaluate(() => {
+        const message = document.createElement('p');
+        message.id = 'settings-server-error';
+        message.textContent = 'Comprueba los datos del método de pago.';
+        document.querySelector('[data-store-settings]').prepend(message);
+        for (const field of document.querySelectorAll('[name=payment_phone],[name=payment_iban]'))
+          field.setAttribute(
+            'aria-describedby',
+            field.getAttribute('aria-describedby') + ' settings-server-error',
+          );
+      });
       await phone.fill('123');
       assert.equal(await phone.isVisible(), true);
       assert.equal(await phone.getAttribute('aria-invalid'), 'true');
@@ -75,6 +90,25 @@ test(
       await phone.fill('+34 612 345 678');
       assert.equal(await phone.getAttribute('aria-invalid'), null);
       assert.equal(await preview.locator('[data-payment-preview-method=bizum]').isVisible(), true);
+      assert.equal(await pay.locator('#payment-phone-error').isVisible(), false);
+      assert.match(
+        await phone.getAttribute('aria-describedby'),
+        /payment-phone-error settings-server-error/,
+      );
+      const transfer = pay.locator('[name=payment_method][value=transfer]');
+      const iban = pay.locator('[name=payment_iban]');
+      await transfer.check();
+      await iban.fill('INVALID');
+      assert.equal(await pay.locator('#payment-iban-error').isVisible(), true);
+      await iban.fill('ES7620770024003102575766');
+      assert.equal(await pay.locator('#payment-iban-error').isVisible(), false);
+      assert.equal(
+        await preview.locator('[data-payment-preview-method=transfer]').isVisible(),
+        true,
+      );
+      await transfer.uncheck();
+      assert.deepEqual(errors, []);
+      await page.locator('#settings-server-error').evaluate((node) => node.remove());
       assert.match(
         await pay.locator('[data-payment-group-count="bizum transfer"]').innerText(),
         /1 activo/,

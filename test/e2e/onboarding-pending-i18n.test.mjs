@@ -68,6 +68,7 @@ test(
       });
       await page.goto(origin + '/tiendas/noctiva/productos/pendientes');
       assert.equal(await page.getByText('Plato de ejemplo', { exact: true }).count(), 1);
+      assert.equal(await page.locator('[data-language-picker]').count(), 1);
       await page.getByRole('combobox', { name: 'Idioma / Language' }).selectOption('en');
       await page.getByRole('button', { name: 'Save validated product' }).waitFor();
       await page.getByRole('combobox', { name: 'Idioma / Language' }).selectOption('nl');

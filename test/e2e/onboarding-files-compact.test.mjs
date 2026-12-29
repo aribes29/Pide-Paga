@@ -68,6 +68,8 @@ test(
       const select = page.getByRole('combobox', { name: 'Idioma / Language' });
       const info = upload.locator('.asistente-files-info');
       const tooltip = upload.getByRole('tooltip', { includeHidden: true });
+      // A pointer from the previous screen can land over the tooltip after navigation.
+      await upload.locator('.asistente-web-alternativa').hover();
       assert.equal(await tooltip.isVisible(), false);
       assert.equal(await upload.locator('.asistente-entrada-ayuda').count(), 0);
       await info.hover();

@@ -34,3 +34,17 @@ jobs:
       - name: Navegador (reparto a domicilio)
         run: node --test test/e2e/reparto.test.mjs
         timeout-minutes: 3
+      - name: Navegador (regresiones de alta y editor)
+        run: >-
+          node --test --test-force-exit --test-concurrency=2
+          test/e2e/onboarding-capture-recovery-round2.test.mjs
+          test/e2e/onboarding-recovery-round4.test.mjs
+          test/e2e/onboarding-revision.test.mjs
+          test/e2e/onboarding-browser-ocr.test.mjs
+          test/e2e/onboarding-import.test.mjs
+          test/e2e/onboarding-linked-menu.test.mjs
+          test/e2e/onboarding-menu-variant.test.mjs
+          test/e2e/store-design.test.mjs
+          test/e2e/settings-appearance-section.test.mjs
+          test/e2e/settings-payments-section.test.mjs
+        timeout-minutes: 5

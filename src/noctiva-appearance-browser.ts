@@ -37,6 +37,7 @@ export function bindAppearance() {
   let mode: ThemeMode = document.body.classList.contains('light') ? 'day' : 'night';
   const picks = new Map<ThemeMode, { file: File; bitmap: ImageBitmap }>();
   const pending = new Map<ThemeMode, number>();
+  const imageErrors = new Map<ThemeMode, string>();
   const acknowledged = new Set<ThemeMode>();
   let seq = 0,
     busy = false;
@@ -99,6 +100,10 @@ export function bindAppearance() {
       for (const field of root!.querySelectorAll<HTMLInputElement>('[data-appearance-identity]'))
         field.value = draft[field.dataset.appearanceIdentity as 'name' | 'tagline'];
     }
+    for (const field of root!.querySelectorAll<HTMLInputElement>('[data-palette-text]')) {
+      if (isHex(field.value)) field.removeAttribute('aria-invalid');
+      else field.setAttribute('aria-invalid', 'true');
+    }
     const invalid = colorKeys.some((key) => !isHex(profile.colors[key]));
     const concerns = invalid ? [] : warnings(safe, mode);
     warning.hidden = !invalid && !concerns.length;
@@ -152,6 +157,7 @@ export function bindAppearance() {
   }
   function clean(current: ThemeMode) {
     pending.delete(current);
+    imageErrors.delete(current);
     picks.get(current)?.bitmap.close();
     picks.delete(current);
   }
@@ -164,7 +170,7 @@ export function bindAppearance() {
       'click',
       () => {
         mode = button.dataset.appearanceMode === 'day' ? 'day' : 'night';
-        fail('');
+        fail(imageErrors.get(mode) ?? '');
         render();
       },
       opt,
@@ -233,6 +239,7 @@ export function bindAppearance() {
       const editing = mode,
         ticket = ++seq;
       pending.set(editing, ticket);
+      imageErrors.delete(editing);
       fail('');
       render();
       try {
@@ -248,10 +255,12 @@ export function bindAppearance() {
         draft[editing].image = 'custom';
       } catch (e) {
         if (!ctl.signal.aborted && pending.get(editing) === ticket) {
-          mode = editing;
-          render();
-          fail(e instanceof Error ? e.message : 'No se pudo preparar la imagen.');
-          focusSettingsField(file);
+          const message = e instanceof Error ? e.message : 'No se pudo preparar la imagen.';
+          imageErrors.set(editing, message);
+          if (mode === editing) {
+            fail(message);
+            if (document.activeElement === file) focusSettingsField(file);
+          }
         }
       } finally {
         if (pending.get(editing) === ticket) pending.delete(editing);

@@ -14,6 +14,7 @@ import {
 import { brasaIllustration } from '../brasa.js';
 import { brandWordmark } from '../brand.js';
 import { readable } from '../noctiva-theme-model.js';
+import { parseReviewedHourStrings } from '../domain/hours-range.ts';
 import { validateDesign } from '../domain/store-design.js';
 import {
   clave,
@@ -63,6 +64,8 @@ let guardado;
 let serverRevision = 0;
 let serverCapture = null;
 let serverDraft = null;
+const draftRecoveryTab = crypto.randomUUID();
+let captureGeneration = null;
 let serverReady = false;
 let selectedTemplate = null;
 let pendingTemplate = null;
@@ -81,7 +84,7 @@ function localizedStatus(node, source) {
   node.textContent = v2(source);
 }
 
-function saveServerDraft() {
+function saveServerDraft({ recoverDraft = false } = {}) {
   const status =
     document.getElementById('draft-save-status') ||
     (
@@ -97,33 +100,58 @@ function saveServerDraft() {
     capture: serverCapture,
     templateChoice: selectedTemplate,
   });
+  const snapshotGeneration = captureGeneration;
   saveQueue = saveQueue
     .catch(() => {})
     .then(async () => {
-      if (!serverReady || serverConflict)
-        throw new Error('Borrador no sincronizado. Recarga para revisar la versión guardada.');
-      const response = await fetch('/mis-tiendas/nueva/importar/borrador', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ revision: serverRevision, value: snapshot }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (response.status === 409) serverConflict = true;
-      if (!response.ok) throw new Error(data.error || 'No se pudo guardar en tu cuenta.');
-      serverRevision = data.revision;
+      // Capture the exact recovery generations before the request. A later
+      // failure (including in another tab) must never be treated as accepted.
+      const draftGenerations = snapshot.draft
+        ? (await actualizarRecuperacionesBorrador().catch(() => []))
+            .filter((entry) => sameRecoveryValue(entry.draft, snapshot.draft))
+            .map((entry) => entry.generation)
+        : [];
+      const captureKeys = snapshotGeneration
+        ? leerCapturasRecuperacion()
+            .filter((entry) => entry.key && sameRecoveryValue(entry.value, snapshot.capture))
+            .map((entry) => entry.key)
+        : [];
       try {
-        localStorage.setItem(
-          'pide-paga:alta-captura-sync:' + claveBorrador,
-          JSON.stringify({ revision: serverRevision, value: serverCapture }),
-        );
-      } catch {}
+        if (!serverReady || serverConflict)
+          throw new Error('Borrador no sincronizado. Recarga para revisar la versión guardada.');
+        const response = await fetch('/mis-tiendas/nueva/importar/borrador', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ revision: serverRevision, value: snapshot }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (response.status === 409) serverConflict = true;
+        if (!response.ok) throw new Error(data.error || 'No se pudo guardar en tu cuenta.');
+        serverRevision = data.revision;
+        guardado = snapshot.draft;
+      } catch (error) {
+        if (recoverDraft && snapshot.draft)
+          await recordarBorradorFallido(snapshot.draft).catch(() => {});
+        throw error;
+      }
+      if (draftGenerations.length)
+        await actualizarRecuperacionesBorrador((entries) =>
+          entries.filter(
+            (entry) =>
+              !draftGenerations.includes(entry.generation) ||
+              !sameRecoveryValue(entry.draft, snapshot.draft),
+          ),
+        ).catch(() => {});
+      confirmarCaptura(snapshotGeneration, snapshot.capture, captureKeys);
+      await mostrarRecuperacion().catch(() => {});
     });
   return saveQueue
     .then(() => {
       localizedStatus(status, 'Sincronizado');
     })
-    .catch((e) => {
+    .catch(async (e) => {
       localizedStatus(status, e.message);
+      await mostrarRecuperacion().catch(() => {});
       throw e;
     });
 }
@@ -671,9 +699,29 @@ function formularioComercio() {
             datos.horario[i],
             (v) => {
               datos.horario[i] = v;
+              datos.horarioRevision = 'pendiente';
             },
             { max: 80 },
           ),
+        ),
+        boton(
+          v2('Confirmar horario'),
+          () => {
+            const parsed = parseReviewedHourStrings(datos.horario);
+            if (!parsed.ok) {
+              datos.horarioRevision = 'pendiente';
+              const day = new Intl.DateTimeFormat(previewLang(), {
+                weekday: 'long',
+                timeZone: 'UTC',
+              }).format(new Date(Date.UTC(2024, 0, 1 + parsed.day)));
+              mensaje(v2('Revisa el horario de apertura.') + ' ' + day, true);
+              return;
+            }
+            datos.horarioRevision = 'confirmado';
+            cambio();
+            mensaje(v2('Horario confirmado.'));
+          },
+          'secundario',
         ),
       ),
     ),
@@ -2275,11 +2323,22 @@ function capturaLocal(valor) {
   if (progressive && serverReady) {
     if (valor !== undefined) {
       serverCapture = valor;
+      const previousGeneration = captureGeneration;
+      captureGeneration = crypto.randomUUID();
       try {
+        const prefix = 'pide-paga:alta-captura-pending:' + claveBorrador + ':';
         localStorage.setItem(
-          'pide-paga:alta-captura-sync:' + claveBorrador,
-          JSON.stringify({ revision: serverRevision, value: valor }),
+          prefix + captureGeneration,
+          JSON.stringify({
+            revision: serverRevision,
+            generation: captureGeneration,
+            updatedAt: Date.now(),
+            value: valor,
+          }),
         );
+        // A newer edit supersedes only this tab's earlier capture. Each
+        // immutable key is independent, so ACK cannot race with a new write.
+        if (previousGeneration) localStorage.removeItem(prefix + previousGeneration);
       } catch {}
       clearTimeout(captureTimer);
       captureTimer = setTimeout(() => {
@@ -2314,6 +2373,240 @@ function conectarDB() {
   });
 }
 
+// Capture and draft recovery are independent: a response to an earlier save
+// may not replace a more recent, still unsent edit.
+const sameRecoveryValue = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+
+// A read is not an acknowledgement: only the generation observed before a
+// successful POST may be deleted. Keep a distinct failed draft per editing tab.
+async function actualizarRecuperacionesBorrador(update = (entries) => entries) {
+  if (!claveBorrador) return [];
+  const db = await conectarDB();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction('tienda', 'readwrite');
+      const store = tx.objectStore('tienda');
+      const key = claveBorrador + ':recoveries';
+      const legacyKey = claveBorrador + ':recovery';
+      const current = store.get(key);
+      const legacy = store.get(legacyKey);
+      let entries;
+      // Requests in one IndexedDB transaction complete in request order.
+      legacy.onsuccess = () => {
+        const previous = Array.isArray(current.result) ? current.result : [];
+        const old = legacy.result;
+        entries = previous;
+        if (old?.localRecovery) {
+          const { localRecovery, ...draft } = old;
+          entries = [{ generation: crypto.randomUUID(), tab: null, draft }, ...entries];
+          store.delete(legacyKey);
+        }
+        entries = update(entries);
+        if (entries !== previous) {
+          if (entries.length) store.put(entries, key);
+          else store.delete(key);
+        }
+      };
+      tx.oncomplete = () => resolve(entries);
+      tx.onerror = tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+function recordarBorradorFallido(draft) {
+  // Save failures are recorded inside the same queue as the request. A later
+  // edit can replace this tab's recovery, never a different tab's copy.
+  return actualizarRecuperacionesBorrador((entries) => [
+    ...entries.filter((entry) => entry.tab !== draftRecoveryTab),
+    { generation: crypto.randomUUID(), tab: draftRecoveryTab, draft },
+  ]);
+}
+
+function leerRegistroCaptura(key, { strict = false } = {}) {
+  let raw;
+  try {
+    raw = localStorage.getItem(key);
+  } catch (error) {
+    if (strict) throw error;
+    return null;
+  }
+  try {
+    const record = JSON.parse(raw || 'null');
+    return record && Object.hasOwn(record, 'value') ? { raw, record } : null;
+  } catch {
+    // Invalid local data must not hide a different, valid recovery.
+    return null;
+  }
+}
+
+function leerCapturasRecuperacion({ strict = false } = {}) {
+  const recovered = [];
+  if (!claveBorrador) return recovered;
+  const sharedPending = 'pide-paga:alta-captura-pending:' + claveBorrador;
+  const pendingPrefix = sharedPending + ':';
+  const legacyKey = 'pide-paga:alta-captura-sync:' + claveBorrador;
+  const recoveredPrefix = 'pide-paga:alta-captura-recovered:' + claveBorrador + ':';
+  try {
+    // Older versions used shared keys. Migrate each into an immutable entry
+    // even if its value equals the remote, never replacing another edit.
+    for (const [source, prefix] of [
+      [sharedPending, pendingPrefix],
+      [legacyKey, recoveredPrefix],
+    ]) {
+      const legacy = leerRegistroCaptura(source, { strict });
+      if (!legacy) continue;
+      const { raw, record: old } = legacy;
+      const generation = crypto.randomUUID();
+      const fallback = { key: null, value: old.value, pending: source === sharedPending };
+      try {
+        localStorage.setItem(
+          prefix + generation,
+          JSON.stringify({ ...old, generation, updatedAt: old.updatedAt || 0 }),
+        );
+      } catch {
+        // If migration fails (e.g. quota), keep the original recoverable.
+        recovered.push(fallback);
+        continue;
+      }
+      // An older version may have written a new value in the meantime.
+      let current;
+      try {
+        current = localStorage.getItem(source);
+      } catch (error) {
+        if (strict) throw error;
+        recovered.push(fallback);
+        continue;
+      }
+      try {
+        if (current === raw) localStorage.removeItem(source);
+      } catch {
+        recovered.push(fallback);
+      }
+    }
+    for (const key of Object.keys(localStorage)) {
+      const pending = key.startsWith(pendingPrefix);
+      if (!pending && !key.startsWith(recoveredPrefix)) continue;
+      const entry = leerRegistroCaptura(key, { strict });
+      if (entry)
+        recovered.push({
+          key,
+          pending,
+          value: entry.record.value,
+          updatedAt: entry.record.updatedAt || 0,
+        });
+    }
+  } catch (error) {
+    if (strict) throw error;
+  }
+  // Prefer the newest known pending capture, then independent older copies.
+  return recovered.sort(
+    (a, b) => Number(b.pending) - Number(a.pending) || (b.updatedAt || 0) - (a.updatedAt || 0),
+  );
+}
+
+function confirmarCaptura(generation, value, keys) {
+  if (!generation || !claveBorrador) return;
+  try {
+    // Each copy has an immutable storage key. Only the matching generations
+    // observed before this acknowledged POST can be removed; a later writer
+    // uses a different key, even when the new content is identical.
+    for (const key of keys) {
+      const entry = leerRegistroCaptura(key);
+      if (entry && sameRecoveryValue(entry.record.value, value)) localStorage.removeItem(key);
+    }
+  } catch {}
+}
+
+async function copiaRecuperacion() {
+  // A downloadable snapshot must come from a complete read of both stores.
+  const drafts = await actualizarRecuperacionesBorrador();
+  const captures = leerCapturasRecuperacion({ strict: true })
+    .map((entry) => entry.value)
+    .filter((value, i, all) => all.findIndex((other) => sameRecoveryValue(value, other)) === i);
+  if (!drafts.length && !captures.length) return null;
+  const copia = { ...(drafts.at(-1)?.draft ?? {}), localRecovery: true };
+  if (drafts.length > 1) copia.additionalDrafts = drafts.slice(0, -1).map((entry) => entry.draft);
+  if (captures.length) copia.capture = captures[0];
+  if (captures.length > 1) copia.additionalCaptures = captures.slice(1);
+  return copia;
+}
+
+function recoverySection() {
+  let section = $('draft-recovery');
+  if (!section) {
+    section = nodo('div', '', 'panel');
+    section.id = 'draft-recovery';
+    $('mensaje').after(section);
+  }
+  return section;
+}
+
+function mostrarAvisoLecturaRecuperacion(section) {
+  if (section.querySelector('#draft-recovery-read-error')) return;
+  const warning = nodo('div');
+  warning.id = 'draft-recovery-read-error';
+  const notice = nodo('p', '', 'ayuda');
+  notice.setAttribute('role', 'status');
+  localizedStatus(
+    notice,
+    'No se ha podido leer toda la recuperación local. Una copia anterior podría no incluir los últimos cambios.',
+  );
+  const retry = boton('', () => void mostrarRecuperacion().catch(() => {}), 'secundario');
+  localizedStatus(retry, 'Reintentar lectura');
+  warning.append(notice, retry);
+  section.append(warning);
+}
+
+async function mostrarRecuperacion() {
+  if (!claveBorrador) return;
+  let copia;
+  try {
+    copia = await copiaRecuperacion();
+  } catch {
+    // Preserve the last complete snapshot and its download closure. A failed
+    // refresh must neither erase that backup nor replace it with a subset.
+    mostrarAvisoLecturaRecuperacion(recoverySection());
+    return;
+  }
+  if (!copia) {
+    $('draft-recovery')?.remove();
+    return;
+  }
+  const section = recoverySection();
+  const notice = nodo('p', '');
+  localizedStatus(
+    notice,
+    'Hay una copia local de cambios no sincronizados. Descárgala para recuperar tus datos sin sustituir el borrador de tu cuenta.',
+  );
+  const download = boton(
+    '',
+    async () => {
+      // Read the latest local recoveries, including edits in other tabs.
+      // Keep the last complete copy as a fallback, and flag a failed read.
+      try {
+        copia = (await copiaRecuperacion()) ?? copia;
+        section.querySelector('#draft-recovery-read-error')?.remove();
+      } catch {
+        mostrarAvisoLecturaRecuperacion(section);
+      }
+      const latest = copia;
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(latest, null, 2)], { type: 'application/json' }),
+      );
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'pide-paga-borrador-recuperacion.json';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
+    'secundario',
+  );
+  localizedStatus(download, 'Descargar copia de recuperación');
+  section.replaceChildren(notice, download);
+}
+
 async function persistir(valor, editorTarget = paso) {
   if (!claveBorrador) throw new Error('Sesión de tienda requerida.');
   if (progressive) {
@@ -2327,36 +2620,13 @@ async function persistir(valor, editorTarget = paso) {
       selectedTemplate = selectableTemplateId(remote.value?.templateChoice)
         ? remote.value.templateChoice
         : null;
-      try {
-        const local = JSON.parse(
-          localStorage.getItem('pide-paga:alta-captura-sync:' + claveBorrador) || 'null',
-        );
-        if (local?.revision === serverRevision) serverCapture = local.value;
-      } catch {}
       serverReady = true;
     }
     if (valor !== undefined) {
-      serverDraft = { ...valor, idPublicacion, editorPaso: editorTarget };
-      try {
-        await saveServerDraft();
-      } catch (error) {
-        const db = await conectarDB();
-        try {
-          await new Promise((resolve, reject) => {
-            const tx = db.transaction('tienda', 'readwrite');
-            tx.objectStore('tienda').put(
-              { ...serverDraft, localRecovery: true },
-              claveBorrador + ':recovery',
-            );
-            tx.oncomplete = resolve;
-            tx.onerror = tx.onabort = reject;
-          });
-        } finally {
-          db.close();
-        }
-        throw error;
-      }
-      return serverDraft;
+      const draftToSave = { ...valor, idPublicacion, editorPaso: editorTarget };
+      serverDraft = draftToSave;
+      await saveServerDraft({ recoverDraft: true });
+      return draftToSave;
     }
     // A browser-only legacy draft is not silently uploaded or overwritten.
     if (serverRevision > 0) return serverDraft;
@@ -2558,7 +2828,8 @@ $('siguiente').onclick = async () => {
       clearTimeout(editTimer);
       clearTimeout(captureTimer);
       serverDraft = null;
-      serverCapture = null;
+      capturaLocal(null);
+      clearTimeout(captureTimer);
       selectedTemplate = null;
       await saveServerDraft().catch(() => {});
     } else capturaLocal(null);
@@ -2602,6 +2873,7 @@ fetch('/mis-tiendas/nueva/importar/modo')
       guardado = anterior.value;
       $('reanudar').hidden = false;
     }
+    void mostrarRecuperacion().catch(() => {});
     if (asistente) {
       const captura = capturaLocal();
       if (captura?.web && guardado?.webBase) borradorWeb = structuredClone(guardado.webBase);

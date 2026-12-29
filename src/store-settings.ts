@@ -418,7 +418,7 @@ export function storeSettingsForm(
     new URLSearchParams({ api: '1', query: mapQuery || 'Reus' });
   const notice = feedback
     ? 'error' in feedback
-      ? `<p class="notice error" role="alert" tabindex="-1">${escape(feedback.error)}</p>`
+      ? `<p id="settings-server-error" class="notice error" role="alert" tabindex="-1">${escape(feedback.error)}</p>`
       : '<p class="notice success" role="status" data-notice-query="guardado">Ajustes guardados.</p>'
     : '';
   const focusField =

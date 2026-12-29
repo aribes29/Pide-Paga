@@ -1,11 +1,7 @@
 import { combinar } from './catalogo.mjs';
-import {
-  interpretarImagen,
-  regionesDescripcion,
-  regionesCategoria,
-  categoriaEnRecorte,
-} from './ocr-interpretar.mjs';
+import { regionesDescripcion, regionesCategoria, categoriaEnRecorte } from './ocr-interpretar.mjs';
 import { leerTexto } from './texto.mjs';
+import { extractCandidates, maxText } from './ocr-candidates.mjs';
 import { safeImageDimensions } from './web-identity.js';
 
 const assets = '/mis-tiendas/nueva/importar/ocr-assets/v1/';
@@ -14,7 +10,6 @@ const maxFiles = 5;
 const maxBytes = 10 * 1024 * 1024;
 const maxPages = 5;
 const maxBatchPages = 12;
-const maxText = 20_000;
 const maxDimension = 2600;
 const maxPixels = 5_000_000;
 const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -120,31 +115,6 @@ function pdfLines(content, viewport) {
       words: words.slice(0, 100),
     };
   });
-}
-
-function extractCandidates(lines, text, width, height, source) {
-  const reading = interpretarImagen({ lineas: lines, ancho: width, alto: height }, source);
-  // Reuse the text reader for explicitly labelled store metadata. Never introduce
-  // a second product for the same OCR reading or silently validate OCR prices.
-  const labelled = leerTexto(text.slice(0, maxText), source);
-  reading.tienda = {
-    ...reading.tienda,
-    ...Object.fromEntries(
-      Object.entries(labelled.tienda).filter(([k, v]) => v && (k !== 'tipo' || v !== 'otro')),
-    ),
-  };
-  reading.horario = labelled.horario;
-  reading.servicio = labelled.servicio;
-  if (!reading.productos.length && labelled.productos.length) {
-    reading.productos = labelled.productos.map((p) => ({
-      ...p,
-      verificar: true,
-      origenImagen: true,
-    }));
-    reading.dudas = [source + ': revisa los nombres y los precios reconocidos.'];
-  }
-  for (const product of reading.productos) product.verificar = true;
-  return reading;
 }
 
 function limitedCanvas(width, height, enlargement = 1) {

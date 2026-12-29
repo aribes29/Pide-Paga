@@ -14,6 +14,21 @@ def normalize(value):
     return re.sub('[^a-z0-9]', '', ''.join(c for c in value if unicodedata.category(c) != 'Mn'))
 
 
+def city_aliases(cities):
+    # Sidecar leaves the original geographical index untouched. An alias can
+    # refer to more than one canonical key, so keep all candidates.
+    aliases = collections.defaultdict(set)
+    for full_key, entries in cities.items():
+        for entry in entries:
+            if '/' not in entry[0]:
+                continue
+            for alias in entry[0].split('/'):
+                key = normalize(alias)
+                if key and key != full_key:
+                    aliases[key].add(full_key)
+    return {key: sorted(targets) for key, targets in sorted(aliases.items())}
+
+
 def load_index(archive):
     cities = collections.defaultdict(dict)
     postcodes = collections.defaultdict(dict)
@@ -56,5 +71,7 @@ if __name__ == '__main__':
     target = Path(__file__).resolve().parents[1] / 'src' / 'data' / 'es-localities.json'
     target.parent.mkdir(exist_ok=True)
     target.write_text(json.dumps(index, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
+    alias_target = target.with_name('es-locality-aliases.json')
+    alias_target.write_text(json.dumps(city_aliases(index['cities']), ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
     print('GeoNames archive SHA256:', hashlib.sha256(archive.read_bytes()).hexdigest())
     print('Cities/postal codes:', len(index['cities']), len(index['postcodes']), 'bytes:', target.stat().st_size)

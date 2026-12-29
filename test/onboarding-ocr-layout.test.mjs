@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { extractCandidates } from '../src/onboarding/ocr-candidates.mjs';
 import {
   interpretarImagen,
   regionesDescripcion,
@@ -106,4 +107,106 @@ test('missing categories only regroup adjacent same-column rows; never cross ano
     regions.map((r) => r.indices),
     [[0, 1], [3], [2]],
   );
+});
+
+const readOCR = (lines, text = lines.map((row) => row.text).join('\n')) =>
+  extractCandidates(lines, text, 600, 400, 'menu.png');
+
+test('OCR omits only raw doubts about geometrically associated names, prices and descriptions', () => {
+  const reading = readOCR([
+    line(word('Sopa', 20, 35), word('€5', 140, 35, 20)),
+    line(word('Verduras de temporada', 20, 49, 100, 10)),
+    line(word('Pasta', 20, 100), word('€8', 140, 100, 20)),
+    line(word('Tarta', 20, 140)),
+    line(word('€6', 140, 140, 20)),
+    line(word('Chocolate negro', 20, 154, 90, 10)),
+    line(word('Nombre: Tienda Demo', 320, 140, 120)),
+    line(word('Dato desconocido', 320, 160, 100)),
+    line(word('Recogida: quizás', 320, 180, 120)),
+    line(word('Lunes: 10:00–12:00', 320, 200, 130)),
+    line(word('Lunes: 14:00–18:00', 320, 220, 130)),
+  ]);
+  assert.deepEqual(
+    reading.productos.map((p) => [p.nombre, p.precioOriginal, p.descripcion]),
+    [
+      ['Sopa', '€5', 'Verduras de temporada'],
+      ['Pasta', '€8', ''],
+      ['Tarta', '€6', 'Chocolate negro'],
+    ],
+  );
+  assert.equal(reading.tienda.nombre, 'Tienda Demo');
+  assert.equal(reading.servicio.recogida, null);
+  assert.deepEqual(reading.horarioConflictos, [0]);
+  assert.ok(reading.dudas.some((d) => d.startsWith('Horario contradictorio para Lunes')));
+  assert.ok(reading.dudas.includes('Dato desconocido'));
+  assert.ok(reading.dudas.includes('Recogida: quizás'));
+  assert.ok(reading.dudas.some((d) => d.startsWith('Revisa los nombres y los precios de ')));
+  for (const resolved of ['Verduras de temporada', 'Tarta', '€6', 'Chocolate negro'])
+    assert.ok(!reading.dudas.includes(resolved), resolved);
+  assert.ok(reading.productos.every((p) => p.verificar && p.origenImagen));
+});
+
+test('OCR retains a duplicate unassociated line and doubt if geometry or text counts differ', () => {
+  const consumed = [
+    line(word('Sopa', 20, 35), word('€5', 140, 35, 20)),
+    line(word('Verduras de temporada', 20, 49, 100, 10)),
+  ];
+  const repeated = line(word('Verduras de temporada', 320, 160, 100, 10));
+  assert.ok(readOCR([...consumed, repeated]).dudas.includes(repeated.text));
+  assert.ok(
+    readOCR(consumed, 'Sopa €5\nVerduras de temporada\nVerduras de temporada').dudas.includes(
+      repeated.text,
+    ),
+  );
+  assert.ok(
+    readOCR([...consumed, repeated], 'Sopa €5\nVerduras de temporada').dudas.includes(
+      repeated.text,
+    ),
+  );
+});
+
+test('OCR never hides malformed price or labelled metadata doubts even if geometry associates them', () => {
+  const reading = readOCR([
+    line(word('Sopa', 20, 35), word('-5 €', 140, 35, 24)),
+    line(word('Parking: privado', 20, 49, 100, 10)),
+    line(word('Pasta 5–6 €', 20, 100, 120)),
+    line(word('Tarta', 20, 150), word('€3', 140, 150, 20), word('f', 210, 152, 3, 2)),
+  ]);
+  assert.ok(
+    reading.productos.some((p) => p.nombre === 'Sopa' && p.descripcion === 'Parking: privado'),
+  );
+  for (const unresolved of ['Sopa -5 €', 'Parking: privado', 'Pasta 5–6 €', 'Tarta €3 f'])
+    assert.ok(reading.dudas.includes(unresolved), unresolved);
+});
+
+test('OCR consumes each part of a split heading and description, preserving joined text', () => {
+  const reading = readOCR([
+    line(word('CHEF’S', 20, 10, 75, 25)),
+    line(word('Special', 21, 33, 45, 17)),
+    line(word('Sopa', 20, 70), word('€5', 140, 70, 20)),
+    line(word('Verduras de tempo-', 20, 84, 100, 10)),
+    line(word('rada', 20, 96, 40, 10)),
+  ]);
+  assert.equal(reading.productos[0].categoria, "Chef's Special");
+  assert.equal(reading.productos[0].descripcion, 'Verduras de temporada');
+  for (const resolved of ['CHEF’S', 'Special', 'Verduras de tempo-', 'rada'])
+    assert.ok(!reading.dudas.includes(resolved), resolved);
+});
+
+test('OCR suppression before the doubt cap preserves later unresolved text', () => {
+  const lines = Array.from({ length: 61 }, (_, i) => [
+    line(word('Sopa', 20, i * 40 + 10), word('€5', 140, i * 40 + 10, 20)),
+    line(word('Verduras de temporada', 20, i * 40 + 24, 100, 10)),
+  ]).flat();
+  lines.push(line(word('Dato desconocido', 320, 10, 120)));
+  const reading = extractCandidates(
+    lines,
+    lines.map((row) => row.text).join('\n'),
+    600,
+    3000,
+    'menu.png',
+  );
+  assert.equal(reading.productos.length, 61);
+  assert.ok(reading.dudas.includes('Dato desconocido'));
+  assert.ok(!reading.dudas.includes('Verduras de temporada'));
 });

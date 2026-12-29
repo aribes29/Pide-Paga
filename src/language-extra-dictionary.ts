@@ -404,6 +404,12 @@ export const extraTranslations = {
     de: 'Senden fehlgeschlagen. Dein Text bleibt zum erneuten Versuch erhalten.',
     nl: 'Verzenden mislukt. Je tekst blijft bewaard om opnieuw te proberen.',
   },
+  'No se pudo confirmar el envío. Conservamos el texto; consulta con un administrador de Pide-Paga si se registró antes de reintentar.':
+    {
+      fr: 'L’envoi n’a pas pu être confirmé. Votre texte est conservé ; demandez à un administrateur de Pide-Paga si la demande a été enregistrée avant de réessayer.',
+      de: 'Das Senden konnte nicht bestätigt werden. Dein Text bleibt erhalten; frage vor einem erneuten Versuch einen Pide-Paga-Administrator, ob die Anfrage erfasst wurde.',
+      nl: 'Verzending kon niet worden bevestigd. Je tekst blijft bewaard; vraag een beheerder van Pide-Paga of het verzoek is geregistreerd voordat je het opnieuw probeert.',
+    },
   'Solicitud de mejora enviada.': {
     fr: 'Demande d’amélioration envoyée.',
     de: 'Verbesserungsanfrage gesendet.',

@@ -111,6 +111,7 @@ export async function transcribeVoice(
   actorId: string,
   now: number,
   fetcher: typeof fetch = fetch,
+  clock: () => number = () => now,
 ): Promise<VoiceTranscriptionResult> {
   const audioMs = voiceAudioMs(audio);
   if (audioMs === null) return { ok: false, code: 'invalid-audio' };
@@ -120,6 +121,7 @@ export async function transcribeVoice(
     return { ok: false, code: 'unavailable' };
   let day: number;
   try {
+    now = clock();
     day = voiceDay(now);
     // Avoid requests crossing quota accounting window.
     if (now >= day + VOICE_DAY_MS - REQUEST_TIMEOUT_MS - 1000) return { ok: false, code: 'quota' };
@@ -181,12 +183,30 @@ export async function transcribeVoice(
     // A positive platform budget is not authorization for paid mode. The verified
     // paid configuration supplies a conservative, tax/FX-inclusive euro bound.
     // Unknown free balance on a paid account is treated as fully chargeable.
-    if (config.paid && !(await new D1ApiSpend(db).reserve('whisper', config.maxMicros, now))) {
+    const spending = new D1ApiSpend(db);
+    const spendId = config.paid
+      ? await spending.reserveTracked('whisper', config.maxMicros, now)
+      : null;
+    if (config.paid && !spendId) {
       // This attempt never reached the provider, so its voice quota can be released.
       await db
         .prepare('DELETE FROM voice_transcription_reservations WHERE id=? RETURNING id')
         .bind(reservation.id)
         .first();
+      return { ok: false, code: 'quota' };
+    }
+    // Recheck immediately before the provider call; no request may consume an expired quota window.
+    if (clock() >= day + VOICE_DAY_MS - REQUEST_TIMEOUT_MS - 1000) {
+      try {
+        await db
+          .prepare('DELETE FROM voice_transcription_reservations WHERE id=? RETURNING id')
+          .bind(reservation.id)
+          .first();
+      } finally {
+        // No provider call occurred. Release the independent monetary reservation
+        // even if the quota reservation could not be removed.
+        if (spendId) await spending.release(spendId);
+      }
       return { ok: false, code: 'quota' };
     }
   } catch {

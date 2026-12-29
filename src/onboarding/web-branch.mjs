@@ -138,14 +138,31 @@ const decode = (s) =>
   );
 const attrs = (tag) => {
   const result = Object.create(null);
-  for (const m of tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+  const name = /^<\/?[a-z][\w:-]*/i.exec(tag);
+  if (!name) return null;
+  const attribute = /\s+([^\s"'=<>`/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/y;
+  let offset = name[0].length;
+  while (offset < tag.length - 1) {
+    const space = /\s*/y;
+    space.lastIndex = offset;
+    space.exec(tag);
+    if (
+      tag[space.lastIndex] === '>' ||
+      (space.lastIndex === tag.length - 2 && tag[space.lastIndex] === '/')
+    )
+      break;
+    attribute.lastIndex = offset;
+    const m = attribute.exec(tag);
+    if (!m) return null;
+    offset = attribute.lastIndex;
     const key = m[1].toLowerCase();
-    if (Object.hasOwn(result, key)) return {};
-    result[key] = decode(m[2] ?? m[3]);
+    if (Object.hasOwn(result, key)) return null;
+    result[key] = decode(m[2] ?? m[3] ?? m[4] ?? '');
   }
   return result;
 };
 const own = (raw, source) => {
+  if (typeof raw !== 'string' || !raw.trim()) return '';
   try {
     const u = new URL(raw, source);
     if (
@@ -169,8 +186,10 @@ export function piemontesaIdentity(html, branch) {
     tokens
       .filter((token) => token.name === name && !token.closing)
       .map((token) => attrs(token.raw));
-  const canonicals = tags('link').filter((a) => a.rel === 'canonical');
+  const links = tags('link');
   const meta = tags('meta');
+  if (links.some((a) => a === null) || meta.some((a) => a === null)) return null;
+  const canonicals = links.filter((a) => a.rel === 'canonical');
   const titles = meta.filter((a) => a.property === 'og:title').map((a) => a.content);
   if (
     canonicals.length !== 1 ||
@@ -185,6 +204,10 @@ export function piemontesaIdentity(html, branch) {
     const token = tokens[i];
     if (token.closing || !token.raw) continue;
     const a = attrs(token.raw);
+    if (!a) {
+      if (['div', 'span', 'p'].includes(token.name)) return null;
+      continue;
+    }
     if (
       token.name === 'div' &&
       a['data-elementor-type'] === 'loop-item' &&
@@ -215,6 +238,7 @@ export function piemontesaIdentity(html, branch) {
     .map((a) => own(a.content, branch.url))
     .filter(Boolean);
   const logos = tags('img')
+    .filter(Boolean)
     .filter(
       (a) =>
         a.alt === 'La Piemontesa' &&

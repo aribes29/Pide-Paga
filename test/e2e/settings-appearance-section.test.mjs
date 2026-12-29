@@ -59,6 +59,38 @@ test(
       const day = editor.locator('[data-appearance-mode=day]');
       const night = editor.locator('[data-appearance-mode=night]');
       await night.click();
+      // Delay a synthetic image decoding error until the other appearance mode is visible.
+      await page.evaluate(() => {
+        const original = window.createImageBitmap;
+        window.createImageBitmap = () =>
+          new Promise((resolve, reject) => {
+            window.rejectImage = () => reject(new Error('Invalid image'));
+          });
+        window.restoreImageDecoder = () => {
+          window.createImageBitmap = original;
+        };
+      });
+      await editor.locator('[data-appearance-file]').setInputFiles({
+        name: 'invalid.png',
+        mimeType: 'image/png',
+        buffer: Buffer.from('not an image'),
+      });
+      await page.waitForFunction(() => typeof window.rejectImage === 'function');
+      await day.click();
+      await page.evaluate(() => window.rejectImage());
+      const imageError = editor.locator('[data-appearance-error]');
+      assert.equal(await imageError.isVisible(), false);
+      await night.click();
+      await imageError
+        .getByText('No se pudo abrir la imagen de cabecera.', { exact: true })
+        .waitFor();
+      await day.click();
+      assert.equal(await imageError.isVisible(), false);
+      await night.click();
+      assert.equal(await imageError.isVisible(), true);
+      await page.evaluate(() => window.restoreImageDecoder());
+      await editor.locator('[data-appearance-builtin]').click();
+      assert.equal(await imageError.isVisible(), false);
       const color = editor.locator('[data-palette-text=card]');
       const baseline = await color.inputValue();
       assert.equal(await editor.locator('[data-palette-text]').count(), 20);

@@ -44,6 +44,7 @@ type Shop = { slug: string; name: string; products: number; orders: number };
 export type PlatformPanelFeedback = {
   field: string;
   draft?: string;
+  rowDraft?: Record<string, string>;
   themeDraft?: PlatformTheme;
 };
 export function platformPanel(
@@ -69,7 +70,7 @@ export function platformPanel(
   merchantSse = false,
 ) {
   const value = (id: string, original = '') =>
-    feedback?.field === id ? (feedback.draft ?? original) : original;
+    feedback?.rowDraft?.[id] ?? (feedback?.field === id ? (feedback.draft ?? original) : original);
   const fieldAttrs = (id: string, help = '') => {
     const invalid = feedback?.field === id;
     const described = [help, invalid ? 'admin-error-' + id : ''].filter(Boolean).join(' ');

@@ -216,10 +216,10 @@ async function publish(
       (k) => ['bizum', 'tarjeta', 'efectivo', 'transferencia'].includes(k) && pay[k] === true,
     ),
   });
-  const extras = (x: unknown, max: number) =>
+  const extras = (x: unknown, max: number, nameLimit: number) =>
     list(x, max).map((e) => {
       const a = bag(e),
-        name = clean(a.nombre, 80),
+        name = clean(a.nombre, nameLimit),
         price = centimos(a.precio, true);
       if (!name || price === null)
         throw new Error('Todos los extras deben tener nombre y precio confirmado.');
@@ -233,7 +233,7 @@ async function publish(
   const validity = progressive ? estadosAlta(rows.map((p) => bag(p))) : [];
   const pending: { id: string; payload: string }[] = [];
   const seen = new Set<string>();
-  const global = extras(data.extrasGlobales, 24);
+  const global = extras(data.extrasGlobales, 24, 80);
   let rowBudget = 90 - global.length;
   let activeCount = 0;
   const entries = rows.flatMap((p, i) => {
@@ -283,7 +283,7 @@ async function publish(
         foto: bytes ? row.foto : '',
         extras: list(row.extras, 24).map((x) => {
           const e = bag(x);
-          return { nombre: clean(e.nombre, 80), precio: clean(e.precio, 32) };
+          return { nombre: clean(e.nombre, 100), precio: clean(e.precio, 32) };
         }),
       });
       pending.push({ id: crypto.randomUUID(), payload });
@@ -326,7 +326,7 @@ async function publish(
               })
             : null,
         photo: photo(row.foto, 500_000),
-        extras: extras(row.extras, 8),
+        extras: extras(row.extras, 8, 100),
         orderable: orderMode === 'full' || (orderMode === 'partial' && row.orderable === true),
       },
     ];

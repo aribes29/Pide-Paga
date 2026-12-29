@@ -74,6 +74,19 @@ test(
       await page.getByText('Order with the waiter', { exact: true }).waitFor();
       assert.equal(await page.locator('[data-live-buy]').count(), 1);
       assert.equal(await page.locator('[data-live-sold]').count(), 0);
+      raw.prepare('UPDATE store_products SET catalog_visible=0 WHERE id=?').run(beer);
+      await page
+        .locator('[data-live-product="' + beer + '"]')
+        .waitFor({ state: 'hidden', timeout: 30000 });
+      assert.ok(await page.locator('[data-live-product="' + meal + '"]').isVisible());
+      await page.waitForFunction(
+        () => document.querySelector('[data-live-count]')?.textContent === '1 option',
+      );
+      assert.equal(await page.locator('.catalog-grid>li:visible').count(), 1);
+      raw.prepare('UPDATE store_products SET catalog_visible=1 WHERE id=?').run(beer);
+      await page
+        .locator('[data-live-product="' + beer + '"]')
+        .waitFor({ state: 'visible', timeout: 30000 });
       raw.exec("UPDATE stores SET order_mode='full' WHERE slug='noctiva'");
       await page.locator('[data-order-mode=full]').waitFor({ timeout: 30000 });
       assert.equal(await page.locator('[data-live-buy]').count(), 2);

@@ -242,7 +242,7 @@ export async function orderModeRoute(
   const qrSettings = product
     ? ''
     : `<section id="service-table" class="merchant-settings service-mode-config" aria-labelledby="table-orders-title"><h3 id="table-orders-title">${serviceLabel('table')}</h3><p>${serviceLabel('tableHelp')}</p><p>${serviceLabel('tableCount')} <strong>${row.tables.length}</strong></p>${row.tables.length ? '' : `<p>${serviceLabel('noTable')}</p>`}<a href="${merchantPointsUrl(scope.slug)}">${serviceLabel('points')}</a><a href="${merchantNewPointUrl(scope.slug)}">${serviceLabel('create')}</a><form method="post" action="${path}"><label>${label('qr')} <select name="digital"><option value="1" ${row.table_orders_enabled === 1 ? 'selected' : ''} ${variantAttr(titles.qrEnabled)}>${titles.qrEnabled.es}</option><option value="0" ${row.table_orders_enabled === 0 ? 'selected' : ''} ${variantAttr(titles.qrPaused)}>${titles.qrPaused.es}</option></select></label><button name="action" value="table-orders" data-i18n="Guardar">Guardar</button></form></section>`;
-  const selectedCounter = counterDraft?.id ?? row.counter?.id ?? '';
+  const selectedCounter = counterDraft ? (counterDraft.id ?? '') : (row.counter?.id ?? '');
   const takeawayEnabled = counterDraft?.enabled ?? row.takeaway_enabled === 1;
   const takeawaySettings = product
     ? ''

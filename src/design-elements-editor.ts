@@ -159,7 +159,8 @@ function paintGeometry(){
   node.toggleAttribute('data-custom-selected',element.id===selected);
  }
  reportOverlaps();
- undo.disabled=!unlocked||history.length===0;
+ labelField.disabled=!unlocked||!selectedElement()||!!pending;
+ undo.disabled=!unlocked||history.length===0||!!pending;
  duplicate.disabled=!unlocked||!selectedElement()||elements().length>=24||!!pending;
  for(const btn of toolbox.querySelectorAll('[data-add-element]'))btn.disabled=!unlocked||elements().length>=24||!!pending;
  field.value=JSON.stringify(layout);
@@ -168,7 +169,7 @@ function selectElement(id){
  selected=id;
  elementSelect.value=id||'';
  const element=selectedElement();
- labelField.disabled=!unlocked||!element;labelField.value=element?.label||'';
+ labelField.value=element?.label||'';
  for(const button of toolbox.querySelectorAll('[data-custom-layer]'))button.disabled=!element||!unlocked;
  paintGeometry();
  dispatchElement('pide-paga:design-element-selected',element);
@@ -184,7 +185,7 @@ function renderElements(){
  document.dispatchEvent(new Event('pide-paga:workspace-changed'));
 }
 function removeElement(id){
- if(!unlocked)return;
+ if(!unlocked||pending)return;
  remember();layout.elements=elements().filter(e=>e.id!==id);selected=null;renderElements();toolboxMessage('Elemento eliminado. Puedes deshacerlo.');
 }
 function newId(){return 'element-'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);}
@@ -230,7 +231,7 @@ function cancelPlacement(){
  endPlacement();renderElements();toolboxMessage('Colocación cancelada.');toolboxToggle.focus();
 }
 function placeElement(){
- if(!pending||!unlocked)return;
+ if(!pending||!unlocked||elements().length>=24)return;
  remember();const el=pending;endPlacement();
  elements().push(el);selected=el.id;renderElements();toolboxMessage('Elemento añadido.');
  customLayer.querySelector('[data-custom-element="'+el.id+'"]')?.focus({preventScroll:true});
@@ -269,11 +270,12 @@ for(const button of toolbox.querySelectorAll('[data-add-element]'))button.onclic
 elementSelect.onchange=()=>selectElement(elementSelect.value||null);
 labelField.onchange=()=>{
  const el=selectedElement(),value=labelField.value.trim();
- if(!unlocked||!el||!value){if(el)labelField.value=el.label;return;}
+ if(!unlocked||pending||!el||!value){if(el)labelField.value=el.label;return;}
  remember();el.label=value;renderElements();
 };
 undo.onclick=()=>{
  if(!unlocked||!history.length)return;
+ if(pending)return;
  layout.elements=JSON.parse(history.pop());renderElements();toolboxMessage('Cambio deshecho.');
 };
 for(const button of toolbox.querySelectorAll('[data-custom-layer]'))button.onclick=()=>{

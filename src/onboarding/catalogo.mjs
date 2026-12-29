@@ -333,6 +333,7 @@ export function combinar(lecturas) {
           precioConflicto: conflicto,
           ...(conflicto
             ? {
+                precioConfirmado: false,
                 preciosCandidatos: [
                   ...new Map(
                     [anterior, ficha]

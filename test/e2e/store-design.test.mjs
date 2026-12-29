@@ -137,7 +137,9 @@ test(
         await page.locator('[data-design-ghost]').waitFor();
         await page.locator('[data-place-element]').click();
       }
+      assert.equal(await page.locator('[data-element-label]').isEnabled(), true);
       await page.locator('[data-add-element=text]').click();
+      assert.equal(await page.locator('[data-element-label]').isDisabled(), true);
       // Near the left edge, guides appear and snap is optional.
       await page.locator('[data-design-snap]').check();
       const bounds = await page.locator('.custom-design-layer').boundingBox();
@@ -150,6 +152,7 @@ test(
       await page.locator('[data-design-snap]').uncheck();
       await page.locator('[data-design-ghost]').press('Escape');
       assert.equal(await page.locator('[data-design-ghost]').count(), 0);
+      assert.equal(await page.locator('[data-element-label]').isEnabled(), true);
       assert.equal(await page.locator('[data-custom-element]').count(), 8);
       const extras = () =>
         page
@@ -192,8 +195,94 @@ test(
         'El importe debe ser positivo.',
       );
       await dialog.locator('[data-improvement-text]').fill('La fecha debe ser futura.');
+      // Simulate a hung transport, accelerating only the specific 30-second deadline.
+      await page.evaluate(() => {
+        const originalFetch = window.fetch;
+        const originalTimeout = window.setTimeout;
+        window.hungRequests = 0;
+        window.requestDeadline = 0;
+        window.fetch = (input, options) => {
+          if (!String(input).endsWith('/solicitud')) return originalFetch(input, options);
+          window.hungRequests++;
+          return new Promise((resolve, reject) => {
+            options.signal?.addEventListener('abort', () => reject(options.signal.reason), {
+              once: true,
+            });
+          });
+        };
+        window.setTimeout = (callback, delay, ...args) => {
+          if (delay === 30000) {
+            window.requestDeadline++;
+            return originalTimeout(callback, 100, ...args);
+          }
+          return originalTimeout(callback, delay, ...args);
+        };
+        window.restoreTransport = () => {
+          window.fetch = originalFetch;
+          window.setTimeout = originalTimeout;
+        };
+      });
+      // The merchant must be directed to an administrator in every supported language.
+      // Start with the transcribed and edited request already open, then reopen
+      // the dialog to select the remaining languages through the real UI.
+      const failedSendNotices = [
+        [
+          'es',
+          'No se pudo confirmar el envío. Conservamos el texto; consulta con un administrador de Pide-Paga si se registró antes de reintentar.',
+        ],
+        [
+          'en',
+          'Sending could not be confirmed. Your text is preserved; ask a Pide-Paga administrator whether the request was recorded before retrying.',
+        ],
+        [
+          'ca',
+          'No s’ha pogut confirmar l’enviament. Conservem el text; consulta amb un administrador de Pide-Paga si s’ha registrat abans de tornar-ho a provar.',
+        ],
+        [
+          'fr',
+          'L’envoi n’a pas pu être confirmé. Votre texte est conservé ; demandez à un administrateur de Pide-Paga si la demande a été enregistrée avant de réessayer.',
+        ],
+        [
+          'de',
+          'Das Senden konnte nicht bestätigt werden. Dein Text bleibt erhalten; frage vor einem erneuten Versuch einen Pide-Paga-Administrator, ob die Anfrage erfasst wurde.',
+        ],
+        [
+          'nl',
+          'Verzending kon niet worden bevestigd. Je tekst blijft bewaard; vraag een beheerder van Pide-Paga of het verzoek is geregistreerd voordat je het opnieuw probeert.',
+        ],
+      ];
+      for (const [index, [language, notice]] of failedSendNotices.entries()) {
+        if (index) {
+          await dialog.locator('[data-improvement-close]').click();
+          await picker.selectOption(language);
+          await page.locator('[data-element-request="' + added[7].id + '"]').click();
+          await dialog.waitFor();
+          await dialog.locator('[data-improvement-text]').fill('La fecha debe ser futura.');
+        }
+        await dialog.locator('[data-improvement-send]').click();
+        await dialog.getByText(notice, { exact: true }).waitFor();
+        assert.equal(
+          await dialog.locator('[data-improvement-text]').inputValue(),
+          'La fecha debe ser futura.',
+        );
+        assert.equal(await dialog.locator('[data-improvement-text]').isEnabled(), true);
+        assert.equal(await dialog.locator('[data-improvement-close]').isEnabled(), true);
+        assert.equal(await dialog.locator('[data-improvement-send]').isEnabled(), true);
+        assert.deepEqual(await page.evaluate(() => [window.hungRequests, window.requestDeadline]), [
+          index + 1,
+          index + 1,
+        ]);
+      }
+      await page.evaluate(() => window.restoreTransport());
+      // A retry is always explicit; no request was stored by the simulated transport.
+      assert.equal(
+        raw.prepare('SELECT COUNT(*) AS count FROM design_improvement_requests').get().count,
+        0,
+      );
       await dialog.locator('[data-improvement-send]').click();
       await dialog.waitFor({ state: 'hidden' });
+      await page.getByText('Verbeterverzoek verzonden.', { exact: true }).waitFor();
+      await picker.selectOption('es');
       await page.getByText('Solicitud de mejora enviada.', { exact: true }).waitFor();
       const sent = raw
         .prepare('SELECT element_id,request_text,status FROM design_improvement_requests')

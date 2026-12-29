@@ -286,15 +286,18 @@ export async function invitationRedemption(
   if (
     !tokenPattern.test(token) ||
     (action === 'inspect'
-      ? !matchesFields(data, ['action', 'token'])
+      ? !matchesFields(data, ['action', 'token', 'context'])
       : action !== 'accept' ||
-        !matchesFields(data, ['action', 'token', 'confirm']) ||
+        !matchesFields(data, ['action', 'token', 'confirm', 'context']) ||
         data.get('confirm') !== '1')
   )
     return { response: json({ error: 'Campos no válidos.' }, 422) };
   const identity = await readInvitationProof(db, proofHash, now);
   if (!identity)
     return { response: json({ error: 'Identifícate con Google para continuar.' }, 401) };
+  // Bind the confirmation to the exact proof rendered with this page.
+  if (data.get('context') !== (await invitationTokenHash('invitation-page:' + proofHash)))
+    return { response: json({ error: unavailable }, 409) };
   const allowed = await consumeBudget(
     db,
     'team-link-recipient',

@@ -232,7 +232,7 @@ for(const root of document.querySelectorAll('[data-directory]:not([data-director
   function useDistances(rows,label){
     distances=new Map(rows.map(d=>[d.slug,d]));
     if(originLabel){if(label){originLabel.removeAttribute('data-i18n');originLabel.textContent=label;originLabel.title=label;}else{originLabel.setAttribute('data-i18n','A tu alrededor');originLabel.textContent='A tu alrededor';originLabel.removeAttribute('title');}}
-    if(status)status.textContent='';if(placeStatus)placeStatus.textContent='';if(placeOptions)placeOptions.replaceChildren();if(locality)locality.value=label||'';
+    if(status)status.textContent='';if(placeStatus)placeStatus.textContent='';if(placeOptions)placeOptions.replaceChildren();if(locality&&!label)locality.value='';
     if(placeForm)placeForm.closest('details').open=false;
     filter();
   }

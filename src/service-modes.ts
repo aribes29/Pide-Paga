@@ -86,7 +86,7 @@ export function serviceSettingsCards(base: string, settings: ServiceSettings | n
       <div class="service-settings-actions"><a class="settings-action-link" href="${escape(base)}/modalidad-pedidos#service-table">${serviceLabel('configure')}</a><a class="settings-action-link" href="${escape(merchantPointsUrl(slug))}">${serviceLabel('points')}</a></div>
     </section>
     <section class="settings-subcard service-settings-card" data-takeaway-service>${serviceHead('takeaway', counterState)}
-      <p>${serviceLabel('takeawayHelp')}</p>${settings.counter ? `<p>${serviceLabel('counter')}: <strong>${escape(settings.counter.name ?? settings.counter.code)}</strong> · ${escape(settings.counter.code)}</p>` : `<p>${serviceLabel('noCounter')}</p>`}
+      <p>${serviceLabel('takeawayHelp')}</p>${settings.counter ? `<p>${serviceLabel('counter')}: <strong>${escape(settings.counter.name ?? settings.counter.code)}</strong> · ${escape(settings.counter.code)}</p>` : `<p>${serviceLabel(settings.pickups.length ? 'selectCounter' : 'noCounter')}</p>`}
       <div class="service-settings-actions"><a class="settings-action-link" href="${escape(base)}/modalidad-pedidos#service-takeaway">${serviceLabel('configure')}</a><a class="settings-action-link" href="${escape(settings.pickups.length ? merchantPointsUrl(slug) : merchantNewPointUrl(slug))}">${serviceLabel(settings.pickups.length ? 'points' : 'create')}</a></div>
     </section></div>`;
 }

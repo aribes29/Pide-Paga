@@ -90,6 +90,19 @@ test('session policies are admin-only, bounded, audited and apply to new session
     ]) {
       assert.equal((await post(admin, invalid)).status, 422);
     }
+    const rejected = await post(admin, values('customer', 180, 90, 120));
+    assert.equal(rejected.status, 422);
+    const rejectedHtml = await rejected.text();
+    for (const [field, value] of [
+      ['idle_minutes', '180'],
+      ['absolute_minutes', '90'],
+      ['poll_seconds', '120'],
+    ]) {
+      assert.match(
+        rejectedHtml,
+        new RegExp('id="session-customer-' + field + '"[^>]*value="' + value + '"'),
+      );
+    }
     assert.equal(row('customer').idle_minutes, 120);
     const saved = await post(admin, values('customer', 60, 90, 120));
     assert.equal(saved.status, 303);

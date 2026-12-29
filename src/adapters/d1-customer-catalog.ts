@@ -56,7 +56,81 @@ type CartItem = {
   has_photo: number;
   available: boolean;
   digital_disabled?: number;
+  price_pending?: number;
 };
+// SQLite lower() is ASCII-only by default. Fold the composed accents and
+// combining marks used in our six UI languages before matching an accent-free
+// query; preserve SQL pagination and category restriction. Both columns are
+// fixed literals and never supplied by a caller.
+const catalogFoldSql = (
+  column: 'name' | 'description',
+) => `replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(lower(${column}),
+          'á','a'),
+          'Á','a'),
+          'é','e'),
+          'É','e'),
+          'í','i'),
+          'Í','i'),
+          'ó','o'),
+          'Ó','o'),
+          'ú','u'),
+          'Ú','u'),
+          'ü','u'),
+          'Ü','u'),
+          'ñ','n'),
+          'Ñ','n'),
+          'à','a'),
+          'À','a'),
+          'è','e'),
+          'È','e'),
+          'ì','i'),
+          'Ì','i'),
+          'ò','o'),
+          'Ò','o'),
+          'ù','u'),
+          'Ù','u'),
+          'ç','c'),
+          'Ç','c'),
+          'ä','a'),
+          'Ä','a'),
+          'ë','e'),
+          'Ë','e'),
+          'ï','i'),
+          'Ï','i'),
+          'ö','o'),
+          'Ö','o'),
+          'â','a'),
+          'Â','a'),
+          'ê','e'),
+          'Ê','e'),
+          'î','i'),
+          'Î','i'),
+          'ô','o'),
+          'Ô','o'),
+          'û','u'),
+          'Û','u'),
+          'ã','a'),
+          'Ã','a'),
+          'õ','o'),
+          'Õ','o'),
+          'å','a'),
+          'Å','a'),
+          'ÿ','y'),
+          'Ÿ','y'),
+          'ý','y'),
+          'Ý','y'),
+          '̀',''),
+          '́',''),
+          '̂',''),
+          '̃',''),
+          '̈',''),
+          '̊',''),
+          '̧',''),
+          'ẞ','ß'),
+          'Æ','æ'),
+          'Œ','œ'),
+          'Ø','ø'),
+          'Ł','ł')`;
 const available = 'deleted_at IS NULL AND catalog_visible=1';
 export const customerCatalog = (db: Database) => ({
   async stores() {
@@ -96,13 +170,27 @@ export const customerCatalog = (db: Database) => ({
     ];
   },
   async list(slug: string, page: number, category: string | null, search = '') {
+    const normalized = search.normalize('NFD').toLowerCase().replace(/\p{M}/gu, '');
     const { results } = await db
       .prepare(
         `SELECT id,name,short_name,badge_color,description,ingredients,quantity_milli,unit,price_cents,sale_units,digital_orderable,(photo_type IS NOT NULL) AS has_photo,
         EXISTS(SELECT 1 FROM store_available_product_extras e WHERE e.store_slug=store_products.store_slug AND e.product_id=store_products.id) AS has_extras
-      FROM store_products WHERE store_slug=? AND ${available} AND (? IS NULL OR catalog_category=?) AND (?='' OR instr(lower(name),lower(?))>0 OR instr(lower(description),lower(?))>0) ORDER BY created_at DESC,id DESC LIMIT 25 OFFSET ?`,
+      FROM store_products WHERE store_slug=? AND ${available} AND (? IS NULL OR catalog_category=?)
+      AND (?='' OR instr(lower(name),lower(?))>0 OR instr(lower(description),lower(?))>0
+      OR (?<>'' AND (instr(${catalogFoldSql('name')},?)>0 OR instr(${catalogFoldSql('description')},?)>0))) ORDER BY created_at DESC,id DESC LIMIT 25 OFFSET ?`,
       )
-      .bind(slug, category, category, search, search, search, (page - 1) * 24)
+      .bind(
+        slug,
+        category,
+        category,
+        search,
+        search,
+        search,
+        normalized,
+        normalized,
+        normalized,
+        (page - 1) * 24,
+      )
       .all<CustomerProduct>();
     return { products: results.slice(0, 24), next: results.length > 24 };
   },
@@ -208,6 +296,7 @@ export const customerCatalog = (db: Database) => ({
       .prepare(
         `SELECT c.product_id AS id,c.name,c.price_cents,c.sale_units,c.units,c.variant,c.extras_label,CASE WHEN EXISTS(SELECT 1 FROM store_digital_products d WHERE d.store_slug=c.store_slug AND d.id=c.product_id) THEN c.available ELSE 0 END AS available,
       CASE WHEN p.id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM store_digital_products d WHERE d.store_slug=c.store_slug AND d.id=c.product_id) THEN 1 ELSE 0 END AS digital_disabled,
+      CASE WHEN p.price_cents=0 AND p.sale_units=0 THEN 1 ELSE 0 END AS price_pending,
       (SELECT json_group_array(json_set(j.value,'$.label',coalesce(e.label,json_extract(j.value,'$.name'))))
        FROM json_each(c.extras_snapshot) j
        LEFT JOIN store_extras e ON e.store_slug=c.store_slug AND e.id=json_extract(j.value,'$.id')) AS extras_snapshot,
