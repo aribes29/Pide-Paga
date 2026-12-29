@@ -56,7 +56,8 @@ test(
             res.end(Buffer.from(await response.arrayBuffer()));
           } catch (error) {
             res.writeHead(500);
-            res.end(String(error));
+            console.error('Fixture request failed', error);
+            res.end('Fixture request failed');
           }
         });
         servers.push(server);

@@ -81,7 +81,8 @@ test(
           res.end(Buffer.from(await response.arrayBuffer()));
         } catch (error) {
           res.writeHead(500);
-          res.end(String(error));
+          console.error('Fixture request failed', error);
+          res.end('Fixture request failed');
         }
       });
       await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));

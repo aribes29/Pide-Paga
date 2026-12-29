@@ -54,7 +54,7 @@ test('layout rejects arbitrary CSS and invalid ranges', () => {
     assert.ok(value);
     const markup = designElementsMarkup(value);
     assert.match(markup, /&lt;script&gt;test&lt;\/script&gt;/);
-    assert.doesNotMatch(markup, /<script>/);
+    assert.doesNotMatch(markup, /<script\b/i);
     assert.match(markup, type === 'select' ? /<select/ : new RegExp('type="' + type + '"'));
     if (type === 'radio') assert.equal((markup.match(/<input type="radio"/g) ?? []).length, 2);
   }
@@ -64,7 +64,7 @@ test('layout rejects arbitrary CSS and invalid ranges', () => {
   });
   assert.equal(clean.elements[0].url, undefined);
   assert.match(designElementsMarkup(clean), /&lt;script&gt;test&lt;\/script&gt;/);
-  assert.doesNotMatch(designElementsMarkup(clean), /<script>|onclick|https:\/\/example/);
+  assert.doesNotMatch(designElementsMarkup(clean), /<script\b|onclick|https:\/\/example/i);
   assert.match(layoutCss(layout), /translate\(10%,15px\)/);
 });
 test('master versions and drafts affect new shops only; store ownership, stale revision, published layout', async () => {

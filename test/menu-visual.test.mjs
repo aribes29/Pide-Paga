@@ -98,7 +98,7 @@ test('menu editor configuration constrained, fictional examples escaped and non-
   for (const id of ['brasa', 'cafe', 'cocktail']) {
     const sample = demoMenu(id, { palette: 'sage', categories: ['<script>unsafe</script>'] });
     assert.match(sample, /&lt;script&gt;unsafe&lt;\/script&gt;/);
-    assert.doesNotMatch(sample, /<script>|<form|action=/);
+    assert.doesNotMatch(sample, /<script\b|<form\b|action=/i);
     assert.match(sample, /No se realizan pedidos reales/);
     assert.match(sample, /disabled class="demo-order-action"/);
     assert.match(sample, /data-i18n-variants=/);
@@ -226,7 +226,10 @@ test('four remaining masters use localized independent sample data, no operation
   for (const id of ['general', 'noctiva', 'pastry', 'restaurant']) {
     const sample = demoMenu(id, { palette: 'sage' });
     assert.match(sample, /No se realizan pedidos reales/);
-    assert.doesNotMatch(sample, /<script>|<form|action=|Abierto ahora|Alérgenos:|Entrega en 15/);
+    assert.doesNotMatch(
+      sample,
+      /<script\b|<form\b|action=|Abierto ahora|Alérgenos:|Entrega en 15/i,
+    );
     assert.ok((sample.match(/data-demo-product=/g) || []).length >= 5);
     assert.match(sample, /&quot;nl&quot;:/);
     assert.match(sample, /disabled class="demo-order-action"/);

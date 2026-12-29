@@ -315,9 +315,35 @@ test(
       const createBox = await createStore.boundingBox();
       assert.ok(heading && createBox && createBox.x > heading.x && createBox.height >= 44);
       await createStore.click();
-      await page.getByRole('textbox', { name: 'Nombre de la tienda' }).fill('Café de prueba');
-      await page.getByRole('button', { name: 'Guardar tienda' }).click();
-      await page.waitForURL(localOrigin + '/tiendas/cafe-de-prueba');
+      // The progressive wizard is now the only supported creation flow.
+      await page.getByRole('button', { name: 'No tengo página web', exact: true }).click();
+      await page.getByRole('button', { name: 'Introducir a mano', exact: true }).click();
+      await page.getByRole('combobox', { name: 'Tipo de comercio' }).selectOption('otro');
+      await page.getByRole('button', { name: 'Confirmar categoría' }).click();
+      await page.getByRole('button', { name: 'Carta y pedidos', exact: true }).click();
+      await page.getByRole('textbox', { name: 'Nombre del comercio' }).fill('Café de prueba');
+      await page.getByRole('button', { name: 'Guardar y continuar' }).click();
+      await page.getByRole('button', { name: 'Configurar más tarde' }).click();
+      await page.getByRole('button', { name: 'Configurar más tarde' }).click();
+      await page.getByRole('button', { name: 'Ver mi tienda' }).click();
+      await page.locator('#siguiente').click();
+      await page
+        .getByRole('checkbox', {
+          name: 'Confirmo publicar solo los productos válidos y guardar los pendientes.',
+        })
+        .check();
+      const created = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === '/mis-tiendas/nueva/importar/publicar' &&
+          response.request().method() === 'POST',
+      );
+      await page.getByRole('button', { name: 'Crear tienda con este catálogo' }).click();
+      const result = await created;
+      assert.equal(result.status(), 201);
+      assert.equal((await result.json()).location, '/tiendas/cafe-de-prueba');
+      await page.waitForURL((url) => !url.pathname.startsWith('/mis-tiendas/nueva/importar'));
+      // The wizard opens the customer view; resume this merchant workspace test.
+      await page.goto(localOrigin + '/tiendas/cafe-de-prueba');
       assert.equal(
         await page.getByRole('heading', { name: 'Café de prueba', exact: true }).count(),
         1,
@@ -343,7 +369,7 @@ test(
           });
         });
         await page.getByRole('link', { name: 'Ajustes', exact: true }).click();
-        const form = page.getByRole('region', { name: 'Ubicación, reparto y horario' });
+        const form = page.locator('[data-store-settings]');
         const range = form.getByRole('slider', { name: 'Radio de reparto' });
         await form.getByLabel('Dirección', { exact: true }).fill('Carrer de prova 22, Reus');
         assert.equal(await range.isVisible(), false);
@@ -358,6 +384,9 @@ test(
           .waitFor();
         await form.getByLabel('Latitud', { exact: true }).fill('41,1498');
         await form.getByLabel('Longitud', { exact: true }).fill('1,1055');
+        const hoursSummary = form.locator('summary').filter({ hasText: 'Horario semanal' });
+        if (!(await hoursSummary.locator('..').evaluate((details) => details.open)))
+          await hoursSummary.click();
         const monday = form.getByRole('group', { name: 'Lunes', exact: true });
         await monday.getByRole('switch', { name: 'Abrir el lunes' }).check();
         await monday.getByLabel('Apertura 1').fill('09:00');
@@ -388,7 +417,12 @@ test(
           'Carrer de prova 22, Reus',
         );
         assert.equal(await range.inputValue(), '7');
+        if (!(await hoursSummary.locator('..').evaluate((details) => details.open)))
+          await hoursSummary.click();
         assert.equal(await monday.getByLabel('Apertura 1').inputValue(), '09:00');
+        const deliverySummary = form.locator('summary').filter({ hasText: 'Cómo entregas' });
+        if (!(await deliverySummary.locator('..').evaluate((details) => details.open)))
+          await deliverySummary.click();
         await assertViewportFits(page);
         assert.equal(requests, 0, 'Google solo se carga a petición');
         await form.getByRole('button', { name: 'Cargar Google Maps' }).click();
@@ -763,8 +797,9 @@ test(
         await page.setViewportSize({ width, height: 844 });
         assert.ok(sameRow(await options.first().boundingBox(), await settings.boundingBox()));
         const measured = await nav.evaluate((el) => {
-          const first = el.firstElementChild,
-            last = el.lastElementChild;
+          const links = [...el.querySelectorAll('a.merchant-nav-link')];
+          const first = links[0],
+            last = links.at(-1);
           const frame = el.getBoundingClientRect();
           // Font metrics and native scrollbars can differ across Chromium builds.
           el.scrollLeft = 0;
@@ -773,8 +808,8 @@ test(
           const end = last.getBoundingClientRect();
           el.scrollLeft = 0;
           return {
-            startVisible: start.left >= frame.left && start.right <= frame.right,
-            endVisible: end.left >= frame.left && end.right <= frame.right,
+            startVisible: start.left >= frame.left - 1 && start.right <= frame.right + 1,
+            endVisible: end.left >= frame.left - 1 && end.right <= frame.right + 1,
             startHeight: start.height,
             endHeight: end.height,
           };

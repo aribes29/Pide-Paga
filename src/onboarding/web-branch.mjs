@@ -8,16 +8,113 @@ const slug = (s) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
 
+// Tokenize bounded input without joining fragments after removing markup. Comments,
+// raw-text elements, and inert templates cannot manufacture an identity tag.
+const rawTextTags = new Set([
+  'script',
+  'style',
+  'noscript',
+  'textarea',
+  'title',
+  'xmp',
+  'iframe',
+  'noembed',
+  'noframes',
+]);
+// A linear quote-aware scan: unlike a filtering regexp, malformed tags
+// cannot join fragments or make backtracking expand with input size.
+function tagEnd(html, start) {
+  let quote = '';
+  for (let i = start; i < html.length; i++) {
+    const char = html[i];
+    if (quote) {
+      if (char === quote) quote = '';
+    } else if (char === '"' || char === "'") quote = char;
+    else if (char === '>') return i + 1;
+    else if (char === '<') return -1;
+  }
+  return -1;
+}
+function identityTokens(html) {
+  if (typeof html !== 'string' || html.length > 1024 * 1024) return null;
+  const tokens = [];
+  const tagPattern = /<(\/?)([a-z][\w:-]*)(?=[\t\n\f\r />])/iy;
+  const declarationPattern = /<!doctype(?=[\t\n\f\r >])/iy;
+  const commentClose = /--!?>/g;
+  let pos = 0;
+  let templateDepth = 0;
+  let steps = 0;
+  while (pos < html.length) {
+    if (++steps > 100000) return null;
+    if (html[pos] !== '<') {
+      const next = html.indexOf('<', pos);
+      const end = next < 0 ? html.length : next;
+      if (!templateDepth) tokens.push({ text: html.slice(pos, end) });
+      pos = end;
+      continue;
+    }
+    if (html.startsWith('<!--', pos)) {
+      commentClose.lastIndex = pos + 4;
+      if (!commentClose.exec(html)) return null;
+      pos = commentClose.lastIndex;
+      continue;
+    }
+    declarationPattern.lastIndex = pos;
+    if (declarationPattern.exec(html)) {
+      pos = tagEnd(html, declarationPattern.lastIndex);
+      if (pos < 0) return null;
+      continue;
+    }
+    tagPattern.lastIndex = pos;
+    const tag = tagPattern.exec(html);
+    if (!tag) return null;
+    const start = pos;
+    pos = tagEnd(html, tagPattern.lastIndex);
+    if (pos < 0) return null;
+    const raw = html.slice(start, pos);
+    const name = tag[2].toLowerCase();
+    const closing = Boolean(tag[1]);
+    if (name === 'plaintext') return null;
+    if (!closing && rawTextTags.has(name)) {
+      // HTML raw-text end tags also terminate when they have whitespace or
+      // attributes after the name; never inspect apparent tags inside the body.
+      const endTag = new RegExp('</' + name + '(?=[\\t\\n\\f\\r />])', 'gi');
+      endTag.lastIndex = pos;
+      const end = endTag.exec(html);
+      if (!end) return null;
+      if (!templateDepth && name === 'script')
+        tokens.push({ name, raw, scriptBody: html.slice(pos, end.index) });
+      pos = tagEnd(html, endTag.lastIndex);
+      if (pos < 0) return null;
+      continue;
+    }
+    if (name === 'template') {
+      if (closing) {
+        if (!templateDepth) return null;
+        templateDepth--;
+      } else if (++templateDepth > 64) return null;
+      continue;
+    }
+    if (!templateDepth) tokens.push({ name, closing, raw });
+  }
+  return templateDepth ? null : tokens;
+}
+
 export function piemontesaBranch(html, source) {
   const u = new URL(source);
   if (u.hostname !== 'lapiemontesa.com' || u.pathname !== '/carta/') return null;
   const branch = u.searchParams.get('restaurante');
   if (!branch || !/^[a-z0-9_-]{1,60}$/.test(branch)) return null;
-  const declarations = [
-    ...html.matchAll(
-      /<script>window\.dataLayer=window\.dataLayer\|\|\[\];dataLayer\.push\(\{restaurante:"([^"<>\\]{1,120})",restaurante_id:\d{1,8}\}\);<\/script>/g,
-    ),
-  ];
+  const tokens = identityTokens(html);
+  if (!tokens) return null;
+  const declarations = tokens
+    .filter((token) => token.raw === '<script>' && token.scriptBody !== undefined)
+    .map((token) =>
+      /^window\.dataLayer=window\.dataLayer\|\|\[\];dataLayer\.push\(\{restaurante:"([^"<>\\]{1,120})",restaurante_id:\d{1,8}\}\);$/.exec(
+        token.scriptBody,
+      ),
+    )
+    .filter(Boolean);
   if (declarations.length !== 1) return null;
   const name = declarations[0][1].trim();
   const id = slug(name);
@@ -66,16 +163,14 @@ const own = (raw, source) => {
 };
 
 export function piemontesaIdentity(html, branch) {
-  const clean = html
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(
-      /<(?:script|style|template|noscript)\b[^>]*>[\s\S]*?<\/(?:script|style|template|noscript)\s*>/gi,
-      '',
-    );
-  const canonicals = [...clean.matchAll(/<link\b[^>]*>/gi)]
-    .map((m) => attrs(m[0]))
-    .filter((a) => a.rel === 'canonical');
-  const meta = [...clean.matchAll(/<meta\b[^>]*>/gi)].map((m) => attrs(m[0]));
+  const tokens = identityTokens(html);
+  if (!tokens) return null;
+  const tags = (name) =>
+    tokens
+      .filter((token) => token.name === name && !token.closing)
+      .map((token) => attrs(token.raw));
+  const canonicals = tags('link').filter((a) => a.rel === 'canonical');
+  const meta = tags('meta');
   const titles = meta.filter((a) => a.property === 'og:title').map((a) => a.content);
   if (
     canonicals.length !== 1 ||
@@ -85,14 +180,28 @@ export function piemontesaIdentity(html, branch) {
   )
     return null;
   // Related restaurant cards are separate branches. Never adopt their addresses.
-  const related = clean.search(
-    /<div\b[^>]*data-elementor-type="loop-item"[^>]*class="[^"]*\btype-restaurantes\b[^"]*"/i,
-  );
-  const primary = related < 0 ? clean : clean.slice(0, related);
   const addresses = new Set();
-  for (const m of primary.matchAll(/<(?:span|p)\b([^>]*)>([^<>]{1,240})<\/(?:span|p)>/gi)) {
-    const a = attrs(m[1]),
-      val = decode(m[2]).trim();
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (token.closing || !token.raw) continue;
+    const a = attrs(token.raw);
+    if (
+      token.name === 'div' &&
+      a['data-elementor-type'] === 'loop-item' &&
+      a.class?.split(/\s+/).includes('type-restaurantes')
+    )
+      break;
+    if (!['span', 'p'].includes(token.name)) continue;
+    const content = tokens[i + 1];
+    const following = tokens[i + 2];
+    if (
+      content?.text === undefined ||
+      content.text.length > 240 ||
+      !following?.closing ||
+      following.name !== token.name
+    )
+      continue;
+    const val = decode(content.text).trim();
     if (
       a.class?.split(/\s+/).includes('elementor-heading-title') &&
       /^(?:Passeig|Carrer|Rambla|Avinguda|Calle|Paseo|Avenida|Plaza|Plaça)\s.+,\s*\d+[\w\s.-]*\s*·\s*\d{5}\s+[^·]+\s*·\s*[^·]+$/iu.test(
@@ -105,8 +214,7 @@ export function piemontesaIdentity(html, branch) {
     .filter((a) => a.property === 'og:image')
     .map((a) => own(a.content, branch.url))
     .filter(Boolean);
-  const logos = [...clean.matchAll(/<img\b[^>]*>/gi)]
-    .map((m) => attrs(m[0]))
+  const logos = tags('img')
     .filter(
       (a) =>
         a.alt === 'La Piemontesa' &&

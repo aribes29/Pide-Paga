@@ -18,7 +18,7 @@ test(
     const originalFetch = globalThis.fetch;
     let providerCalls = 0;
     globalThis.fetch = async (url, options) => {
-      if (String(url).includes('api.cloudflare.com')) {
+      if (new URL(url).origin === 'https://api.cloudflare.com') {
         providerCalls++;
         assert.match(String(url), /whisper-large-v3-turbo$/);
         const wav = Buffer.from(JSON.parse(options.body).audio, 'base64');
@@ -87,7 +87,8 @@ test(
           res.writeHead(r.status, Object.fromEntries(r.headers));
           res.end(Buffer.from(await r.arrayBuffer()));
         } catch (error) {
-          res.writeHead(500).end(String(error));
+          console.error('Fixture request failed', error);
+          res.writeHead(500).end('Fixture request failed');
         }
       });
       server.listen(0, '127.0.0.1');
@@ -102,10 +103,10 @@ test(
       assert.equal(await page.locator('.ml-template-card:visible').count(), 4);
       assert.match(
         await page.locator('[data-directory-count]').innerText(),
-        /Showing 4 of 7 templates/,
+        /Showing 4 of 8 templates/,
       );
       await page.getByRole('button', { name: 'Next' }).click();
-      assert.equal(await page.locator('.ml-template-card:visible').count(), 3);
+      assert.equal(await page.locator('.ml-template-card:visible').count(), 4);
       await page.setViewportSize({ width: 360, height: 800 });
       assert.equal(
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),

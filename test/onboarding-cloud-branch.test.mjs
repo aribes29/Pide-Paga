@@ -40,6 +40,39 @@ test('branch identity requires exact slug, canonical and title, excludes neighbo
   );
   assert.equal(piemontesaIdentity(branchHtml.replace(branch, root + '/other/'), selected), null);
 });
+test('branch extraction ignores inert and malformed fragments rather than joining them', () => {
+  const selected = { name: 'La Piemontesa Demo Centro', url: branch };
+  for (const hidden of [
+    '<!--' + branchHtml + '-->',
+    '<script>' + branchHtml + '</script>',
+    '<ScRiPt>' + branchHtml + '</ScRiPt\t\n ignored>',
+    '<style>' + branchHtml + '</style>',
+    '<template><template>' + branchHtml + '</template></template>',
+    '<noscript>' + branchHtml + '</noscript>',
+    '<textarea>' + branchHtml + '</textarea>',
+  ]) {
+    assert.equal(piemontesaIdentity(hidden, selected), null);
+    assert.deepEqual(
+      piemontesaIdentity(hidden + branchHtml, selected),
+      piemontesaIdentity(branchHtml, selected),
+    );
+  }
+  assert.equal(piemontesaBranch('<!--' + literal + '-->', menu), null);
+  assert.equal(piemontesaBranch('<template>' + literal + '</template>', menu), null);
+  assert.equal(
+    piemontesaIdentity(branchHtml.replace('<link', '<li<!--fragment-->nk'), selected),
+    null,
+  );
+  assert.equal(piemontesaIdentity('<!-- unclosed ' + branchHtml, selected), null);
+  assert.equal(piemontesaIdentity('<script>' + branchHtml, selected), null);
+  assert.equal(piemontesaIdentity('<template>' + branchHtml, selected), null);
+  assert.equal(piemontesaIdentity(' '.repeat(1024 * 1024 + 1), selected), null);
+  assert.equal(
+    piemontesaIdentity(branchHtml.replace('<link ', '<link data-test="x > y" '), selected).tienda
+      .nombre,
+    selected.name,
+  );
+});
 test('SVG only accepts static local geometry with bounded dimensions', () => {
   assert.equal(safeLogoSvg(svg), true);
   for (const payload of [
