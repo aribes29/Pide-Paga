@@ -89,6 +89,49 @@ test('standalone CSS at-rules preserve valid selector even inside media, without
   assert.equal(readPhoto('/*' + valid + '*/'), undefined);
 });
 
+test('top-level CSS legacy delimiters do not hide an explicitly associated photo', () => {
+  const valid = rule('background-image:url("' + url + '");');
+  for (const css of [
+    '<!--' + valid + '-->',
+    '<!--\n' + valid + '\n-->',
+    '-->' + valid,
+    '<!-- /* legacy */ --> <!-- ' + valid,
+    '@charset "UTF-8"; <!--' + valid + '-->',
+    '.unrelated{color:red} --> ' + valid,
+    '<!-- @media (min-width: 700px){' + valid + '} -->',
+  ]) {
+    assert.equal(readPhoto(css), url, css);
+  }
+});
+
+test('CSS legacy delimiters are not discarded inside values, blocks or malformed selectors', () => {
+  const valid = rule('background-image:url("' + url + '");');
+  assert.equal(readPhoto('@media (min-width: 700px){<!--' + valid + '-->}'), undefined);
+  assert.equal(readPhoto('.unrelated <!--' + valid), undefined);
+  assert.equal(readPhoto('.unrelated -->' + valid), undefined);
+  assert.equal(readPhoto(rule('<!--background-image:url("' + url + '");')), undefined);
+
+  for (const literal of ['<!--', '-->']) {
+    assert.equal(
+      readPhoto(
+        rule(
+          'content:"' +
+            literal +
+            '"; --custom:func(' +
+            literal +
+            '); background-image:url("' +
+            url +
+            '");',
+        ),
+      ),
+      url,
+    );
+    // A delimiter inside a URL must stay intact. The URL parser encodes '<' and '>'.
+    const photo = url + '?tag=' + literal;
+    assert.equal(readPhoto(rule('background-image:url("' + photo + '");')), new URL(photo).href);
+  }
+});
+
 test('OCR text fallback removes only stale geometry diagnostic and keeps review warnings', () => {
   const source = 'menu.png';
   const fallback = extractCandidates([], 'Sopa — 5,50\nDato desconocido', 600, 400, source);

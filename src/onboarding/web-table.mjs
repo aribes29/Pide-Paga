@@ -64,9 +64,9 @@ function withoutCssComments(block) {
   return css + block.slice(start);
 }
 
-// Yield structural characters only, ignoring quoted and parenthesized values.
+// Yield structural tokens only, ignoring quoted and parenthesized values.
 // A semicolon inside url(...) or a quoted content value is not a separator.
-function* cssStructuralCharacters(css) {
+function* cssStructuralTokens(css) {
   let quote = '';
   let parentheses = 0;
   for (let i = 0; i < css.length; i++) {
@@ -77,14 +77,26 @@ function* cssStructuralCharacters(css) {
     } else if (ch === '"' || ch === "'") quote = ch;
     else if (ch === '(') parentheses++;
     else if (ch === ')' && parentheses) parentheses--;
-    else if (!parentheses && '{};'.includes(ch)) yield [i, ch];
+    else if (!parentheses) {
+      const legacyDelimiter = css.startsWith('<!--', i)
+        ? '<!--'
+        : css.startsWith('-->', i)
+          ? '-->'
+          : '';
+      if (legacyDelimiter) {
+        yield [i, legacyDelimiter];
+        i += legacyDelimiter.length - 1;
+      } else if ('{};'.includes(ch)) {
+        yield [i, ch];
+      }
+    }
   }
 }
 
 function cssDeclarations(css) {
   const declarations = [];
   let start = 0;
-  for (const [i, ch] of cssStructuralCharacters(css)) {
+  for (const [i, ch] of cssStructuralTokens(css)) {
     if (ch !== ';') continue;
     declarations.push(css.slice(start, i));
     start = i + 1;
@@ -739,7 +751,16 @@ export function htmlSemantico(html, candidato = () => '', fuente = '') {
     const frames = [];
     let ruleStart = 0;
     let statementPossible = true;
-    for (const [i, ch] of cssStructuralCharacters(css)) {
+    for (const [i, ch] of cssStructuralTokens(css)) {
+      if (ch === '<!--' || ch === '-->') {
+        // CSS ignores these legacy HTML delimiters between top-level rules.
+        // Never strip them from a declaration, nested rule or selector prelude.
+        if (!frames.length) {
+          while (ruleStart < i && /\s/u.test(css[ruleStart])) ruleStart++;
+          if (ruleStart === i) ruleStart = i + ch.length;
+        }
+        continue;
+      }
       if (
         ch === ';' &&
         statementPossible &&
