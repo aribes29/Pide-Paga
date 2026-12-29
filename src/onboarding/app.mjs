@@ -66,6 +66,7 @@ let serverCapture = null;
 let serverDraft = null;
 let syncedDraft = null;
 let syncedCapture = null;
+let captureGeneration = null;
 let serverReady = false;
 let selectedTemplate = null;
 let pendingTemplate = null;
@@ -100,6 +101,7 @@ function saveServerDraft() {
     capture: serverCapture,
     templateChoice: selectedTemplate,
   });
+  const snapshotGeneration = captureGeneration;
   saveQueue = saveQueue
     .catch(() => {})
     .then(async () => {
@@ -117,7 +119,7 @@ function saveServerDraft() {
       guardado = snapshot.draft;
       syncedDraft = snapshot.draft;
       syncedCapture = snapshot.capture;
-      await mostrarRecuperacion().catch(() => {});
+      await mostrarRecuperacion({ acceptedCaptureGeneration: snapshotGeneration }).catch(() => {});
     });
   return saveQueue
     .then(() => {
@@ -2293,10 +2295,11 @@ function capturaLocal(valor) {
   if (progressive && serverReady) {
     if (valor !== undefined) {
       serverCapture = valor;
+      captureGeneration = crypto.randomUUID();
       try {
         localStorage.setItem(
           'pide-paga:alta-captura-pending:' + claveBorrador,
-          JSON.stringify({ revision: serverRevision, value: valor }),
+          JSON.stringify({ revision: serverRevision, generation: captureGeneration, value: valor }),
         );
       } catch {}
       clearTimeout(captureTimer);
@@ -2336,7 +2339,7 @@ function conectarDB() {
 // may not replace a more recent, still unsent edit.
 const sameRecoveryValue = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 
-async function mostrarRecuperacion() {
+async function mostrarRecuperacion({ acceptedCaptureGeneration, checkRemoteCapture = false } = {}) {
   if (!claveBorrador) return;
   let copia;
   try {
@@ -2369,7 +2372,15 @@ async function mostrarRecuperacion() {
   try {
     const key = 'pide-paga:alta-captura-pending:' + claveBorrador;
     captura = JSON.parse(localStorage.getItem(key) || 'null');
-    if (serverReady && captura && sameRecoveryValue(captura.value, syncedCapture)) {
+    // A previous response may contain identical text to a later edit after
+    // an intervening queued change; confirm the specific capture generation.
+    if (
+      serverReady &&
+      captura &&
+      ((checkRemoteCapture && captureGeneration === null) ||
+        (acceptedCaptureGeneration && captura.generation === acceptedCaptureGeneration)) &&
+      sameRecoveryValue(captura.value, syncedCapture)
+    ) {
       localStorage.removeItem(key);
       captura = null;
     }
@@ -2433,7 +2444,7 @@ async function persistir(valor, editorTarget = paso) {
         const pendingKey = 'pide-paga:alta-captura-pending:' + claveBorrador;
         const local = JSON.parse(localStorage.getItem(legacyKey) || 'null');
         if (
-          local?.revision === serverRevision &&
+          local &&
           !sameRecoveryValue(local.value, syncedCapture) &&
           !localStorage.getItem(pendingKey)
         ) {
@@ -2668,7 +2679,8 @@ $('siguiente').onclick = async () => {
       clearTimeout(editTimer);
       clearTimeout(captureTimer);
       serverDraft = null;
-      serverCapture = null;
+      capturaLocal(null);
+      clearTimeout(captureTimer);
       selectedTemplate = null;
       await saveServerDraft().catch(() => {});
     } else capturaLocal(null);
@@ -2712,7 +2724,7 @@ fetch('/mis-tiendas/nueva/importar/modo')
       guardado = anterior.value;
       $('reanudar').hidden = false;
     }
-    void mostrarRecuperacion().catch(() => {});
+    void mostrarRecuperacion({ checkRemoteCapture: true }).catch(() => {});
     if (asistente) {
       const captura = capturaLocal();
       if (captura?.web && guardado?.webBase) borradorWeb = structuredClone(guardado.webBase);

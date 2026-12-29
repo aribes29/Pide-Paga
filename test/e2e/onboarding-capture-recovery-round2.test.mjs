@@ -40,6 +40,14 @@ test(
         releaseB = resolve;
       });
       let rejectC = true;
+      let firstA, releaseA;
+      let aCount = 0;
+      const arrivedA = new Promise((resolve) => {
+        firstA = resolve;
+      });
+      const waitA = new Promise((resolve) => {
+        releaseA = resolve;
+      });
       await page.route(origin + '/**', async (route) => {
         const req = route.request(),
           url = new URL(req.url()),
@@ -52,6 +60,18 @@ test(
           if (capture?.texto === 'Captura B') {
             signalB();
             await waitB;
+          }
+          if (capture?.texto === 'Captura A') {
+            aCount++;
+            if (aCount === 1) {
+              firstA();
+              await waitA;
+            } else {
+              return route.fulfill({
+                status: 503,
+                json: { error: 'Última captura no sincronizada' },
+              });
+            }
           }
           if (capture?.texto === 'Captura C' && rejectC)
             return route.fulfill({
@@ -96,12 +116,37 @@ test(
       await page.getByRole('combobox', { name: 'Idioma / Language' }).selectOption('es');
       rejectC = false;
       await input.fill('Captura C');
-      await page.getByRole('button', { name: 'Guardar borrador' }).click();
+      await page.getByRole('button', { name: 'Guardar y continuar después' }).click();
       await page.locator('#draft-recovery').waitFor({ state: 'detached' });
       await page.reload();
       await page.getByRole('textbox', { name: 'Texto de tu carta' }).waitFor();
       assert.equal(await input.inputValue(), 'Captura C');
       assert.equal(await page.locator('#draft-recovery').count(), 0);
+
+      // Reverting to the text of the first in-flight capture still creates a
+      // new generation. Its first acknowledgement must not erase the last A.
+      const save = page.getByRole('button', { name: 'Guardar y continuar después' });
+      await input.fill('Captura A');
+      await save.click();
+      await arrivedA;
+      await input.fill('Captura intermedia');
+      await save.click();
+      await input.fill('Captura A');
+      await save.click();
+      releaseA();
+      await page.getByText('Última captura no sincronizada', { exact: true }).first().waitFor();
+      await page.reload();
+      await download.waitFor();
+      const last = page.waitForEvent('download');
+      await download.click();
+      assert.equal(
+        JSON.parse(readFileSync(await (await last).path(), 'utf8')).capture.texto,
+        'Captura A',
+      );
+      const intermediate = await request('/mis-tiendas/nueva/importar/borrador', {
+        headers: { Cookie: cookie },
+      });
+      assert.equal((await intermediate.json()).value.capture.texto, 'Captura intermedia');
     } finally {
       await browser?.close();
       raw.close();
