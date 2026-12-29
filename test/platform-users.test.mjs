@@ -101,8 +101,7 @@ test(
         ).status,
         403,
       );
-      assert.equal((await get('/sesion/eventos?modo=cliente', customer)).status, 503);
-      const stream = await get('/sesion/eventos?modo=tienda', merchant);
+      const stream = await get('/sesion/eventos?modo=cliente', customer);
       assert.equal(stream.status, 200);
       assert.ok(stream.headers.get('Content-Type').startsWith('text/event-stream'));
       reader = stream.body.getReader();

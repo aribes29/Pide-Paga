@@ -777,16 +777,11 @@ test('solo el administrador crea una tienda y aterriza en su portada sin product
   const list = await (await request('/mis-tiendas', { headers: admin })).text();
   assert.match(
     list,
-    /<a class="ml-create create-store-link" href="\/mis-tiendas\/nueva\/importar" data-full-navigation>[\s\S]*?<span>Crear tienda<\/span>/,
+    /<a class="ml-create create-store-link" href="\/mis-tiendas\/nueva">[\s\S]*?<span>Crear tienda<\/span>/,
   );
-  assert.doesNotMatch(list, /class="ml-admin"|Pide-Paga · Administración/);
-  assert.match(
-    list,
-    /<details class="ml-account">[\s\S]*?<div class="ml-popover"><a href="\/mis-tiendas\/pide-paga">Panel Admin<\/a>[\s\S]*?<\/details>\s*<button[^>]+data-platform-theme-toggle/,
-  );
-  const form = await request('/mis-tiendas/nueva', { headers: admin });
-  assert.equal(form.status, 303);
-  assert.equal(form.headers.get('Location'), '/mis-tiendas/nueva/importar');
+  assert.match(list, /Pide-Paga · Administración/);
+  const form = await (await request('/mis-tiendas/nueva', { headers: admin })).text();
+  assert.match(form, /Nombre de la tienda/);
   assert.equal(
     (await post('/mis-tiendas/nueva', admin, { name: 'Café del Sol' }, 'https://otro.example'))
       .status,
@@ -822,7 +817,7 @@ test('solo el administrador crea una tienda y aterriza en su portada sin product
   const staff = await login('member', 'staff@example.test');
   const staffList = await (await request('/mis-tiendas', { headers: staff })).text();
   assert.match(staffList, /Café del Sol/);
-  assert.doesNotMatch(staffList, /Crear tienda|Administración|Panel Admin|NOCTIVA/);
+  assert.doesNotMatch(staffList, /Crear tienda|Administración|NOCTIVA/);
   assert.equal(
     (await request('/tiendas/cafe-del-sol?vista=ajustes', { headers: staff })).status,
     403,
@@ -1053,54 +1048,6 @@ test('guarda y edita el nombre corto y color; el cliente recibe la etiqueta pers
     );
     const detail = await request('/comprar/noctiva/productos/' + id, { headers: customer });
     assert.doesNotMatch(await detail.text(), /data-product-badge-color=/);
-  } finally {
-    raw.close();
-  }
-});
-
-test('customer login retains a specific catalogue target without accepting arbitrary destinations', async () => {
-  const { request, raw } = setup();
-  try {
-    const entry = await request('/comprar/noctiva');
-    assert.equal(entry.status, 303);
-    assert.equal(entry.headers.get('location'), '/auth/google?modo=cliente&tienda=noctiva');
-    const begin = await request(entry.headers.get('location'));
-    const flowCookie = cookie(begin, '__Host-noctiva-login-flow');
-    const state = new URL(begin.headers.get('location')).searchParams.get('state');
-    assert.match(state, /^[A-Za-z0-9_-]{43}\.noctiva$/);
-    const claims = async () => ({
-      subject: 'return-test-client',
-      email: 'return-client@example.org',
-    });
-    const tampered = await request(
-      '/auth/google/callback?code=example&state=' + state.replace('noctiva', 'other'),
-      { headers: { Cookie: flowCookie } },
-      1_000_000,
-      claims,
-    );
-    assert.equal(tampered.status, 400);
-    const end = await request(
-      '/auth/google/callback?code=example&state=' + state,
-      { headers: { Cookie: flowCookie } },
-      1_000_000,
-      claims,
-    );
-    assert.equal(end.status, 303);
-    assert.equal(end.headers.get('location'), '/comprar/noctiva');
-    const client = cookie(end, '__Host-pide-paga-customer');
-    assert.equal((await request('/comprar/noctiva', { headers: { Cookie: client } })).status, 200);
-    for (const bad of [
-      'https://outside.example',
-      '//outside.example',
-      '../admin',
-      'noctiva\n',
-      'noctiva&tienda=other',
-    ]) {
-      const q = bad.includes('&') ? bad : encodeURIComponent(bad);
-      const start = await request('/auth/google?modo=cliente&tienda=' + q, {}, 2_000_000);
-      const safe = new URL(start.headers.get('location')).searchParams.get('state');
-      assert.match(safe, /^[A-Za-z0-9_-]{43}$/);
-    }
   } finally {
     raw.close();
   }

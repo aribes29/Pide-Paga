@@ -120,13 +120,13 @@ for (const outcome of ['ready', 'quota', 'disabled'])
           });
         });
         await page.goto(origin + '/mis-tiendas/nueva/importar?asistente=1');
-        await page.getByRole('button', { name: 'Yes, I have a website', exact: true }).click();
-        await page.getByRole('textbox', { name: 'Website address' }).fill(home);
+        await page.getByRole('button', { name: 'Yes', exact: true }).click();
+        await page.getByRole('textbox', { name: 'Your website or online menu' }).fill(home);
         await page
           .getByRole('checkbox', { name: /I authorize importing public business data/ })
           .check();
         await page.getByRole('button', { name: 'Continue', exact: true }).click();
-        await page.getByRole('heading', { name: 'Here is what we have' }).waitFor();
+        await page.getByRole('heading', { name: 'We found' }).waitFor();
         assert.equal(await page.getByRole('button', { name: 'Analyse dynamic menu' }).count(), 0);
         await page
           .getByRole('checkbox', {
@@ -155,23 +155,10 @@ for (const outcome of ['ready', 'quota', 'disabled'])
           assert.deepEqual(external, []);
           return;
         }
-        await page.getByRole('heading', { name: 'Here is what we have' }).waitFor();
-        const renderedDetails = page.locator('[data-summary-section=web]');
-        if ((await renderedDetails.getAttribute('open')) === null)
-          await renderedDetails.locator('summary').first().click();
         await page.getByText('Dynamic menu analysed: ' + menu, { exact: true }).waitFor();
-        await page
-          .locator('[data-stat=products] .asistente-summary-value')
-          .filter({ hasText: /^1$/ })
-          .waitFor();
-        await page
-          .locator('[data-stat=shop] .asistente-summary-value')
-          .filter({ hasText: /^Original Cafe$/ })
-          .waitFor();
-        await page
-          .locator('[data-stat=address] .asistente-summary-value')
-          .filter({ hasText: /^Original address$/ })
-          .waitFor();
+        await page.getByText('1 products', { exact: true }).waitFor();
+        await page.getByText('Name: Original Cafe', { exact: true }).waitFor();
+        await page.getByText('Address: Original address', { exact: true }).waitFor();
         assert.equal(await action.count(), 0);
         assert.equal(calls.filter((c) => c.type === 'render').length, 1);
         assert.deepEqual(external, []);

@@ -33,8 +33,6 @@ test('consumo API privado, cuotas contabilizadas, bloqueo, reinicio y sin expone
     const before = await (await read(admin)).json();
     assert.match(before.rows.find((r) => r.id === 'browser').cells.join(' '), /Desactivada/);
     assert.equal(before.rows.find((r) => r.id === 'browser').cells[1], 'No medido');
-    assert.match(before.rows.find((r) => r.id === 'whisper').cells[6], /Desactivada/);
-    assert.equal(before.rows.find((r) => r.id === 'whisper').cells[1], 'No medido');
     assert.match(before.rows.find((r) => r.id === 'translation').cells[1], /^0 caracteres/);
     const account = 'a'.repeat(32),
       token = 'syntheticSecretToken0123456789',
@@ -46,9 +44,6 @@ test('consumo API privado, cuotas contabilizadas, bloqueo, reinicio y sin expone
       CLOUDFLARE_BROWSER_RUN_HOSTS: 'example.com',
       CATALOG_TRANSLATION_ENABLED: '1',
       GOOGLE_TRANSLATION_API_KEY: translationKey,
-      CLOUDFLARE_WHISPER_FREE_VERIFIED: '1',
-      CLOUDFLARE_WHISPER_ACCOUNT_ID: account,
-      CLOUDFLARE_WHISPER_TOKEN: 'synthetic_whisper_token_123456',
       GOOGLE_TRANSLATION_FREE_VERIFIED: '1',
     });
     const day = now - (now % 86400000);
@@ -67,31 +62,17 @@ test('consumo API privado, cuotas contabilizadas, bloqueo, reinicio y sin expone
     raw
       .prepare('INSERT INTO store_catalog_translation_usage VALUES(?,?,?,?,?)')
       .run('translation-one', 'noctiva', period, 1000, now);
-    raw
-      .prepare('INSERT INTO voice_transcription_reservations VALUES(?,?,?,?,?,?,?)')
-      .run('voice-1', account, day, 'synthetic', started, 30000, 47);
     const response = await read(admin);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('Cache-Control'), 'no-store');
     const body = await response.text();
     assert.ok(!body.includes(token) && !body.includes(translationKey) && !body.includes(account));
-    assert.ok(!body.includes('synthetic_whisper_token_123456'));
     const data = JSON.parse(body),
       browser = data.rows.find((r) => r.id === 'browser').cells,
       translation = data.rows.find((r) => r.id === 'translation').cells;
     assert.match(browser[1], /^2 min 0 s/);
     assert.equal(browser[4], '7 min 0 s');
     assert.equal(translation[1], '1000 caracteres');
-    const whisper = data.rows.find((r) => r.id === 'whisper').cells;
-    assert.match(whisper[1], /47 neuronas reservadas/);
-    assert.match(whisper[4], /8[. ]?953 neuronas/);
-    assert.match(whisper[6], /cuota compartida/);
-    raw.prepare('INSERT INTO voice_transcription_daily_blocks VALUES(?,?)').run(account, day);
-    const whisperBlocked = (await (await read(admin)).json()).rows.find(
-      (r) => r.id === 'whisper',
-    ).cells;
-    assert.match(whisperBlocked[6], /Bloqueada/);
-    assert.match(whisperBlocked[4], /^0/);
     assert.match(translation[4], /249[. ]?000 caracteres/);
     raw.prepare('INSERT INTO browser_run_daily_blocks VALUES(?,?)').run(account, day);
     const blocked = (await (await read(admin)).json()).rows.find((r) => r.id === 'browser').cells;

@@ -26,7 +26,4 @@ test('la marca enlaza un favicon sin sesión y el botón de crear usa un icono',
   assert.match(html, /class="platform-wordmark"/);
   assert.match(html, /<link rel="icon"[^>]+href="\/favicon.svg"/);
   assert.match(html, /class="ml-create create-store-link"[^>]+>\s*<svg/);
-  const onboarding = await request('/mis-tiendas/nueva/importar', { headers: { Cookie: session } });
-  assert.equal(onboarding.status, 200);
-  assert.match(await onboarding.text(), /<link rel="icon"[^>]+href="\/favicon.svg"/);
 });

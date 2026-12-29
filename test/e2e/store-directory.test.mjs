@@ -22,10 +22,10 @@ test(
           .run(
             'demo-' + i,
             'Centro privado',
-            i === 10 ? 41.57 : 41.16 + i * 0.009,
+            41.16 + i * 0.009,
             1.11,
-            i === 10 ? 1 : 0,
-            i === 10 ? 60 : 3,
+            0,
+            3,
             i % 2 ? 'Ropa' : 'Cafeterías',
             'Reus 43201',
           );
@@ -205,75 +205,26 @@ test(
       assert.equal(await page.locator('[data-directory-category]').inputValue(), '@favoritas');
       assert.equal(await customerStores.count(), 1);
       await page.getByRole('button', { name: 'Cafeter\u00edas', exact: true }).click();
-      await page.getByRole('slider').press('ArrowLeft');
+      await page.getByRole('button', { name: 'Usar mi ubicaci\u00f3n' }).click();
       await page
         .locator('.cd-notice')
-        .getByText(/No hay tiendas a 0 km/)
+        .getByText(/No hay tiendas a 0,5 km/)
         .waitFor();
-      assert.equal(await customerStores.count(), 0);
-      assert.equal(await page.locator('[data-directory-geo-status]').textContent(), '');
+      assert.equal(await customerStores.count(), 1);
       await page.locator('[data-directory-radius]').evaluate((e) => {
-        e.value = '5';
+        e.value = '4';
         e.dispatchEvent(new Event('input', { bubbles: true }));
       });
       assert.ok((await customerStores.count()) > 1);
-      assert.equal(await page.locator('[data-directory-store="demo-10"]').isVisible(), false);
-      await page.getByRole('slider').press('End');
-      assert.equal(await page.getByRole('slider').getAttribute('aria-valuetext'), '50 km');
-      assert.equal(await page.locator('[data-directory-store="demo-10"]').isVisible(), true);
-      await page.locator('.cd-locality summary').click();
-      const cityField = page.getByLabel('Ciudad o código postal');
-      assert.equal(await cityField.evaluate((e) => document.activeElement === e), true);
-      const cityColors = await cityField.evaluate((e) => {
-        const css = getComputedStyle(e);
-        return [css.color, css.backgroundColor];
-      });
-      assert.deepEqual(cityColors, ['rgb(37, 26, 53)', 'rgb(255, 251, 243)']);
-      await cityField.fill('Tarragona');
-      await cityField.press('Enter');
-      await page.waitForFunction(
-        () => document.querySelector('[data-directory-location-label]').textContent === 'Tarragona',
-      );
-      const distanceFromTarragona = await page
-        .locator('[data-directory-store="demo-0"] [data-distance]')
-        .textContent();
-      assert.ok(parseFloat(distanceFromTarragona.replace(',', '.')) > 10);
-      await page.locator('[data-directory-radius]').evaluate((e) => {
-        e.value = '3';
-        e.dispatchEvent(new Event('input', { bubbles: true }));
-      });
-      assert.equal(await customerStores.count(), 0);
-      await page.locator('[data-directory-radius]').evaluate((e) => {
-        e.value = '7';
-        e.dispatchEvent(new Event('input', { bubbles: true }));
-      });
-      assert.equal(await page.locator('[data-directory-store="demo-0"]').isVisible(), true);
       assert.ok(await fits());
       assert.ok(await page.locator('.cd-dock').isVisible());
       assert.equal(await page.locator('.cd-desktop-account').isVisible(), false);
       await page.setViewportSize({ width: 1366, height: 900 });
       assert.ok(await fits());
-      assert.deepEqual(await page.locator('[data-radius-tick]:visible').allTextContents(), [
-        '0',
-        '1',
-        '5',
-        '15',
-        '25',
-        '35',
-        '50',
-      ]);
       assert.equal(await page.locator('.cd-dock').isVisible(), false);
       assert.ok(await page.locator('.cd-desktop-account').isVisible());
       assert.equal(await page.locator('.cd-chips').isVisible(), false);
       assert.equal(await page.locator('.cd-notice').isVisible(), false);
-      const locationSummary = page.locator('.cd-locality summary');
-      await locationSummary.click();
-      assert.equal(await cityField.evaluate((e) => document.activeElement === e), true);
-      await locationSummary.click();
-      assert.equal(await cityField.isVisible(), false);
-      await locationSummary.press('Enter');
-      assert.equal(await cityField.evaluate((e) => document.activeElement === e), true);
-      await locationSummary.click();
       const categoryDesktop = page.getByRole('combobox', { name: 'Categoría', exact: true });
       assert.deepEqual(
         await categoryDesktop

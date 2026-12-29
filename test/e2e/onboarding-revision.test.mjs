@@ -61,18 +61,18 @@ test(
         });
       });
 
-      await page.goto(origin + '/mis-tiendas/nueva/importar');
-      await page.getByRole('button', { name: 'No tengo página web', exact: true }).click();
+      await page.goto(origin + '/mis-tiendas/nueva');
+      await page.getByRole('link', { name: /Crear tienda paso a paso/ }).click();
+      await page.getByRole('button', { name: 'No', exact: true }).click();
       await page.getByRole('button', { name: 'Pegar texto' }).click();
       await page
-        .getByRole('textbox', { name: 'Texto de tu carta' })
+        .getByRole('textbox', { name: 'Pegar texto' })
         .fill(
           'Nombre: Bar de prueba\nTipo: Bar / cocteleria\n# Bebidas\nAgua - 2,50 \u20ac - Sin gas',
         );
-      await page.getByRole('button', { name: 'Analizar mi carta' }).click();
+      await page.getByRole('button', { name: 'Carta completa' }).click();
       await page.getByRole('button', { name: 'Revisar datos' }).click();
       await page.getByRole('button', { name: 'Confirmar categor\u00eda' }).click();
-      await page.getByRole('button', { name: 'Carta y pedidos', exact: true }).click();
       await page.getByRole('heading', { name: /Es correcto el nombre/ }).waitFor();
       await page.getByText('Bar de prueba', { exact: true }).waitFor();
       await page.getByRole('button', { name: 'Corregir', exact: true }).click();
@@ -119,8 +119,9 @@ test(
         'Descripci\u00f3n completa del plato',
       );
       await page.getByRole('textbox', { name: 'Precio (\u20ac) 1' }).fill('abc');
-      await page.getByText(/Precio pendiente/).waitFor();
-      await page.getByText(/Precio pendiente/).waitFor();
+      await page.getByText(/Precio o nombre pendiente/).waitFor();
+      await page.getByRole('button', { name: 'Confirmar precios v\u00e1lidos' }).click();
+      await page.getByText(/Precio o nombre pendiente/).waitFor();
       await page.getByRole('textbox', { name: 'Precio (\u20ac) 1' }).fill('2,75');
       await page.getByRole('button', { name: 'A\u00f1adir producto' }).click();
       await page.getByRole('textbox', { name: 'Nombre 2' }).fill('Agua');
@@ -128,10 +129,10 @@ test(
       await page.getByRole('textbox', { name: 'Precio (\u20ac) 2' }).fill('2,75');
       assert.equal(await page.getByText(/Posible duplicado/).count(), 2);
       await page.getByRole('button', { name: 'Quitar 2' }).click();
+      await page.getByRole('button', { name: 'Confirmar precios v\u00e1lidos' }).click();
       assert.equal(await page.getByText(/Posible duplicado/).count(), 0);
       assert.equal(await page.getByText(/Precio o nombre pendiente/).count(), 0);
-      await page.getByText('Confirmados: 1 · Pendientes: 0', { exact: true }).waitFor();
-      await page.getByText('✓ Válido', { exact: true }).waitFor();
+      await page.getByText(/Por revisar.*Precio/).waitFor();
       await page.getByRole('button', { name: 'Ver mi tienda' }).click();
       await page.locator('.vista').getByRole('heading', { name: 'Bar corregido' }).waitFor();
       await page.locator('.vista').getByText('Calle de prueba, Reus', { exact: true }).waitFor();
