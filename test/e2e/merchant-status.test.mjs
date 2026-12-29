@@ -105,7 +105,7 @@ test(
               cards.every((c) => c.height >= 44 && c.scroll <= c.width + 1 && c.deco === 'none'),
             );
             assert.equal(await page.locator('.ml-row').count(), 0);
-            assert.equal(await page.locator('.ml-template-card').count(), 7);
+            assert.equal(await page.locator('.ml-template-card').count(), 8);
             if (process.env.HEADER_CAPTURE_DIR && lang === 'es' && width === 360)
               await page.screenshot({
                 path: process.env.HEADER_CAPTURE_DIR + '/plantillas-' + colorScheme + '.png',
@@ -115,11 +115,13 @@ test(
       }
       await picker.selectOption('es');
       await page.locator('[data-directory-pages] button[data-directory-step="next"]').click();
-      assert.equal(await page.locator('.ml-template-card:visible').count(), 3);
+      assert.equal(await page.locator('.ml-template-card:visible').count(), 4);
       await page.locator('[data-directory-query]').fill('NOCTIVA');
       assert.equal(await page.locator('.ml-template-card:visible').count(), 1);
       await page.locator('[data-directory-query]').fill('');
-      await page.locator('[data-directory-category]').selectOption('cocktail');
+      await page.locator('[data-directory-category]').selectOption('Restaurantes');
+      assert.equal(await page.locator('.ml-template-card:visible').count(), 2);
+      await page.locator('[data-directory-category]').selectOption('Bar / coctelería');
       assert.equal(await page.locator('.ml-template-card:visible').count(), 1);
       await page.locator('.ml-template-card:visible').click();
       await page.locator('[data-design-form]').waitFor();

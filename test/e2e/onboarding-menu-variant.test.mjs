@@ -110,8 +110,14 @@ for (const priced of [false, true])
         await page.getByRole('heading', { name: 'Review products and prices' }).waitFor();
         assert.equal(await page.locator('.revision-tabla tbody tr').count(), 1);
         const fields = page.locator('.revision-tabla tbody tr').first().locator('input');
-        assert.equal(await fields.nth(1).inputValue(), priced ? '9,50' : '');
-        if (!priced) await page.getByText(/Price or name missing/).waitFor();
+        assert.equal(await fields.nth(1).inputValue(), priced ? '9,50' : '0');
+        if (!priced) {
+          await page.getByText('Price pending (€0)', { exact: true }).waitFor();
+          assert.equal(
+            await page.locator('.revision-tabla tbody tr.revision-pending-row').count(),
+            1,
+          );
+        }
         assert.equal(raw.prepare('SELECT count(*) n FROM stores').get().n, before);
         assert.deepEqual(requests, [{ url: source, confirmed: true }]);
         assert.deepEqual(external, []);
