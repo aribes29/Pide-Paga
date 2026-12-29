@@ -80,19 +80,22 @@ test('cliente Google ve todas las tiendas sin permisos de gestión ni productos 
     );
     assert.doesNotMatch(productPage, /Unidades a la venta/i);
     assert.match(productPage, /name="quantity"[^>]+max="5"/);
-    assert.match(shop, /<span data-i18n="Añadir">Añadir<\/span> <svg class="client-cart-icon"/);
+    assert.match(
+      shop,
+      /<span class="client-add-copy" data-i18n="Añadir">Añadir<\/span> <svg class="client-cart-icon"/,
+    );
     const cssPath = shop.match(/href="(\/carta-cliente\.css\?v=[0-9a-f]+)"/)?.[1];
     assert.ok(cssPath);
     const stylesheet = await request(cssPath);
     assert.equal(stylesheet.status, 200);
-    assert.match(await stylesheet.text(), /client-order-link>\[data-cart-count\]/);
+    assert.match(await stylesheet.text(), /client-cart-badge\{/);
     assert.match(
       shop,
-      /Volver a tiendas<\/span>.*Ver pedido.*data-cart-count>0 artículos<\/strong>.*Cerrar sesión/s,
+      /Volver a tiendas<\/span>.*Ver pedido.*class="client-cart-badge" aria-hidden="true" hidden><span data-cart-badge>0<\/span><\/span>.*<strong class="client-cart-count-sr" data-cart-count>0 artículos<\/strong>.*Cerrar sesión/s,
     );
     assert.match(
       shop,
-      /data-open-cart[^>]*><span data-i18n="Ver pedido">Ver pedido<\/span><strong data-cart-count>[^<]+<\/strong><strong data-cart-total>[^<]+<\/strong> <svg class="client-cart-icon"/,
+      /data-open-cart[^>]*><span data-i18n="Ver pedido">Ver pedido<\/span><strong data-cart-total>[^<]+<\/strong><span class="client-cart-mark"><span class="client-cart-badge"/,
     );
     assert.equal(
       (await request(detail + '/foto', { headers })).headers.get('Content-Type'),
@@ -319,7 +322,26 @@ test('realizar pedido guarda líneas y descuenta stock una sola vez; solo la tie
     const details = await (await request(shop + '/pedidos/' + id, { headers: merchant })).text();
     assert.match(details, /Fermentado original.*3 × 3,50.*10,50/s);
     assert.doesNotMatch(details, /Pedido de prueba\. Sin pago registrado\./);
-    assert.doesNotMatch(details, /Cambiado|cliente@gmail/);
+    assert.doesNotMatch(details, /Cambiado|otro-cliente@gmail/);
+    assert.match(
+      details,
+      /Resumen del pedido"><p>[^<]+<time[^>]+>[^<]+<\/time>[^<]+<span class="order-customer-email">cliente@gmail\.com<\/span><\/p>/,
+    );
+    assert.doesNotMatch(JSON.stringify(live), /cliente@gmail/);
+    assert.doesNotMatch(
+      await (await request(base + '?pedido=' + id, { headers: first })).text(),
+      /order-customer-email/,
+    );
+    raw
+      .prepare('UPDATE platform_identities SET email=? WHERE google_subject=?')
+      .run('unsafe<&@example.test', 'cliente');
+    const escaped = await (await request(shop + '/pedidos/' + id, { headers: merchant })).text();
+    assert.match(escaped, /unsafe&lt;&amp;@example\.test/);
+    raw.prepare('DELETE FROM platform_identities WHERE google_subject=?').run('cliente');
+    const withoutEmail = await (
+      await request(shop + '/pedidos/' + id, { headers: merchant })
+    ).text();
+    assert.doesNotMatch(withoutEmail, /order-customer-email/);
     const row = shop + '/pedidos/' + id,
       bin = shop + '/productos/papelera';
     assert.equal((await request(row + '/borrar', { headers: merchant })).status, 405);

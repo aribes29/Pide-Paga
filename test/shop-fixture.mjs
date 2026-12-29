@@ -8,7 +8,12 @@ export const photo = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf5sAAAAASUVORK5CYII=',
   'base64',
 );
-export function setup(configured = true) {
+export function setup(
+  configured = true,
+  restaurantVariant = true,
+  siteOrigin = origin,
+  sessionPolicy = true,
+) {
   const raw = new DatabaseSync(':memory:');
   raw.exec('PRAGMA foreign_keys=ON;');
   for (const name of [
@@ -55,6 +60,21 @@ export function setup(configured = true) {
     '0049_browser_run_budget',
     '0050_platform_api_budget',
     '0051_store_product_categories',
+    '0052_onboarding_account_drafts',
+    '0053_onboarding_pending_products',
+    '0054_store_designs',
+    '0056_store_order_modes',
+    '0057_voice_transcription',
+    '0058_design_improvement_requests',
+    '0059_whisper_api_spending',
+    '0060_store_table_layouts',
+    '0063_table_orders_pause',
+    '0064_team_invitation_links',
+    '0065_takeaway_settings',
+    '0066_provisional_product_prices',
+    ...(restaurantVariant ? ['0067_restaurant_template_variant'] : []),
+    '0068_cart_appearance',
+    ...(sessionPolicy ? ['0069_platform_session_policies'] : []),
   ])
     raw.exec(readFileSync(new URL('../drizzle/' + name + '.sql', import.meta.url), 'utf8'));
   const prepare = (sql) => ({
@@ -87,7 +107,7 @@ export function setup(configured = true) {
   };
   const env = {
     DB,
-    APP_ORIGIN: origin,
+    APP_ORIGIN: siteOrigin,
     ...(configured
       ? {
           GOOGLE_CLIENT_ID: 'test-client',
@@ -106,7 +126,7 @@ export function setup(configured = true) {
         headers.set('content-type', encoded.headers.get('content-type'));
       options = { ...options, headers, body: await encoded.arrayBuffer() };
     }
-    return merchantRoute(new Request(origin + path, options), env, now, exchange);
+    return merchantRoute(new Request(siteOrigin + path, options), env, now, exchange);
   };
   return { request, raw, env };
 }

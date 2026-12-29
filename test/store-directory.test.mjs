@@ -23,6 +23,9 @@ test('directorio: permisos, categorías, reparto distante, privacidad de ubicaci
     );
     raw.exec("UPDATE stores SET platform_trashed_at=1 WHERE slug='oculta'");
     raw.exec(
+      "INSERT INTO stores(slug,name) VALUES ('radio-cerca','Dentro de 50'),('radio-lejos','Fuera de 50'); INSERT INTO store_operating_settings(store_slug,latitude,longitude) VALUES ('radio-cerca',41.57,1.1117),('radio-lejos',41.80,1.1117)",
+    );
+    raw.exec(
       "INSERT INTO store_operating_settings(store_slug,address,latitude,longitude,home_delivery,radius_km,directory_category,directory_locality) VALUES ('noctiva','Centro privado',41.1489,1.1117,1,1,'Fermentos','Reus 43201'),('electronica','Otro centro privado',40.0,-3.0,1,500,'Electrónica','Madrid')",
     );
     const order = raw.prepare(
@@ -75,6 +78,10 @@ test('directorio: permisos, categorías, reparto distante, privacidad de ubicaci
     assert.equal(geo.status, 200);
     const distances = await geo.json();
     assert.equal(distances.find((d) => d.slug === 'noctiva').km, 0);
+    assert.equal(distances.find((d) => d.slug === 'noctiva').searchRadius, 0);
+    assert.equal(distances.find((d) => d.slug === 'radio-cerca').searchRadius, 50);
+    assert.equal(distances.find((d) => d.slug === 'radio-lejos').searchRadius, null);
+    assert.match(list, /type="range" min="0" max="13" step="1"/);
     const remote = distances.find((d) => d.slug === 'electronica');
     assert.ok(remote.km > 300 && remote.km < 500);
     assert.equal(remote.within, true);
@@ -88,6 +95,41 @@ test('directorio: permisos, categorías, reparto distante, privacidad de ubicaci
     assert.equal(bad.status, 403);
     for (let i = 0; i < 4; i++) assert.equal((await post()).status, 200);
     assert.equal((await post()).status, 429);
+  } finally {
+    raw.close();
+  }
+});
+
+test('la ciudad y el código postal son centros de radio distintos de la ubicación GPS', async () => {
+  const { request, raw } = setup();
+  try {
+    raw.exec(
+      "INSERT INTO stores(slug,name) VALUES ('tarragona-fixture','Comercio ficticio'); INSERT INTO store_operating_settings(store_slug,latitude,longitude,directory_locality) VALUES ('tarragona-fixture',41.11845,1.24861,'Tarragona'),('noctiva',41.1489,1.1117,'Reus')",
+    );
+    const cookie = await login(request, 'place-test', 'place@example.test', true);
+    const post = (body, from = origin) =>
+      request('/comprar', {
+        method: 'POST',
+        headers: { Cookie: cookie, Origin: from },
+        body: new URLSearchParams(body),
+      });
+    const city = await (await post({ locality: 'Tarragona' })).json();
+    assert.equal(city.place, 'Tarragona');
+    assert.equal(city.distances.find((d) => d.slug === 'tarragona-fixture').km, 0);
+    assert.ok(city.distances.find((d) => d.slug === 'noctiva').km > 10);
+    assert.ok(city.distances.every((d) => !('latitude' in d) && !('longitude' in d)));
+    const postal = await (await post({ locality: '43001' })).json();
+    assert.match(postal.place, /43001/);
+    assert.ok(postal.distances.find((d) => d.slug === 'tarragona-fixture').km < 1);
+    const ambiguous = await (await post({ locality: 'Vilaseca' })).json();
+    assert.ok(ambiguous.places.some((p) => p.label.includes('Tarragona')));
+    assert.ok(ambiguous.places.some((p) => p.label.includes('Ourense')));
+    const refined = await (await post({ locality: 'Vila-Seca, Tarragona' })).json();
+    assert.match(refined.place, /Tarragona/);
+    const unknown = await (await post({ locality: 'constructor' })).json();
+    assert.deepEqual(unknown.places, []);
+    assert.equal((await post({ locality: 'Tarragona', lat: '0', lng: '0' })).status, 400);
+    assert.equal((await post({ locality: 'Tarragona' }, 'https://otro.example')).status, 403);
   } finally {
     raw.close();
   }

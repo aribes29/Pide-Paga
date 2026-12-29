@@ -25,9 +25,9 @@ test('acepta apertura partida y conserva los demás días cerrados', () => {
   assert.deepEqual(result.hours.sun, { closed: true, first: null, second: null });
   assert.match(renderStoreHours(result.hours), /name="hours_mon_second_end" value="20:00"/);
 });
-test('rechaza solapamientos, rangos nocturnos, horas incompletas y campos duplicados', () => {
+test('rechaza solapamientos, extremos iguales, horas incompletas y campos duplicados', () => {
   for (const [name, value] of [
-    ['hours_mon_first_end', '07:00'],
+    ['hours_mon_first_end', '09:00'],
     ['hours_mon_first_start', ''],
     ['hours_mon_first_end', '24:00'],
   ]) {

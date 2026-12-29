@@ -118,8 +118,8 @@ for (const dynamic of [true, false])
           });
         });
         await page.goto(origin + '/mis-tiendas/nueva/importar?asistente=1');
-        await page.getByRole('button', { name: 'Yes', exact: true }).click();
-        await page.getByRole('textbox', { name: 'Your website or online menu' }).fill(home);
+        await page.getByRole('button', { name: 'Yes, I have a website', exact: true }).click();
+        await page.getByRole('textbox', { name: 'Website address' }).fill(home);
         await page
           .getByRole('checkbox', { name: /I authorize importing public business data/ })
           .check();
@@ -133,11 +133,18 @@ for (const dynamic of [true, false])
             .waitFor();
           await page.getByRole('button', { name: 'Continue', exact: true }).click();
         }
-        await page.getByRole('heading', { name: 'We found' }).waitFor();
+        await page.getByRole('heading', { name: 'Here is what we have' }).waitFor();
         await page.getByText(menu, { exact: true }).waitFor();
-        await page.locator('summary').filter({ hasText: '2' }).first().click();
+        await page
+          .locator('[data-summary-section=web] details>summary')
+          .filter({ hasText: '2' })
+          .first()
+          .click();
         await page.getByText(home + 'contact', { exact: true }).waitFor();
-        await page.getByText('Name: Original Cafe', { exact: true }).waitFor();
+        await page
+          .locator('[data-stat=shop] .asistente-summary-value')
+          .filter({ hasText: /^Original Cafe$/ })
+          .waitFor();
         const second = page.getByRole('button', { name: 'Analyse linked menu' });
         assert.equal(await second.isEnabled(), false);
         assert.equal(calls.filter((c) => c.url === menu).length, 0);
@@ -147,14 +154,34 @@ for (const dynamic of [true, false])
           })
           .check();
         await second.click();
+        await page.getByRole('heading', { name: 'Here is what we have' }).waitFor();
+        const webDetail = page.locator('[data-summary-section=web]');
+        if ((await webDetail.getAttribute('open')) === null)
+          await webDetail.locator('summary').first().click();
         await page.getByText('Additional menu analysed: ' + menu, { exact: true }).waitFor();
         assert.equal(calls.filter((c) => c.url === menu && c.confirmed === true).length, 1);
-        await page.getByText('Name: Original Cafe', { exact: true }).waitFor();
-        await page.getByText('Address: Original address', { exact: true }).waitFor();
-        assert.equal(await page.getByText('Name: External provider', { exact: true }).count(), 0);
+        await page
+          .locator('[data-stat=shop] .asistente-summary-value')
+          .filter({ hasText: /^Original Cafe$/ })
+          .waitFor();
+        await page
+          .locator('[data-stat=address] .asistente-summary-value')
+          .filter({ hasText: /^Original address$/ })
+          .waitFor();
+        assert.equal(
+          await page
+            .locator('[data-stat=shop] .asistente-summary-value')
+            .filter({ hasText: /^External provider$/ })
+            .count(),
+          0,
+        );
         if (dynamic)
           await page.getByText(/This menu appears to load its products with JavaScript/).waitFor();
-        else await page.getByText('1 products', { exact: true }).waitFor();
+        else
+          await page
+            .locator('[data-stat=products] .asistente-summary-value')
+            .filter({ hasText: /^1$/ })
+            .waitFor();
         assert.deepEqual(external, []);
         assert.deepEqual(errors, []);
         assert.equal(

@@ -298,3 +298,41 @@ test('si la escritura no confirma, diagnostica cambio de pagos antes de reparto/
   assert.equal(d.problem.reason, 'stock-or-cart-changed');
   assert.deepEqual(stock.calls.slice(-2), ['payment-state', 'home-available']);
 });
+
+test('para llevar usa el punto esperado y exige la misma configuración al confirmar atómicamente', async () => {
+  const f = fixture();
+  const order = await f.execute({
+    chosen: 'para-llevar',
+    takeawayPointId: pickup.id,
+    expectedTakeawayPointId: pickup.id,
+  });
+  assert.deepEqual(order, { status: 'confirmed', orderId: input.id, point: pickup });
+  assert.equal(f.placed?.pointId, pickup.id);
+  assert.equal(f.placed?.requireTakeaway, true);
+  assert.equal(f.placed?.quote, null);
+  assert.deepEqual(f.placed?.payment, { config: payments.raw, option: cash });
+  for (const changes of [
+    { expectedTakeawayPointId: null },
+    { expectedTakeawayPointId: table.id },
+    { point: table },
+  ]) {
+    const stale = fixture();
+    const result = await stale.execute({
+      chosen: 'para-llevar',
+      takeawayPointId: pickup.id,
+      expectedTakeawayPointId: pickup.id,
+      ...changes,
+    });
+    assert.equal(result.status, 'rejected');
+    if (result.status === 'rejected') assert.equal(result.problem.reason, 'point-unavailable');
+    assert.equal(stale.placed, undefined);
+  }
+  const qr = fixture();
+  await qr.execute({ point: pickup, chosen: null, takeawayPointId: pickup.id, viaPickupQr: true });
+  assert.equal(qr.placed?.requireTakeaway, true);
+  assert.equal(qr.placed?.viaPickupQr, undefined);
+  const existing = fixture();
+  await existing.execute({ point: pickup, chosen: null, viaPickupQr: true });
+  assert.equal(existing.placed?.viaPickupQr, true);
+  assert.equal(existing.placed?.requireTakeaway, undefined);
+});
