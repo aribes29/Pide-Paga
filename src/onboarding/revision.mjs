@@ -814,6 +814,7 @@ export function renderRevision({
                     p.precio = candidate.precio;
                     p.precioConfirmado = true;
                     p.verificar = false;
+                    borrador.confirmados = false;
                     cambiar();
                     filas();
                   },
@@ -901,14 +902,14 @@ export function renderRevision({
           });
           borrador.confirmados = false;
           cambiar();
-          if (borrador.manualEntry) {
+          {
             filter = 0;
             [...tools.children]
               .slice(0, 3)
               .forEach((b, j) => b.setAttribute('aria-pressed', String(j === 0)));
           }
           filas();
-          if (borrador.manualEntry) {
+          {
             const field = contenido.querySelector(
               '[data-product-index="' +
                 (borrador.productos.length - 1) +

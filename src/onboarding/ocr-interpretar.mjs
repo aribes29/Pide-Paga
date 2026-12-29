@@ -67,14 +67,17 @@ const compacta = (texto) => etiquetaSeccion(texto).replace(/[\s']/g, '');
 
 function identificarSecciones(cajas) {
   for (const linea of cajas) {
-    linea.seccion =
-      secciones.get(etiquetaSeccion(linea.texto)) ?? etiquetasCompactas.get(compacta(linea.texto));
+    linea.seccion = linea.precios.length
+      ? undefined
+      : (secciones.get(etiquetaSeccion(linea.texto)) ??
+        etiquetasCompactas.get(compacta(linea.texto)));
   }
   for (const linea of cajas) {
-    if (compacta(linea.texto) !== 'chefs') continue;
+    if (linea.precios.length || compacta(linea.texto) !== 'chefs') continue;
     const segunda = cajas
       .filter(
         (otra) =>
+          !otra.precios.length &&
           otra.y > linea.y &&
           otra.y < linea.y + Math.max(linea.alto, otra.alto) * 2.5 &&
           Math.abs(otra.izquierda - linea.izquierda) <= Math.max(linea.alto, otra.alto) &&
@@ -291,7 +294,7 @@ export function interpretarImagen(resultado, nombreArchivo) {
       'Se propone Bar / coctelería por las secciones de la carta. Confirma el tipo de comercio.',
     );
   }
-  const titulos = cajas.filter((l) => l.precios.length === 0 && letras.test(l.texto) && !l.seccion);
+  const titulos = cajas.filter((l) => l.precios.length === 0 && letras.test(l.texto));
   const originales = [];
   const platos = [];
   for (const cajaOriginal of cajas.filter((l) => l.precios.length === 1)) {
@@ -318,6 +321,7 @@ export function interpretarImagen(resultado, nombreArchivo) {
           : null;
     const nombre = titulo === fila ? antes : titulo?.texto;
     if (!nombre) continue;
+    titulo.seccion = undefined;
     platos.push({ fila, titulo, nombre, original });
   }
   let otrasMonedas = false;
@@ -444,7 +448,8 @@ export function regionesDescripcion(resultado, productos) {
           (l) =>
             (l.seccion || bloques.test(clave(l.texto))) &&
             l.y > y + h * 0.5 &&
-            Math.abs(l.izquierda - x) < Math.max(escala, l.alto) * 2,
+            l.derecha > x - escala * 0.3 &&
+            l.izquierda < x + w + escala * 0.25,
         )
         .map((l) => l.y),
     ];

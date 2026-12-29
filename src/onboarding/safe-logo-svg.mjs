@@ -53,12 +53,21 @@ export function safeLogoSvg(text) {
   let pos = 0,
     count = 0,
     roots = 0;
-  for (const match of text.matchAll(/<\/?[A-Za-z][A-Za-z0-9]*(?:\s+[^<>]*?)?\s*\/?>/g)) {
-    if (text.slice(pos, match.index).trim() || ++count > 3000) return false;
-    pos = match.index + match[0].length;
-    const tag = /^<(\/?)([A-Za-z][A-Za-z0-9]*)([\s\S]*?)\s*(\/?)>$/.exec(match[0]);
+  while (pos < text.length) {
+    const start = text.indexOf('<', pos);
+    if (start < 0) break;
+    if (text.slice(pos, start).trim() || ++count > 3000) return false;
+    const end = text.indexOf('>', start + 1);
+    if (end < 0 || text.slice(start + 1, end).includes('<')) return false;
+    const content = text.slice(start + 1, end).trimEnd();
+    const self = content.endsWith('/');
+    if (self && text[end - 1] !== '/') return false;
+    const tag = /^(\/?)([A-Za-z][A-Za-z0-9]*)([\s\S]*)$/.exec(
+      self ? content.slice(0, -1) : content,
+    );
+    pos = end + 1;
     if (!tag || !tags.has(tag[2])) return false;
-    const [, closing, name, raw, self] = tag;
+    const [, closing, name, raw] = tag;
     if (closing) {
       if (raw.trim() || self || stack.pop() !== name) return false;
       continue;
@@ -67,7 +76,14 @@ export function safeLogoSvg(text) {
     if (stack.length && name === 'svg') return false;
     const values = {};
     let offset = 0;
-    for (const a of raw.matchAll(/\s+([A-Za-z][A-Za-z0-9-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+    const attribute = /\s+([A-Za-z][A-Za-z0-9-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/y;
+    while (offset < raw.length) {
+      attribute.lastIndex = offset;
+      const a = attribute.exec(raw);
+      if (!a) {
+        if (raw.slice(offset).trim()) return false;
+        break;
+      }
       if (raw.slice(offset, a.index).trim() || !attrs.has(a[1]) || Object.hasOwn(values, a[1]))
         return false;
       offset = a.index + a[0].length;

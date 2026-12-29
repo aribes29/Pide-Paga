@@ -138,14 +138,31 @@ const decode = (s) =>
   );
 const attrs = (tag) => {
   const result = Object.create(null);
-  for (const m of tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+  const name = /^<\/?[a-z][\w:-]*/i.exec(tag);
+  if (!name) return {};
+  const attribute = /\s+([^\s"'=<>`/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/y;
+  let offset = name[0].length;
+  while (offset < tag.length - 1) {
+    const space = /\s*/y;
+    space.lastIndex = offset;
+    space.exec(tag);
+    if (
+      tag[space.lastIndex] === '>' ||
+      (space.lastIndex === tag.length - 2 && tag[space.lastIndex] === '/')
+    )
+      break;
+    attribute.lastIndex = offset;
+    const m = attribute.exec(tag);
+    if (!m) return {};
+    offset = attribute.lastIndex;
     const key = m[1].toLowerCase();
     if (Object.hasOwn(result, key)) return {};
-    result[key] = decode(m[2] ?? m[3]);
+    result[key] = decode(m[2] ?? m[3] ?? m[4] ?? '');
   }
   return result;
 };
 const own = (raw, source) => {
+  if (typeof raw !== 'string' || !raw.trim()) return '';
   try {
     const u = new URL(raw, source);
     if (

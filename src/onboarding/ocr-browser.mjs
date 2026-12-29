@@ -134,6 +134,8 @@ function extractCandidates(lines, text, width, height, source) {
     ),
   };
   reading.horario = labelled.horario;
+  reading.horarioConflictos = labelled.horarioConflictos;
+  reading.dudas = [...new Set([...(reading.dudas || []), ...(labelled.dudas || [])])];
   reading.servicio = labelled.servicio;
   if (!reading.productos.length && labelled.productos.length) {
     reading.productos = labelled.productos.map((p) => ({
@@ -141,7 +143,7 @@ function extractCandidates(lines, text, width, height, source) {
       verificar: true,
       origenImagen: true,
     }));
-    reading.dudas = [source + ': revisa los nombres y los precios reconocidos.'];
+    reading.dudas.push(source + ': revisa los nombres y los precios reconocidos.');
   }
   for (const product of reading.productos) product.verificar = true;
   return reading;

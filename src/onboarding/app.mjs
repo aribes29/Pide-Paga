@@ -14,6 +14,7 @@ import {
 import { brasaIllustration } from '../brasa.js';
 import { brandWordmark } from '../brand.js';
 import { readable } from '../noctiva-theme-model.js';
+import { parseReviewedHourStrings } from '../domain/hours-range.ts';
 import { validateDesign } from '../domain/store-design.js';
 import {
   clave,
@@ -111,10 +112,11 @@ function saveServerDraft() {
       if (response.status === 409) serverConflict = true;
       if (!response.ok) throw new Error(data.error || 'No se pudo guardar en tu cuenta.');
       serverRevision = data.revision;
+      guardado = snapshot.draft;
       try {
         localStorage.setItem(
           'pide-paga:alta-captura-sync:' + claveBorrador,
-          JSON.stringify({ revision: serverRevision, value: serverCapture }),
+          JSON.stringify({ revision: serverRevision, value: snapshot.capture }),
         );
       } catch {}
     });
@@ -671,9 +673,25 @@ function formularioComercio() {
             datos.horario[i],
             (v) => {
               datos.horario[i] = v;
+              datos.horarioRevision = 'pendiente';
             },
             { max: 80 },
           ),
+        ),
+        boton(
+          v2('Confirmar horario'),
+          () => {
+            const parsed = parseReviewedHourStrings(datos.horario);
+            if (!parsed.ok) {
+              datos.horarioRevision = 'pendiente';
+              mensaje(v2('Revisa el horario de apertura.') + ' ' + dias[parsed.day], true);
+              return;
+            }
+            datos.horarioRevision = 'confirmado';
+            cambio();
+            mensaje(v2('Horario confirmado.'));
+          },
+          'secundario',
         ),
       ),
     ),
@@ -2314,6 +2332,52 @@ function conectarDB() {
   });
 }
 
+async function mostrarRecuperacion() {
+  if (!claveBorrador) return;
+  const db = await conectarDB();
+  let copia;
+  try {
+    copia = await new Promise((resolve, reject) => {
+      const tx = db.transaction('tienda', 'readonly');
+      const req = tx.objectStore('tienda').get(claveBorrador + ':recovery');
+      tx.oncomplete = () => resolve(req.result);
+      tx.onerror = tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+  if (!copia?.localRecovery) return;
+  let section = $('draft-recovery');
+  if (!section) {
+    section = nodo('div', '', 'panel');
+    section.id = 'draft-recovery';
+    $('mensaje').after(section);
+  }
+  section.replaceChildren(
+    nodo(
+      'p',
+      v2(
+        'Hay una copia local de cambios no sincronizados. Descárgala para recuperar tus datos sin sustituir el borrador de tu cuenta.',
+      ),
+    ),
+    boton(
+      v2('Descargar copia de recuperación'),
+      () => {
+        // The file is generated entirely in this browser; no additional network request.
+        const url = URL.createObjectURL(
+          new Blob([JSON.stringify(copia, null, 2)], { type: 'application/json' }),
+        );
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'pide-paga-borrador-recuperacion.json';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      },
+      'secundario',
+    ),
+  );
+}
+
 async function persistir(valor, editorTarget = paso) {
   if (!claveBorrador) throw new Error('Sesión de tienda requerida.');
   if (progressive) {
@@ -2336,7 +2400,8 @@ async function persistir(valor, editorTarget = paso) {
       serverReady = true;
     }
     if (valor !== undefined) {
-      serverDraft = { ...valor, idPublicacion, editorPaso: editorTarget };
+      const draftToSave = { ...valor, idPublicacion, editorPaso: editorTarget };
+      serverDraft = draftToSave;
       try {
         await saveServerDraft();
       } catch (error) {
@@ -2345,7 +2410,7 @@ async function persistir(valor, editorTarget = paso) {
           await new Promise((resolve, reject) => {
             const tx = db.transaction('tienda', 'readwrite');
             tx.objectStore('tienda').put(
-              { ...serverDraft, localRecovery: true },
+              { ...draftToSave, localRecovery: true },
               claveBorrador + ':recovery',
             );
             tx.oncomplete = resolve;
@@ -2354,9 +2419,10 @@ async function persistir(valor, editorTarget = paso) {
         } finally {
           db.close();
         }
+        await mostrarRecuperacion().catch(() => {});
         throw error;
       }
-      return serverDraft;
+      return draftToSave;
     }
     // A browser-only legacy draft is not silently uploaded or overwritten.
     if (serverRevision > 0) return serverDraft;
@@ -2602,6 +2668,7 @@ fetch('/mis-tiendas/nueva/importar/modo')
       guardado = anterior.value;
       $('reanudar').hidden = false;
     }
+    void mostrarRecuperacion().catch(() => {});
     if (asistente) {
       const captura = capturaLocal();
       if (captura?.web && guardado?.webBase) borradorWeb = structuredClone(guardado.webBase);

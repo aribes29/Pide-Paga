@@ -201,8 +201,8 @@ export function leerTexto(texto, fuente) {
       !fila ||
       !fila[1].trim() ||
       !/\p{L}/u.test(fila[1]) ||
-      /(?:[$£¥]|\b(?:USD|GBP|CHF|JPY)\b)/iu.test(fila[1]) ||
-      /\d[,.]\d{1,2}\s*$/.test(fila[1]) ||
+      /(?:[$£¥]|\b(?:USD|GBP|CHF|JPY|CAD|AUD|MXN|COP|ARS|BRL)\b)/iu.test(fila[1]) ||
+      (/\d[,.]\d{1,2}\s*$/.test(fila[1]) && !(/\s[—–]\s/.test(linea) && /€|EUR/iu.test(fila[2]))) ||
       /(?:^|\s)[-−]\d/.test(linea)
     ) {
       bruto.dudas.push(acotar(linea, 250));

@@ -113,6 +113,81 @@ const messages = {
     'Einige Dateien oder Seiten konnten nicht vollständig gelesen werden. Prüfe die offenen Punkte.',
     'Sommige bestanden of pagina’s konden niet volledig worden gelezen. Controleer de openstaande punten.',
   ],
+  Heladería: ['Gelateria', 'Ice cream shop', 'Glacier', 'Eisdiele', 'IJssalon'],
+  Cafetería: ['Cafeteria', 'Café', 'Café', 'Café', 'Café'],
+  Restaurante: ['Restaurant', 'Restaurant', 'Restaurant', 'Restaurant', 'Restaurant'],
+  'Pastelería o panadería': [
+    'Pastisseria o fleca',
+    'Bakery or pastry shop',
+    'Pâtisserie ou boulangerie',
+    'Konditorei oder Bäckerei',
+    'Bakkerij of patisserie',
+  ],
+  Hamburguesería: [
+    'Hamburgueseria',
+    'Burger restaurant',
+    'Restaurant de burgers',
+    'Burgerrestaurant',
+    'Burgerrestaurant',
+  ],
+  'Bar / coctelería': [
+    'Bar / cocteleria',
+    'Bar / cocktail bar',
+    'Bar / bar à cocktails',
+    'Bar / Cocktailbar',
+    'Bar / cocktailbar',
+  ],
+  Kebab: ['Kebab', 'Kebab shop', 'Kebab', 'Kebabimbiss', 'Kebabzaak'],
+  'Licores y bebidas': [
+    'Licors i begudes',
+    'Liquor and drinks',
+    'Spiritueux et boissons',
+    'Spirituosen und Getränke',
+    'Drank en sterke drank',
+  ],
+  'Tienda de fermentos': [
+    'Botiga de fermentats',
+    'Fermented foods shop',
+    'Boutique de produits fermentés',
+    'Geschäft für fermentierte Lebensmittel',
+    'Winkel met gefermenteerde producten',
+  ],
+  'Confirmar horario': [
+    'Confirmar horari',
+    'Confirm opening hours',
+    'Confirmer les horaires',
+    'Öffnungszeiten bestätigen',
+    'Openingstijden bevestigen',
+  ],
+  'Revisa el horario de apertura.': [
+    'Revisa l’horari d’obertura.',
+    'Check the opening hours.',
+    'Vérifiez les horaires.',
+    'Prüfe die Öffnungszeiten.',
+    'Controleer de openingstijden.',
+  ],
+  'Horario confirmado.': [
+    'Horari confirmat.',
+    'Opening hours confirmed.',
+    'Horaires confirmés.',
+    'Öffnungszeiten bestätigt.',
+    'Openingstijden bevestigd.',
+  ],
+  'Hay una copia local de cambios no sincronizados. Descárgala para recuperar tus datos sin sustituir el borrador de tu cuenta.':
+    [
+      'Hi ha una còpia local dels canvis no sincronitzats. Descarrega-la sense substituir l’esborrany del compte.',
+      'A local copy of unsynced changes exists. Download it to recover your data without replacing the account draft.',
+      'Une copie locale des modifications non synchronisées existe. Téléchargez-la sans remplacer le brouillon du compte.',
+      'Eine lokale Kopie nicht synchronisierter Änderungen ist vorhanden. Lade sie herunter, ohne den Kontoentwurf zu ersetzen.',
+      'Er is een lokale kopie van niet-gesynchroniseerde wijzigingen. Download deze zonder het accountconcept te vervangen.',
+    ],
+  'Descargar copia de recuperación': [
+    'Descarregar còpia de recuperació',
+    'Download recovery copy',
+    'Télécharger la copie de récupération',
+    'Wiederherstellungskopie herunterladen',
+    'Herstelkopie downloaden',
+  ],
   'Otros comercios': [
     'Altres comerços',
     'Other businesses',
@@ -285,12 +360,34 @@ export function uiV2(text, lang = 'es') {
 }
 export function countV2(visible, pending, lang = 'es') {
   const values = {
-    es: [visible + ' productos válidos', pending + ' pendientes y ocultos al cliente.'],
-    ca: [visible + ' productes vàlids', pending + ' pendents i ocults al client.'],
-    en: [visible + ' valid products', pending + ' pending and hidden from customers.'],
-    fr: [visible + ' produits valides', pending + ' en attente et masqués aux clients.'],
-    de: [visible + ' gültige Produkte', pending + ' ausstehend und für Kunden verborgen.'],
-    nl: [visible + ' geldige producten', pending + ' openstaand en verborgen voor klanten.'],
+    es: [
+      visible + (visible === 1 ? ' producto válido' : ' productos válidos'),
+      pending +
+        (pending === 1 ? ' pendiente y oculto al cliente.' : ' pendientes y ocultos al cliente.'),
+    ],
+    ca: [
+      visible + (visible === 1 ? ' producte vàlid' : ' productes vàlids'),
+      pending + (pending === 1 ? ' pendent i ocult al client.' : ' pendents i ocults al client.'),
+    ],
+    en: [
+      visible + (visible === 1 ? ' valid product' : ' valid products'),
+      pending + ' pending and hidden from customers.',
+    ],
+    fr: [
+      visible + (visible === 1 ? ' produit valide' : ' produits valides'),
+      pending +
+        (pending === 1
+          ? ' en attente et masqué aux clients.'
+          : ' en attente et masqués aux clients.'),
+    ],
+    de: [
+      visible + (visible === 1 ? ' gültiges Produkt' : ' gültige Produkte'),
+      pending + ' ausstehend und für Kunden verborgen.',
+    ],
+    nl: [
+      visible + (visible === 1 ? ' geldig product' : ' geldige producten'),
+      pending + ' openstaand en verborgen voor klanten.',
+    ],
   };
   return (values[lang] ?? values.es).join(' · ');
 }

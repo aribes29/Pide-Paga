@@ -40,7 +40,7 @@ function hidden(a) {
     )
   );
 }
-function parse(html, links = false) {
+function parse(html, links = false, styles = []) {
   const root = { tag: 'root', hide: false, children: [] },
     stack = [root];
   const token =
@@ -77,7 +77,14 @@ function parse(html, links = false) {
     if (['script', 'style', 'textarea', 'title'].includes(name)) {
       const closing = new RegExp('</' + name + '\\s*>', 'gi');
       closing.lastIndex = token.lastIndex;
-      if (!closing.exec(html)) return null;
+      const bodyStart = token.lastIndex;
+      const close = closing.exec(html);
+      if (!close) return null;
+      if (
+        name === 'style' &&
+        stack.every((n) => !['template', 'noscript', 'iframe', 'object', 'svg'].includes(n.tag))
+      )
+        styles.push(html.slice(bodyStart, close.index));
       token.lastIndex = closing.lastIndex;
       continue;
     }
@@ -477,7 +484,8 @@ function heading(n, allowed) {
   return text(one(elements(n).filter((c) => allowed.includes(c.tag))) ?? { children: [] });
 }
 export function htmlSemantico(html, candidato = () => '', fuente = '') {
-  const root = parse(html, true),
+  const styles = [];
+  const root = parse(html, true, styles),
     tienda = {},
     dudas = [],
     productos = [],
@@ -673,22 +681,72 @@ export function htmlSemantico(html, candidato = () => '', fuente = '') {
   // Read only CSS declarations attached to one typed CMS dish record and its
   // explicit photo container. No stylesheets are fetched or executed.
   const backgroundPhotos = new Map();
-  for (const block of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)) {
-    for (const rule of block[1].matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      const photos = [
-        ...rule[2].matchAll(/(?:^|;)\s*background-image\s*:\s*url\(\s*["']([^"']+)["']\s*\)/gi),
-      ];
-      if (photos.length !== 1) continue;
-      const selectors = [
-        ...rule[1].matchAll(
-          /\.e-loop-item-(\d+)\s+\.elementor-element\.elementor-element-([a-f0-9]+)/gi,
-        ),
-      ];
-      for (const match of selectors) {
-        const key = match[1] + ':' + match[2];
-        const urls = backgroundPhotos.get(key) || new Set();
-        urls.add(candidato(photos[0][1]) || '');
-        backgroundPhotos.set(key, urls);
+  for (const block of styles) {
+    // Drop CSS comments without repeatedly searching an unterminated suffix.
+    let css = '',
+      pos = 0;
+    while (pos < block.length) {
+      const start = block.indexOf('/*', pos);
+      if (start < 0) {
+        css += block.slice(pos);
+        break;
+      }
+      css += block.slice(pos, start) + ' ';
+      const end = block.indexOf('*/', start + 2);
+      if (end < 0) break;
+      pos = end + 2;
+    }
+    const frames = [];
+    let ruleStart = 0,
+      quote = '';
+    for (let i = 0; i < css.length; i++) {
+      const ch = css[i];
+      if (quote) {
+        if (ch === '\\') i++;
+        else if (ch === quote) quote = '';
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        quote = ch;
+        continue;
+      }
+      if (ch === '{') {
+        const parent = frames.at(-1);
+        const selector = css.slice(ruleStart, i).trim();
+        if (parent) parent.nested = true;
+        if (frames.length >= 64) break;
+        // A responsive declaration is still a candidate, but conflicting
+        // responsive URLs will remain ambiguous. Do not descend into unknown
+        // at-rules such as keyframes or font-face.
+        frames.push({
+          selector,
+          start: i + 1,
+          nested: false,
+          allowed: !parent || (parent.allowed && /^@(?:media|supports)\b/i.test(parent.selector)),
+        });
+        ruleStart = i + 1;
+      } else if (ch === '}' && frames.length) {
+        const frame = frames.pop();
+        ruleStart = i + 1;
+        if (frame.nested || !frame.allowed) continue;
+        const { selector } = frame;
+        const declarations = css.slice(frame.start, i);
+        const photos = declarations
+          .split(';')
+          .map((d) => /^\s*background-image\s*:\s*url\(\s*["']([^"']+)["']\s*\)\s*$/i.exec(d))
+          .filter(Boolean);
+        if (photos.length !== 1) continue;
+        for (const part of selector.split(',')) {
+          const match =
+            /^\.e-loop-item-(\d+)\s+\.elementor-element\.elementor-element-([a-f0-9]+)(?::not\(\.placeholder\))?$/i.exec(
+              part.trim(),
+            );
+          if (!match) continue;
+          const key = match[1] + ':' + match[2];
+          const urls = backgroundPhotos.get(key) || new Set();
+          urls.add(candidato(photos[0][1]) || '');
+          backgroundPhotos.set(key, urls);
+        }
       }
     }
   }
